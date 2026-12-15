@@ -17,7 +17,10 @@ export const bookingEvents = [
     description: 'A live Arabic and Qur’an class taught through the Roots tracks: Level C, Level B and Level A. Pick your level and a time that suits you.',
     calendly: 'class_cba',
     // Shown while Calendly is switched off (see src/config/booking.js).
-    requestLabel: 'Ask for a class time',
+    requestLabel: 'Ask for a class time on WhatsApp',
+    // WhatsApp, because mail to the pathwayslearn.com mailbox may not arrive
+    // while that Google Workspace account is suspended (Dec 2026).
+    requestWhatsapp: '201120051228',
     requestSubject: 'Arabic & Qur’an class: asking for a time',
     requestBody:
       'Hello,\n\nI would like to book a live Arabic and Qur’an class.\n\n' +
@@ -69,6 +72,9 @@ export const isLive = (event) => !!liveUrl(event)
 
 // Placeholder link for a coming-soon event: an email asking to be told when it opens.
 export function requestHref(event) {
+  if (event.requestWhatsapp && event.requestBody) {
+    return `https://wa.me/${event.requestWhatsapp}?text=${encodeURIComponent(event.requestBody)}`
+  }
   if (event.requestBody) {
     return `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(event.requestSubject || event.title)}&body=${encodeURIComponent(event.requestBody)}`
   }

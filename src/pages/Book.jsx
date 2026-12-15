@@ -119,15 +119,21 @@ export default function Book() {
             <h2 className="mt-3 font-display text-2xl font-semibold text-slate-900">{e.title}</h2>
             <p className="mt-2 max-w-2xl text-slate-700 leading-relaxed">{e.description}</p>
             <p className="mt-2 max-w-2xl text-slate-700 leading-relaxed">
-              Online booking is paused for now. Send us a short email with your level, time zone and the
+              Online booking is paused for now. Send us a short message with your level, time zone and the
               times that suit you, and we will reply with a class time.
             </p>
-            <a href={requestHref(e)} className="btn-primary mt-6 inline-flex">
+            <a
+              href={requestHref(e)}
+              {...(e.requestWhatsapp ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              className="btn-primary mt-6 inline-flex"
+            >
               {e.requestLabel || 'Ask by email'} &rarr;
             </a>
-            <p className="mt-3 text-sm text-slate-500">
-              Or write to <a href={`mailto:${BOOKING_EMAIL}`} className="link">{BOOKING_EMAIL}</a>
-            </p>
+            {!e.requestWhatsapp && (
+              <p className="mt-3 text-sm text-slate-500">
+                Or write to <a href={`mailto:${BOOKING_EMAIL}`} className="link">{BOOKING_EMAIL}</a>
+              </p>
+            )}
           </div>
         </section>
       ))}
