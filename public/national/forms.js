@@ -28,16 +28,31 @@ forms.forEach(form => {
     } finally { button.textContent = form.dataset.label }
   });
 });
+// When the form can't be used, say so plainly instead of leaving
+// "جاري التحميل…" on screen forever, and offer WhatsApp where it's set.
+function showUnavailable() {
+  if (!status) return;
+  const wa = (window.ROOTS_BOOKLETS || {}).whatsapp;
+  status.textContent = 'التسجيل من الصفحة مش متاح دلوقتي. ';
+  if (wa) {
+    const a = document.createElement('a');
+    a.href = 'https://wa.me/' + wa; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.textContent = 'ابعتلنا على واتساب وهنرد عليك';
+    status.appendChild(a);
+  } else {
+    status.appendChild(document.createTextNode('حدّث الصفحة بعد شوية وجرّب تاني.'));
+  }
+}
 (async () => {
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(endpoint)) return;
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(endpoint)) { showUnavailable(); return; }
   try {
     const response = await fetch(endpoint + '?action=status', { credentials: 'omit', signal: AbortSignal.timeout(15000) });
     const result = await response.json();
     if (response.ok && result.ok && result.service === 'roots-national-v1') {
       ready = true; status.textContent = ''; status.hidden = true;
       forms.forEach(form => { form.querySelector('[type=submit]').disabled = false });
-    }
-  } catch { status.textContent = 'حصلت مشكلة في التحميل. حدّث الصفحة بعد دقيقة.' }
+    } else showUnavailable();
+  } catch { showUnavailable() }
 })();
 
 const zoneSelect=document.getElementById('timeZone');

@@ -201,7 +201,7 @@ export default function Tools() {
               The Roots Tajweed Reading Series
             </h3>
             <p className="mt-2 text-sm text-slate-600">
-              Five lessons from the alphabet to reading Qur&rsquo;anic Arabic. Live on Payhip and Gumroad.
+              Five lessons from the alphabet to reading Qur&rsquo;anic Arabic. Live on Payhip.
             </p>
             <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition group-hover:gap-2">
               Browse the Shop &rarr;

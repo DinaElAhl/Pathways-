@@ -16,6 +16,13 @@ export const bookingEvents = [
     audience: 'Learners',
     description: 'A live Arabic and Qur’an class taught through the Roots tracks: Level C, Level B and Level A. Pick your level and a time that suits you.',
     calendly: 'class_cba',
+    // Shown while Calendly is switched off (see src/config/booking.js).
+    requestLabel: 'Ask for a class time',
+    requestSubject: 'Arabic & Qur’an class: asking for a time',
+    requestBody:
+      'Hello,\n\nI would like to book a live Arabic and Qur’an class.\n\n' +
+      'Name:\nWho the class is for (age if a child):\nLevel (C, B, A or not sure):\n' +
+      'Time zone:\nDays and times that suit:\n\nThank you.',
   },
   {
     key: 'discovery',
@@ -49,6 +56,7 @@ export function getBookingEvent(key) {
 }
 
 export function formatPrice(price) {
+  if (price == null) return ''
   return price === 0 ? 'Free' : `$${price}`
 }
 
@@ -61,6 +69,9 @@ export const isLive = (event) => !!liveUrl(event)
 
 // Placeholder link for a coming-soon event: an email asking to be told when it opens.
 export function requestHref(event) {
+  if (event.requestBody) {
+    return `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(event.requestSubject || event.title)}&body=${encodeURIComponent(event.requestBody)}`
+  }
   const subject = `When it opens: ${event.title}`
   const body =
     `Hello,\n\nPlease let me know when the ${event.title.toLowerCase()} opens for booking.\n\n` +

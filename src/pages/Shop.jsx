@@ -124,7 +124,7 @@ export default function Shop() {
             </ul>
 
             <div className="mt-2 mb-3 text-xs text-slate-500 uppercase tracking-wide">
-              Buy on your preferred platform
+              {shopBundle.gumroadUrl ? 'Buy on your preferred platform' : 'Buy on Payhip'}
             </div>
             <div className="flex flex-wrap gap-3">
               <a
@@ -136,15 +136,17 @@ export default function Shop() {
                 <PayhipMark />
                 Buy on Payhip →
               </a>
-              <a
-                href={shopBundle.gumroadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-primary bg-pink-500 hover:bg-pink-600 focus-visible:ring-pink-500 inline-flex items-center gap-2"
-              >
-                <GumroadMark />
-                Buy on Gumroad →
-              </a>
+              {shopBundle.gumroadUrl && (
+                <a
+                  href={shopBundle.gumroadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary bg-pink-500 hover:bg-pink-600 focus-visible:ring-pink-500 inline-flex items-center gap-2"
+                >
+                  <GumroadMark />
+                  Buy on Gumroad →
+                </a>
+              )}
               <a href="#lessons" className="btn-secondary">
                 Browse individual lessons
               </a>
@@ -182,9 +184,11 @@ export default function Shop() {
                 <div className="pt-4 border-t border-slate-200">
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-lg font-bold text-slate-900">${lesson.price}</span>
-                    <span className="text-xs text-slate-500 uppercase tracking-wide">
-                      Choose platform
-                    </span>
+                    {lesson.gumroadUrl && (
+                      <span className="text-xs text-slate-500 uppercase tracking-wide">
+                        Choose platform
+                      </span>
+                    )}
                   </div>
                   <BuyButtons payhipUrl={lesson.payhipUrl} gumroadUrl={lesson.gumroadUrl} />
                 </div>
@@ -206,9 +210,11 @@ export default function Shop() {
               <div className="pt-4 border-t border-white/20">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-lg font-bold">${shopBundle.price}</span>
-                  <span className="text-xs text-brand-100 uppercase tracking-wide">
-                    Choose platform
-                  </span>
+                  {shopBundle.gumroadUrl && (
+                    <span className="text-xs text-brand-100 uppercase tracking-wide">
+                      Choose platform
+                    </span>
+                  )}
                 </div>
                 <BuyButtons
                   payhipUrl={shopBundle.payhipUrl}
@@ -239,14 +245,16 @@ export default function Shop() {
               >
                 Payhip store →
               </a>
-              <a
-                href={shopAuthor.gumroadStore}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link"
-              >
-                Gumroad store →
-              </a>
+              {shopAuthor.gumroadStore && (
+                <a
+                  href={shopAuthor.gumroadStore}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="link"
+                >
+                  Gumroad store →
+                </a>
+              )}
               <a href="/rqap.html" className="link">
                 Try the RQAP Level 2 proficiency exam →
               </a>

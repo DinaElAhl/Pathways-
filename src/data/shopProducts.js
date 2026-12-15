@@ -1,5 +1,9 @@
 // Roots Tajweed Reading Series — a 5-lesson curriculum by Dina Mohamed Sayed El-Ahl
-// Sold on both Payhip and Gumroad; buyers pick whichever platform they prefer.
+// Sold on Payhip. Gumroad links were taken off on 15 Dec 2026 because every
+// Gumroad page (the store and each product) showed "page not found". The old
+// links were: bundle /l/dlxop, lessons 1–5 /l/jrfsb, /l/ytutgq, /l/kgekji,
+// /l/wtwpoe, /l/htpzwd on bududiva.gumroad.com. Put them back here if the
+// Gumroad store comes back; the buttons reappear on their own.
 
 export const shopBundle = {
   id: 'roots-tajweed-bundle',
@@ -18,7 +22,7 @@ export const shopBundle = {
     'Designed for tutors, homeschoolers, and weekend-madrasah teachers',
   ],
   payhipUrl: 'https://payhip.com/b/CeFMp',
-  gumroadUrl: 'https://bududiva.gumroad.com/l/dlxop',
+  gumroadUrl: null,
 };
 
 export const shopLessons = [
@@ -31,7 +35,7 @@ export const shopLessons = [
       'Recognize, name, and form every letter of the Arabic alphabet with guided practice.',
     price: 4,
     payhipUrl: 'https://payhip.com/b/CeFMp',
-    gumroadUrl: 'https://bududiva.gumroad.com/l/jrfsb',
+    gumroadUrl: null,
   },
   {
     id: 'lesson-2',
@@ -42,7 +46,7 @@ export const shopLessons = [
       'Where each letter is actually made in the mouth, with a careful walk-through of the hamza.',
     price: 4,
     payhipUrl: 'https://payhip.com/b/CeFMp',
-    gumroadUrl: 'https://bududiva.gumroad.com/l/ytutgq',
+    gumroadUrl: null,
   },
   {
     id: 'lesson-3',
@@ -53,7 +57,7 @@ export const shopLessons = [
       'The natural groupings of letters that share sounds, shapes, and articulation points — the groundwork for tajweed later on.',
     price: 4,
     payhipUrl: 'https://payhip.com/b/CeFMp',
-    gumroadUrl: 'https://bududiva.gumroad.com/l/kgekji',
+    gumroadUrl: null,
   },
   {
     id: 'lesson-4',
@@ -64,7 +68,7 @@ export const shopLessons = [
       'How each letter takes an initial, medial, and final form when it joins others — the moment Arabic starts to feel readable.',
     price: 4,
     payhipUrl: 'https://payhip.com/b/CeFMp',
-    gumroadUrl: 'https://bududiva.gumroad.com/l/wtwpoe',
+    gumroadUrl: null,
   },
   {
     id: 'lesson-5',
@@ -75,7 +79,7 @@ export const shopLessons = [
       'Fatha, kasra, damma, and the tanwin endings — the last step from letter-recognition to genuine reading of Quranic Arabic.',
     price: 4,
     payhipUrl: 'https://payhip.com/b/CeFMp',
-    gumroadUrl: 'https://bududiva.gumroad.com/l/htpzwd',
+    gumroadUrl: null,
   },
 ];
 
@@ -88,5 +92,5 @@ export const shopAuthor = {
   name: 'The educator behind Roots',
   bio: 'An Arabic and Quranic Studies educator who taught online at a US-based Islamic school, with a master’s degree in Arabic natural language processing, and a career built on making the Quran readable for anyone who wants to learn.',
   payhipStore: 'https://payhip.com/b/CeFMp',
-  gumroadStore: 'https://bududiva.gumroad.com/',
+  gumroadStore: null,
 };

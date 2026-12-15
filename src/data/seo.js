@@ -60,7 +60,7 @@ export const staticSeo = {
   '/shop': {
     title: 'Roots Tajweed Series',
     description:
-      'The Roots Tajweed reading series: five lessons from the alphabet to reading with tajweed. $4 a lesson or $15 for all five, on Payhip or Gumroad.',
+      'The Roots Tajweed reading series: five lessons from the alphabet to reading with tajweed. $4 a lesson or $15 for all five, as print-ready PDFs on Payhip.',
   },
   '/for-schools': {
     title: 'For schools',
@@ -103,9 +103,9 @@ export const staticSeo = {
       'The sources behind the Roots curriculum: Ibn al-Jazari, Al-Marsafi and Ayman Suwayd for tajweed; Ibn Ajurrum and Ibn Malik for grammar; Bukhari and Muslim.',
   },
   '/free-sample': {
-    title: 'Free Qur’anic Arabic sample',
+    title: 'Free Arabic reading lessons for children',
     description:
-      'Get the free Roots Week 1 sample pack: one Qur’anic Arabic reading lesson, a teacher guide and the student worksheets, in English and Arabic. No card needed.',
+      'Watch the free Roots Level C lessons and open the matching teacher guide and student worksheets, in English and Arabic. No email, account or card needed.',
   },
   '/verify': {
     title: 'Verify a certificate',

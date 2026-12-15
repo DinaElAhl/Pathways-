@@ -39,7 +39,7 @@ const AUDIENCES = [
 const RECENT = [
   {
     href: '/shop',
-    eyebrow: 'On Payhip & Gumroad',
+    eyebrow: 'On Payhip',
     title: 'Roots Tajweed Reading Series',
     body: 'Five lessons — from the alphabet to reading with tajweed. $15 for the bundle, $4 for a single lesson.',
     cta: 'Browse the Shop',

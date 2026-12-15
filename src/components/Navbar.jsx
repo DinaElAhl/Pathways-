@@ -20,6 +20,7 @@ const primaryLinks = [
   { to: '/edu-hub', label: 'EduHub' },
   { to: '/rqap-exams', label: 'RQAP Exams' },
   { to: '/shop', label: 'Shop' },
+  { to: '/book', label: 'Book a class' },
   { to: '/resources', label: 'Resources' },
 ];
 
@@ -57,7 +58,6 @@ const moreGroups = [
     title: 'Roots',
     links: [
       { to: '/about', label: 'About' },
-      { to: '/book', label: 'Book a class' },
       { to: '/contact', label: 'Contact' },
     ],
   },

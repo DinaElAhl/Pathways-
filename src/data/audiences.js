@@ -33,7 +33,7 @@ export const audiences = [
       {
         to: '/shop',
         status: 'live',
-        eyebrow: 'On Payhip & Gumroad',
+        eyebrow: 'On Payhip',
         title: 'Roots Tajweed Reading Series',
         body: 'Five PDF lessons from the alphabet to fluent Qur’anic reading. $4 per lesson, $15 for the bundle.',
         cta: 'Browse the Shop',
@@ -91,7 +91,7 @@ export const audiences = [
       {
         to: '/shop',
         status: 'live',
-        eyebrow: 'On Payhip & Gumroad',
+        eyebrow: 'On Payhip',
         title: 'Roots Tajweed Reading Series',
         body: 'Five lessons from alphabet to tajweed. Useful as a reading strand alongside whatever you already run. $15 for the bundle.',
         cta: 'Browse the Shop',
@@ -155,7 +155,7 @@ export const audiences = [
       {
         to: '/shop',
         status: 'live',
-        eyebrow: 'On Payhip & Gumroad',
+        eyebrow: 'On Payhip',
         title: 'Roots Tajweed Reading Series',
         body: 'Five PDF lessons taking a child from the Arabic alphabet to reading Qur’anic verses with tajweed. $15 for all five.',
         cta: 'Browse the Shop',

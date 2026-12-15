@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { bookingEvents, formatPrice, liveUrl, isLive, requestHref, getBookingEvent } from '../data/booking.js'
+import { bookingEvents, formatPrice, liveUrl, isLive, requestHref, getBookingEvent, BOOKING_EMAIL } from '../data/booking.js'
 
 // /book — sessions Roots offers. Events live in src/data/booking.js; the
 // Calendly account lives in src/config/booking.js.
@@ -52,7 +52,9 @@ function CalendlyInline({ url }) {
 export default function Book() {
   const { hash } = useLocation()
   const live = bookingEvents.filter(isLive)
-  const soon = bookingEvents.filter((e) => !isLive(e))
+  // Events normally booked on Calendly that ask by email while it is switched off.
+  const byEmail = bookingEvents.filter((e) => !isLive(e) && e.requestBody)
+  const soon = bookingEvents.filter((e) => !isLive(e) && !e.requestBody)
 
   // Deep links like /book#parent-consult. Layout scrolls to the top on every
   // route change, so wait a tick, then bring the card in.
@@ -73,9 +75,11 @@ export default function Book() {
               Book time with Roots
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
-              Book a live Arabic and Qur&rsquo;an class at your level, right here on this page. Calls for
-              parents, teachers and schools are on their way &mdash; they are listed below so you can see
-              what is coming.
+              {live.length > 0
+                ? <>Book a live Arabic and Qur&rsquo;an class at your level, right here on this page. </>
+                : <>Ask for a live Arabic and Qur&rsquo;an class at your level, and we will write back with times. </>}
+              Calls for parents, teachers and schools are on their way &mdash; they are listed below so you
+              can see what is coming.
             </p>
           </div>
         </div>
@@ -100,6 +104,29 @@ export default function Book() {
               <a href={liveUrl(e)} target="_blank" rel="noopener noreferrer" className="link">
                 Book on Calendly instead &rarr;
               </a>
+            </p>
+          </div>
+        </section>
+      ))}
+
+      {byEmail.map((e) => (
+        <section key={e.key} id={e.key} className="container-page pb-16 sm:pb-20 scroll-mt-24">
+          <div className="mx-auto max-w-5xl rounded-3xl border border-brand-200 bg-white p-6 shadow-soft sm:p-8">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Taking requests
+            </span>
+            <h2 className="mt-3 font-display text-2xl font-semibold text-slate-900">{e.title}</h2>
+            <p className="mt-2 max-w-2xl text-slate-700 leading-relaxed">{e.description}</p>
+            <p className="mt-2 max-w-2xl text-slate-700 leading-relaxed">
+              Online booking is paused for now. Send us a short email with your level, time zone and the
+              times that suit you, and we will reply with a class time.
+            </p>
+            <a href={requestHref(e)} className="btn-primary mt-6 inline-flex">
+              {e.requestLabel || 'Ask by email'} &rarr;
+            </a>
+            <p className="mt-3 text-sm text-slate-500">
+              Or write to <a href={`mailto:${BOOKING_EMAIL}`} className="link">{BOOKING_EMAIL}</a>
             </p>
           </div>
         </section>

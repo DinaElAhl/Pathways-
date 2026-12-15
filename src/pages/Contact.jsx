@@ -8,6 +8,7 @@ import Icon from '../components/Icon.jsx'
 
 const topics = [
   'General question',
+  'A live Arabic & Qur’an class',
   'Roots curriculum for my school',
   'Partner with us',
   'Mentor with us',
