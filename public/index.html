@@ -68,6 +68,47 @@ button.sitem:hover{background:#e3f4e8;border-color:#9fd4b2}.sitem.off{cursor:def
 .reporthead{display:flex;gap:14px;align-items:center;margin:16px 0}.reporthead h1{margin:0}.report .panel{margin-bottom:12px}
 header .headercontrols select{width:auto;min-width:130px;padding:8px 10px}
 @media print{aside,header,footer,.no-print{display:none!important}.shell{display:block}main{padding:0}}
+
+/* ===== Roots LMS theme: navy, yellow, mint, green, coral on white ===== */
+:root{--rnavy:#1e365f;--ryellow:#f5c242;--rmint:#e3f5ec;--rgreen:#2f8f5b;--rcoral:#e0705a;--rline:#e4e9f1;--rmuted:#5d6b80}
+body{background:#f5f7fb;color:#1c2738}
+header{background:#fff;border-bottom:1px solid var(--rline);box-shadow:0 1px 0 #0000}
+.brandline{color:var(--rnavy)}.brandline .ar{color:var(--rgreen)}.tagline{color:var(--rgreen);font-weight:700}
+aside{background:var(--rnavy)!important}aside .small{color:#f5c242!important;font-weight:700}
+nav button{color:#d6e0ee!important;background:transparent!important;box-shadow:none!important;border-radius:10px!important;border:0!important;border-inline-start:3px solid transparent!important;padding:11px 14px!important;margin:2px 0!important;font-weight:600}
+nav button:hover{background:#ffffff14!important}
+nav button.active{background:#ffffff1c!important;color:#fff!important;border-inline-start:3px solid var(--ryellow)!important}
+button:not(.secondary):not(.warn):not(.tablebtn){background:var(--rnavy);border-color:var(--rnavy);color:#fff}
+button.secondary,.tablebtn.secondary{background:#fff;color:var(--rnavy);border:1px solid #d3dbe8}
+.panel,.card{background:#fff!important;border:1px solid var(--rline)!important;border-radius:14px!important;box-shadow:0 1px 3px #1e365f0d!important}
+.panel h2,h1,h2,h3{color:var(--rnavy)}
+.cards>.card{border-top:4px solid var(--rgreen)!important}.cards>.card:nth-child(4n+2){border-top-color:var(--ryellow)!important}.cards>.card:nth-child(4n+3){border-top-color:var(--rcoral)!important}.cards>.card:nth-child(4n+4){border-top-color:var(--rnavy)!important}
+.pill{background:var(--rmint);color:#1d6b45}.pill.e2{background:var(--rnavy);color:var(--ryellow)}
+.notice{background:#fff8e6;border:1px solid #f3dca0;border-inline-start:5px solid var(--ryellow);color:#5e4a12}
+.item{border-inline-start:3px solid var(--rline);background:#fff}.item:nth-child(2n){border-inline-start-color:var(--rline)}
+.tabs button{border-radius:100px}.tabs button.active{background:var(--rnavy)!important;color:#fff!important;border-color:var(--rnavy)!important}
+.coursetabs{border-bottom:1px solid var(--rline);gap:4px;margin-bottom:16px}.coursetabs button{background:none!important;border:0!important;border-bottom:3px solid transparent!important;border-radius:0!important;color:var(--rmuted)!important;padding:10px 16px!important;font-weight:700}
+.coursetabs button.active{color:var(--rnavy)!important;border-bottom-color:var(--ryellow)!important;background:none!important}
+.coursebanner{background:var(--cc);color:#fff;border-radius:16px;padding:26px 28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;min-height:150px;margin-bottom:10px;background-image:radial-gradient(circle at 92% 18%,#ffffff26 0 70px,transparent 71px),radial-gradient(circle at 78% 110%,#ffffff1a 0 90px,transparent 91px)}
+.coursebanner h1{color:#fff;margin:0 0 4px}.coursebanner p{margin:8px 0 0;opacity:.9;max-width:720px}
+.unit h2{font-size:17px;border-bottom:2px solid var(--rnavy);padding-bottom:6px;margin:22px 0 8px}
+.workrow{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--rline);border-radius:12px;background:#fff;margin:8px 0;cursor:pointer;transition:box-shadow .12s}.workrow:hover{box-shadow:0 3px 12px #1e365f14}
+.wicon{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;font-weight:700;background:var(--rmint);color:var(--rgreen)}.wicon.quiz{background:#fff4d6;color:#a07400}.wicon.task{background:#e8eef9;color:var(--rnavy)}
+.grow{flex:1;min-width:0}.addrow{margin-bottom:4px}
+.hello{margin-bottom:16px}.hello h1{font-size:30px;margin:0}
+.homegrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}.homegrid .panel{margin-bottom:16px}
+.sectionh{margin:6px 0 10px}.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.ccard{border-radius:14px;overflow:hidden;background:#fff;border:1px solid var(--rline);cursor:pointer;transition:transform .12s}.ccard:hover{transform:translateY(-2px)}
+.cband{color:#fff;padding:16px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;background-image:radial-gradient(circle at 95% 10%,#ffffff26 0 40px,transparent 41px)!important}.cband b{font-size:17px}.cband span{opacity:.9;font-size:13px}.cbody{display:flex;justify-content:space-between;padding:10px 16px}
+.todo{display:flex;gap:12px;align-items:center;padding:11px 4px;border-bottom:1px solid #eef2f7;cursor:pointer}.todo:last-child{border-bottom:0}.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.mini{padding:9px 0;border-bottom:1px solid #eef2f7;cursor:pointer}.mini b{color:var(--rgreen);margin-inline-end:6px}
+.post{border:1px solid var(--rline);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}.post p{margin:6px 0}
+.streamgrid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
+.person{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f7}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--rmint);color:var(--rnavy);display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.e2step .e2num{background:var(--rnavy)!important;color:var(--ryellow)!important}.objective{background:#fff8e6}
+.criteria{background:var(--rmint)}
+@media(max-width:900px){.homegrid,.streamgrid{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
