@@ -25,7 +25,8 @@ news shows the newest 20; students and parents see 60 days of attendance.
 
 File uploads need Cloud Storage, which needs the Blaze (pay-as-you-go) plan. Publish everything with:
 
-    firebase deploy --only hosting,firestore:rules,firestore:indexes,storage --project roots-parent-voice
+    firebase deploy --only hosting,firestore:rules,firestore:indexes --project roots-parent-voice` (free plan; homework files go in as Drive links).
+On the pay-as-you-go plan, set `files: true` in public/config.js and add `,storage` to the --only list: `firebase deploy --only hosting,firestore:rules,firestore:indexes,storage --project roots-parent-voice
 
 Load test (local emulators only, never the live project): `firebase emulators:start --only auth,firestore,storage --project demo-roots`,
 then `N=500 NP=100 A=10 node tools/loadtest.mjs` with the `firebase` npm package installed.
