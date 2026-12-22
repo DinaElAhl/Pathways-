@@ -16,7 +16,7 @@ export default function NameStudyCard({ n, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen)
   const [copyStatus, setCopyStatus] = useState('')
   async function copyLesson() {
-    const text = `${n.transliteration} — ${n.arabic}\n${n.meaning}\n${n.meaningArabic}\nReferences: ${n.ayah}\n\n1. Manifestation / آثار الاسم في الخلق\n${n.manifestation}\n\n2. Tafakkur / التفكّر\n${n.tafakkur}\n\n3. Akhlāq / الأخلاق\n${n.akhlaq}\n\nTeaching reflection, not a verse translation. Read the references in context.`
+    const text = `${n.transliteration} — ${n.arabic}\n${n.meaning}\n${n.meaningArabic}\nReferences: ${n.ayah}\n\n1. Manifestation / آثار الاسم في الخلق\n${n.manifestation}\n\n2. Reflection / التفكّر\n${n.tafakkur}\n\n3. Character / الأخلاق\n${n.akhlaq}\n\nTeaching reflection, not a verse translation. Read the references in context.`
     try { await navigator.clipboard.writeText(text); setCopyStatus('Lesson copied — ready to paste into your planner or LMS.') }
     catch { setCopyStatus('Clipboard unavailable. Select and copy the card text instead.') }
   }
@@ -30,7 +30,7 @@ export default function NameStudyCard({ n, defaultOpen = false }) {
         <span className="block text-sm text-slate-700 mt-1">{n.meaning}</span>
         <span className="block font-arabic text-sm text-slate-600 mt-1" lang="ar" dir="rtl">{n.meaningArabic}</span>
       </span>
-      <span className="roots-name-method-tags"><span>1 · Manifestation</span><span>2 · Tafakkur</span><span>3 · Akhlāq</span></span><span className="roots-name-turn">{open?'Close reflection ↑':'Open the three Roots steps ↓'}</span>
+      <span className="roots-name-method-tags"><span>1 · Manifestation</span><span>2 · Reflection</span><span>3 · Character</span></span><span className="roots-name-turn">{open?'Close reflection ↑':'Open the three Roots steps ↓'}</span>
     </button>
     {open && <div className="roots-name-back px-4 pb-5 space-y-5 border-t border-brand-100 pt-4">
       <NameQuranText name={n.transliteration} />

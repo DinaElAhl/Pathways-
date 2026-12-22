@@ -37,7 +37,7 @@ export default function RootsNames() {
               <a href="#names-library" className="btn-secondary">Choose a learning card ↓</a>
               <a href="#name-of-day" className="btn-secondary">Spin for today’s reflection ↻</a>
             </div>
-            <div className="roots-story-path"><div><strong className="font-display">01 · Notice</strong><span>Manifestation · آثار الاسم</span></div><div><strong className="font-display">02 · Wonder</strong><span>Tafakkur · التفكّر</span></div><div><strong className="font-display">03 · Act</strong><span>Akhlāq · الأخلاق</span></div></div>
+            <div className="roots-story-path"><div><strong className="font-display">01 · Notice</strong><span>Manifestation · آثار الاسم</span></div><div><strong className="font-display">02 · Wonder</strong><span>Reflection · التفكّر</span></div><div><strong className="font-display">03 · Act</strong><span>Character · الأخلاق</span></div></div>
           </div>
           <div><RootsStoryArt reflection /><p className="roots-story-note font-display">One Name. One thoughtful question.<br />One action to carry with you.</p></div>
         </div>

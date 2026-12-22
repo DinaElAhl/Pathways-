@@ -3,8 +3,8 @@ import { quranicNames } from '../data/quranicNames.js'
 
 const steps = [
   { title: 'Notice', method: 'Manifestation · آثار الاسم في الخلق', icon: '◉', field: 'manifestation', question: 'What do you notice? Describe a real example carefully.', arabic: 'ماذا تلاحظ؟', colour: 'bg-amber-100' },
-  { title: 'Wonder', method: 'Tafakkur · التفكّر', icon: '?', field: 'tafakkur', question: 'What question does this raise for you? Discuss it with someone.', arabic: 'بماذا تتفكّر؟', colour: 'bg-brand-100' },
-  { title: 'Act', method: 'Akhlāq · الأخلاق', icon: '❧', field: 'akhlaq', question: 'Choose one realistic action. Who could benefit, and when will you try it?', arabic: 'كيف تعمل بما تعلّمت؟', colour: 'bg-rose-100' },
+  { title: 'Wonder', method: 'Reflection · التفكّر', icon: '?', field: 'tafakkur', question: 'What question does this raise for you? Discuss it with someone.', arabic: 'بماذا تتفكّر؟', colour: 'bg-brand-100' },
+  { title: 'Act', method: 'Character · الأخلاق', icon: '❧', field: 'akhlaq', question: 'Choose one realistic action. Who could benefit, and when will you try it?', arabic: 'كيف تعمل بما تعلّمت؟', colour: 'bg-rose-100' },
 ]
 
 export default function NameLearningJourney({ name }) {

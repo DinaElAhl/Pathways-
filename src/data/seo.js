@@ -18,7 +18,7 @@ import { resources } from './resources.js'
 export const SITE_URL = 'https://www.pathwayslearn.com'
 export const TITLE_SUFFIX = ' · Roots | جذور'
 // Existing Pathways social image; intro-film artwork remains a local draft.
-export const OG_IMAGE = `${SITE_URL}/og-image.png`
+export const OG_IMAGE = `${SITE_URL}/og-pathways.png`
 
 const DEFAULT_DESCRIPTION =
   'Roots brings Qur’an, Arabic and character together through bilingual lessons, the three-step Roots Method, teacher tools and school curriculum support.'

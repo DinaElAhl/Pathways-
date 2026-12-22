@@ -43,7 +43,7 @@ export default function RootDiscipline() {
 
       <section className="container-page py-6">
         <h2 className="text-2xl font-bold text-slate-900">Curriculum units</h2>
-        <p className="mt-2 text-slate-600 max-w-3xl">Walked through using the Roots Method: Āyah → Tafakkur → Tamyīz → Tawḥīd → ʿAmal → Shukr.</p>
+        <p className="mt-2 text-slate-600 max-w-3xl">Walked through using the Roots Method: Āyah → Reflection → Tamyīz → Tawḥīd → ʿAmal → Shukr.</p>
         <ol className="mt-6 grid gap-4 sm:grid-cols-2">
           {d.units.map((u, i) => (
             <li key={u.title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -73,9 +73,9 @@ export default function RootDiscipline() {
                   <div className="mt-1 text-sm text-slate-600">{n.meaning}</div>
                   <div className="mt-3 text-xs uppercase tracking-wide font-semibold text-emerald-700">Manifestation</div>
                   <p className="mt-1 text-sm text-slate-800 leading-relaxed">{n.manifestation}</p>
-                  <div className="mt-3 text-xs uppercase tracking-wide font-semibold text-amber-700">Tafakkur</div>
+                  <div className="mt-3 text-xs uppercase tracking-wide font-semibold text-amber-700">Reflection</div>
                   <p className="mt-1 text-sm text-slate-800 leading-relaxed">{n.tafakkur}</p>
-                  <div className="mt-3 text-xs uppercase tracking-wide font-semibold text-brand-700">Akhlāq — for real success</div>
+                  <div className="mt-3 text-xs uppercase tracking-wide font-semibold text-brand-700">Character — for real success</div>
                   <p className="mt-1 text-sm text-slate-800 leading-relaxed">{n.akhlaq}</p>
                 </div>
               ))}

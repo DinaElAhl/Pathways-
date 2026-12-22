@@ -84,6 +84,18 @@ export default function Home() {
           </div>
         </div>
       </section>
+      {/* Big Roots LMS box: the school platform lives on its own subdomain, so this is a plain link. */}
+      <section className="container-page roots-lms-box-wrap" aria-labelledby="roots-lms-box-title">
+        <a href="https://app.pathwayslearn.com" className="roots-lms-box">
+          <span className="roots-lms-icon" aria-hidden="true"><img src={import.meta.env.BASE_URL + 'brand/roots-sprout.svg'} alt="" width="96" height="96" /></span>
+          <span className="roots-lms-text">
+            <span className="roots-lms-kicker">For schools, teachers, students and parents</span>
+            <span id="roots-lms-box-title" className="roots-lms-title">Roots LMS</span>
+            <span className="roots-lms-desc">Lessons, quizzes, homework, live classes and parent reports in one simple place.</span>
+          </span>
+          <span className="roots-lms-go">Open Roots LMS &rarr;</span>
+        </a>
+      </section>
       <ProgrammeChooser />
 
       <CreativeTrail />
@@ -92,7 +104,7 @@ export default function Home() {
         <div className="max-w-2xl">
           <span className="chip">The Roots Method</span>
           <h2 id="roots-method-title" className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Three steps in every lesson.</h2>
-          <p className="mt-3 text-slate-600">Manifestation → Tafakkur → Akhlāq.</p>
+          <p className="mt-3 text-slate-600">Manifestation → Reflection → Character.</p>
         </div>
         <RootsMethodCards />
       </section>

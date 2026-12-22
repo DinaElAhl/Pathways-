@@ -34,7 +34,7 @@ function headFor(route) {
     `<meta name="description" content="${esc(s.description)}" />`,
     s.noindex ? `<meta name="robots" content="noindex" />` : null,
     `<link rel="canonical" href="${esc(s.canonical)}" />`,
-    `<meta property="og:site_name" content="Roots | جذور" />`,
+    `<meta property="og:site_name" content="Pathways · Roots | جذور" />`,
     `<meta property="og:type" content="${esc(s.type)}" />`,
     `<meta property="og:title" content="${esc(s.title)}" />`,
     `<meta property="og:description" content="${esc(s.description)}" />`,

@@ -608,7 +608,7 @@ export const resources = [
     status: 'live',
     type: 'Guide',
     title: 'The Roots Method — three steps',
-    description: 'Manifestation → Tafakkur → Akhlāq.',
+    description: 'Manifestation → Reflection → Character.',
     url: '/roots',
     audiences: EVERYONE,
     ageBands: ['Adult'],

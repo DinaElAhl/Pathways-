@@ -78,8 +78,8 @@ export default function NameOfDayWheel({ onExplore }) {
             <details key={`more-${selected.transliteration}-${rotation}`} className="mt-5 rounded-xl border border-brand-100 bg-white p-4"><summary className="cursor-pointer font-semibold text-brand-800">Learn more · اقرأ المزيد</summary>
               <div className="mt-3 flex flex-wrap gap-3">{nameReferences(selected.ayah).map(ref => <a key={ref} className="text-sm font-semibold text-brand-800 underline" href={`https://quran.com/${ref.replace(':', '/')}`} target="_blank" rel="noopener noreferrer">Read {ref} ↗</a>)}</div>
               <div className="roots-wheel-tip roots-wheel-notice"><h4>Manifestation · آثار الاسم في الخلق</h4><p>{selected.manifestation}</p></div>
-              <div className="roots-wheel-tip roots-wheel-reflect"><h4>Tafakkur · التفكّر</h4><p>{selected.tafakkur}</p></div>
-              <div className="roots-wheel-tip roots-wheel-action"><h4>Akhlāq · الأخلاق</h4><p>{selected.akhlaq}</p></div>
+              <div className="roots-wheel-tip roots-wheel-reflect"><h4>Reflection · التفكّر</h4><p>{selected.tafakkur}</p></div>
+              <div className="roots-wheel-tip roots-wheel-action"><h4>Character · الأخلاق</h4><p>{selected.akhlaq}</p></div>
             </details>
             <div className="mt-4 flex flex-wrap gap-3"><button type="button" className="btn-secondary text-sm" disabled={spinning} onClick={copyPlan}>Copy today’s plan</button><button type="button" className="btn-secondary text-sm" disabled={spinning} onClick={() => onExplore(selected.transliteration)}>Explore the full learning card ↓</button></div><p role="status" className="mt-2 text-xs text-slate-600">{copyStatus}</p>
           </div>}

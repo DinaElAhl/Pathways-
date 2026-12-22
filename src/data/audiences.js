@@ -27,7 +27,7 @@ export const audiences = [
       'Five reading lessons that go alphabet → letter sounds → joining letters → vowel marks → reading with tajweed. $4 a lesson, $15 for all five.',
       'An Arabic placement pilot you can try without having used Roots — ten scored questions per target level, with published methodology and limitations.',
       'Every rule traced to a named source: Ibn al-Jazari, Al-Marsafi and Ayman Suwayd for tajweed; Ibn Ajurrum and Ibn Malik for grammar.',
-      'Three steps inside every lesson — Manifestation, Tafakkur, Akhlāq — so reciting, understanding, and living it aren’t three separate subjects.',
+      'Three steps inside every lesson — Manifestation, Reflection, Character — so reciting, understanding, and living it aren’t three separate subjects.',
     ],
     featured: [
       {
@@ -51,7 +51,7 @@ export const audiences = [
         status: 'live',
         eyebrow: 'The method',
         title: 'The three steps of the Roots Method',
-        body: 'Manifestation → Tafakkur → Akhlāq. The spine every Roots lesson is built on, written out step by step.',
+        body: 'Manifestation → Reflection → Character. The spine every Roots lesson is built on, written out step by step.',
         cta: 'Read the method',
       },
     ],
@@ -255,7 +255,7 @@ export const audiences = [
     sub: 'For curriculum designers, tutors, coaches, and Islamic Studies specialists.',
     intro: [
       'Roots publishes its bibliography, its exam methodology, and its CEFR alignment on the site, so you can evaluate it properly before you ever license or recommend it.',
-      'The three-step Roots Method — Āyah, Tafakkur, Tamyīz, Tawḥīd, ʿAmal, Shukr — is the spine under every lesson, and it is documented rather than implied.',
+      'The three-step Roots Method — Āyah, Reflection, Tamyīz, Tawḥīd, ʿAmal, Shukr — is the spine under every lesson, and it is documented rather than implied.',
       'If you tutor or run a small program, the Roots packs, exams and workbooks are yours to license or bundle. Write to us and we will talk about what that looks like.',
     ],
     highlights: [
@@ -270,7 +270,7 @@ export const audiences = [
         status: 'live',
         eyebrow: 'The method',
         title: 'The Roots Method, in three steps',
-        body: 'Manifestation → Tafakkur → Akhlāq, and what each step is doing inside a lesson.',
+        body: 'Manifestation → Reflection → Character, and what each step is doing inside a lesson.',
         cta: 'Read the method',
       },
       {

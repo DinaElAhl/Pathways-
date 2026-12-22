@@ -9,8 +9,8 @@ export const fatihaStudy = {
  ],
  reflections:[
  {title:'Manifestation',arabic:'آثار الاسم في الخلق',text:'Notice one blessing that reminds you of Allah’s care. (1:2–3)'},
- {title:'Tafakkur',arabic:'التفكّر',text:'Which decision needs Allah’s guidance today? (1:6)'},
- {title:'Akhlāq',arabic:'الأخلاق',text:'Who can you treat with more gratitude or mercy today?'}
+ {title:'Reflection',arabic:'التفكّر',text:'Which decision needs Allah’s guidance today? (1:6)'},
+ {title:'Character',arabic:'الأخلاق',text:'Who can you treat with more gratitude or mercy today?'}
  ],
  applications:[
  {title:'Thank someone',text:'Notice a blessing. Thank Allah, then thank someone who helped you.'},
