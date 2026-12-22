@@ -222,7 +222,15 @@ const ICONS = { timetable: '🗓', recordings: '🎥', offices: '🏫', home: '�
 /* ---------- dialogs ---------- */
 function modal(html) { const m = document.getElementById('cvModal'); m.innerHTML = '<div class="cvbox">' + html + '</div>'; m.style.display = 'flex'; }
 function closeModal() { const m = document.getElementById('cvModal'); m.style.display = 'none'; m.innerHTML = ''; }
-function notify(msg) { modal(`<p>${esc(msg)}</p><div class="row"><button onclick="closeModal()">OK</button></div>`); }
+function notify(msg) {
+  const m = document.getElementById('cvModal');
+  if (m && m.style.display === 'flex' && m.innerHTML.trim() && !m.querySelector('.cvnote')) { // keep the form underneath: show the message on top of it
+    let a = document.getElementById('cvAlert'); if (!a) { a = document.createElement('div'); a.id = 'cvAlert'; a.className = 'cvalert'; document.body.appendChild(a); }
+    a.innerHTML = `<div class="cvbox"><p>${esc(msg)}</p><div class="row"><button onclick="closeAlert()">OK</button></div></div>`; a.style.display = 'flex'; return;
+  }
+  modal(`<p class="cvnote">${esc(msg)}</p><div class="row"><button onclick="closeModal()">OK</button></div>`);
+}
+function closeAlert() { const a = document.getElementById('cvAlert'); if (a) { a.style.display = 'none'; a.innerHTML = ''; } }
 let askFn = null;
 function ask(msg, fn) { askFn = fn; modal(`<p>${esc(msg)}</p><div class="row"><button class="warn" onclick="runAsk()">${t('confirm')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`); }
 function runAsk() { const f = askFn; askFn = null; closeModal(); f && f(); }
@@ -265,12 +273,23 @@ function ensureTeacherSubs() {
 function render() {
   pendingRender = false;
   ensureTeacherSubs();
+  if (authState === 'ready') watchKnocks();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   const root = document.getElementById('root');
   const nextLang = lang === 'en' ? 'Français' : lang === 'fr' ? 'العربية' : 'English';
   if (authState !== 'ready') {
     root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    return;
+  }
+  if (school && school.status && school.status !== 'active' && !isOwner) {
+    const dec = school.status === 'declined';
+    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>
+      <h2>${dec ? '✋ ' + L('Your school account was not opened', 'لم يتم فتح حساب مدرستك', 'Le compte de l’école n’a pas été ouvert') : '⏳ ' + L('Your school account is waiting for approval', 'حساب مدرستك بانتظار الموافقة', 'Le compte de l’école attend la validation')}</h2>
+      <p><b>${esc(school.name)}</b></p>
+      <p>${dec ? L('Roots LMS could not open this school account. Write to the Roots team if you think this is a mistake.', 'لم يتمكن Roots LMS من فتح هذا الحساب. راسلي فريق Roots إن كان هذا خطأً.', 'Écrivez à l’équipe Roots si c’est une erreur.') : L('The Roots LMS team checks every new school before it opens. You’ll be able to add teachers and students as soon as it’s approved. This page updates by itself.', 'يراجع فريق Roots LMS كل مدرسة جديدة قبل فتحها. ستتمكنين من إضافة المعلمين والطلاب فور الموافقة. تتحدث هذه الصفحة تلقائياً.', 'L’équipe Roots vérifie chaque école avant ouverture. Cette page se met à jour seule.')}</p>
+      <p class="hint">${L('School code', 'كود المدرسة', 'Code')}: <b>${esc(school.code || '')}</b> · ${L('Teachers and families can join once the school is open.', 'يمكن للمعلمين والأهل الانضمام بعد فتح المدرسة.', 'Les membres pourront rejoindre après ouverture.')}</p>
+      <div class="row"><button class="secondary" onclick="doSignOut()">${t('signOut')}</button></div></div></div>`;
     return;
   }
   if (page !== 'course' && !(page === 'report' && reportFor) && !(page === 'reportcards' && rcClass && canTeach()) && !pagesFor().includes(page)) page = pagesFor()[0];
@@ -282,7 +301,7 @@ function render() {
   const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
   root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app">${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
+  <div><main id="app">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -300,7 +319,8 @@ function schoolChoice(withAccount) {
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
     + `<div class="field"><label for="aSchool">${t('schoolName')}</label><input id="aSchool" maxlength="120" autocomplete="off" value="${esc(preName)}" placeholder="${L('Type the first letters — we search for your school', 'اكتبي أول الحروف — سنبحث عن مدرستك', 'Tapez les premières lettres — nous cherchons votre école')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults"></div></div>`
-    + `<p class="hint">${t('newSchoolHint')} ${L('Roots reviews new schools before they appear in the public school list.', 'تراجع Roots المدارس الجديدة قبل ظهورها في قائمة المدارس.', 'Roots vérifie les nouvelles écoles avant de les afficher.')}</p>`
+    + `<div class="field"><label for="aContact">${L('About your school (for the Roots team)', 'عن مدرستك (لفريق Roots)', 'Votre école (pour l’équipe Roots)')}</label><input id="aContact" maxlength="300" placeholder="${L('Your role, number of students, a phone or website', 'دورك، عدد الطلاب، هاتف أو موقع', 'Rôle, nombre d’élèves, téléphone ou site')}"></div>`
+    + `<p class="hint">${t('newSchoolHint')} ${L('The Roots LMS team approves every new school before its account opens.', 'يوافق فريق Roots LMS على كل مدرسة جديدة قبل فتح حسابها.', 'L’équipe Roots valide chaque nouvelle école avant ouverture.')}</p>`
     + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? t('signUp') : t('save')}</button>`;
   if (!foundSchool) {
     const codeBox = `<div class="field"><label for="aCode">${t('schoolCode')}</label><input id="aCode" value="${esc(joinCode)}" maxlength="8" style="text-transform:uppercase;letter-spacing:3px;font-weight:700" autocomplete="off"><span class="hint">${t('codeHint')}</span></div>
@@ -471,7 +491,7 @@ async function doSignIn() {
 function readProfileForm() {
   const name = val('aName').trim();
   if (!name) { flash = t('nameReq'); render(); return null; }
-  if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', schoolName: sn, country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
+  if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', schoolName: sn, contact: val('aContact').trim().slice(0, 300), country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
   if (!foundSchool) { flash = t('codeNotFound'); render(); return null; }
   const role = ['parent', 'student', 'teacher'].includes(signupRole) ? signupRole : 'parent';
   return { name, kind: 'join', role, schoolId: foundSchool.schoolId, grade: role === 'teacher' ? '' : val('aGrade'), cls: role === 'teacher' ? '' : val('aClass') };
@@ -507,7 +527,7 @@ async function createProfile(p) {
   for (let i = 0; i < 5; i++) { const ex = await F.getDoc(F.doc(fb.fs, 'schoolCodes', code)); if (!ex.exists()) break; code = newCode(); }
   const sref = F.doc(F.collection(fb.fs, 'schools'));
   const sname = p.schoolName.slice(0, 120);
-  await F.setDoc(sref, { name: sname, code, grades: DEFAULT_GRADES, classes: DEFAULT_CLASSES, country: p.country || '', city: p.city || '', createdBy: authUser.uid, createdAt: F.serverTimestamp() });
+  await F.setDoc(sref, { name: sname, code, grades: DEFAULT_GRADES, classes: DEFAULT_CLASSES, country: p.country || '', city: p.city || '', status: 'pending', contact: String(p.contact || '').slice(0, 300), adminEmail: email.slice(0, 200), createdBy: authUser.uid, createdAt: F.serverTimestamp() });
   await F.setDoc(F.doc(fb.fs, 'schoolCodes', code), { schoolId: sref.id, name: sname, grades: DEFAULT_GRADES, classes: DEFAULT_CLASSES });
   await F.setDoc(ref, { name: p.name.slice(0, 100), email, schoolId: sref.id, role: 'admin', grade: '', class: '', approved: true, createdAt: F.serverTimestamp() });
 }
@@ -527,6 +547,7 @@ async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null
 /* ---------- live data ---------- */
 function stopData() { stopTeacherSubs(); stopCourseWork(); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; S.msgIn = []; S.msgOut = []; S.invites = []; S.timetable = []; S.kidTT = {}; stopView(); loadError = false; }
 function stopAll() {
+  knockUnsubs.forEach(u => { try { u(); } catch (e) {} }); knockUnsubs = []; knockKey = ''; S_knocksIn = []; if (myKnockUnsub) { try { myKnockUnsub(); } catch (e) {} myKnockUnsub = null; } myKnock = null;
   stopData();
   [profileUnsub, schoolUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } });
   profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = [];
@@ -910,10 +931,18 @@ async function saveSchool() {
 function schoolsPage() {
   const rows = allSchools.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
+  const waiting = rows.filter(s => s.status === 'pending');
   return viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
-    + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Roots-accredited', 'معتمدة من Roots', 'Accréditée Roots')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
-      <td>${allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
+    + `<div class="panel ${waiting.length ? 'waitpanel' : ''}"><h2>⏳ ${L('New schools waiting for your approval', 'مدارس جديدة بانتظار موافقتك', 'Nouvelles écoles à valider')} · ${waiting.length}</h2>${waiting.map(s => `<div class="item"><div class="row space"><div><b>${esc(s.name)}</b> <span class="hint">· ${s.country ? esc(countryName(s.country)) : '—'}${s.city ? ' · ' + esc(s.city) : ''} · ${esc(date(s.createdAt))}</span>${s.contact ? `<div>${esc(s.contact)}</div>` : ''}${s.adminEmail ? `<div class="hint">${esc(s.adminEmail)}</div>` : ''}</div><div class="row"><button onclick="reviewSchool('${esc(s.id)}','active')">✓ ${L('Approve and open', 'وافقي وافتحي الحساب', 'Valider')}</button><button class="secondary" onclick="reviewSchool('${esc(s.id)}','declined')">${L('Decline', 'رفض', 'Refuser')}</button></div></div></div>`).join('') || `<p class="hint">${L('No schools are waiting. New schools appear here as soon as they register.', 'لا توجد مدارس بانتظار الموافقة. تظهر المدارس الجديدة هنا فور تسجيلها.', 'Aucune école en attente.')}</p>`}</div>`
+    + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
+      <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
       <p class="hint">${L('Accredited schools appear in the country list when people sign up. Schools without a country cannot be listed until their admin sets it in School settings.', 'تظهر المدارس المعتمدة في قائمة الدولة عند التسجيل. يجب أن تحدد إدارة المدرسة الدولة في الإعدادات أولاً.', 'Les écoles accréditées apparaissent dans la liste par pays. Le pays doit être renseigné.')}</p></div>`;
+}
+function reviewSchool(id, status) {
+  const s = allSchools.find(x => x.id === id); if (!s) return;
+  const go = () => guard(() => F.updateDoc(F.doc(fb.fs, 'schools', id), { status, reviewedAt: F.serverTimestamp() }));
+  if (status === 'active') return ask(L(`Open ${s.name}'s account? Its admin can then add teachers and students, and people can join with its code.`, `فتح حساب ${s.name}؟ ستتمكن إدارتها من إضافة المعلمين والطلاب، ويمكن الانضمام بكودها.`, `Ouvrir le compte de ${s.name} ?`), go);
+  ask(L(`Decline ${s.name}? Its admin will see that the account was not opened. You can open it later from this page.`, `رفض ${s.name}؟ سترى إدارتها أن الحساب لم يُفتح، ويمكنك فتحه لاحقاً من هذه الصفحة.`, `Refuser ${s.name} ?`), go);
 }
 function toggleAccredit(id) {
   const s = allSchools.find(x => x.id === id); if (!s) return;
@@ -967,6 +996,7 @@ function navLabel(p) {
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
 function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; }
+
 const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
 async function ensureStudentCode(schoolId, name, g, c) {
   let code = newCode();
@@ -1064,6 +1094,7 @@ function youtubeId(url) { const m = String(url || '').match(/(?:youtu\.be\/|v=|e
 function safeUrl(u) { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? u : ''; }
 function lessonView(c, editable) {
   const l = S_lessons.find(x => x.id === openLesson); if (!l) return '';
+  if (l.kind === 'material') return `<div class="panel lesson"><div class="row space"><h2>📎 ${esc(l.title)}</h2>${editable ? `<button class="secondary" onclick="editMaterial('${esc(l.id)}')">${t('edit')}</button>` : ''}</div>${l.unit ? `<div class="hint">${esc(l.unit)}</div>` : ''}${l.body ? `<div class="lessonbody">${esc(l.body).replace(/\n/g, '<br>')}</div>` : ''}${appsBlock(l.links)}<p><button class="secondary" onclick="setCourseTab('classwork')">← ${L('Classwork', 'أعمال الفصل', 'Travaux')}</button></p></div>`;
   const yt = youtubeId(l.video);
   const links = String(l.links || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const parts = s.split('|'); const url = safeUrl(parts.length > 1 ? parts[1] : parts[0]); return url ? `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(parts.length > 1 ? parts[0] : url)}</a></li>` : ''; }).join('');
   return `<div class="panel lesson"><div class="row space"><h2>${esc(l.title)}</h2>${editable ? `<div class="row"><button onclick="presentLesson('${esc(l.id)}')">▶ ${L('Present as slides', 'عرض كشرائح', 'Présenter')}</button><button class="secondary" onclick="downloadLessonPptx('${esc(l.id)}')">⬇ PowerPoint</button><button class="secondary" onclick="editLesson('${esc(l.id)}')">${t('edit')}</button><button class="warn" onclick="deleteLesson('${esc(l.id)}')">${t('del')}</button></div>` : ''}</div>
@@ -1074,7 +1105,7 @@ function lessonView(c, editable) {
   ${editable && l.diff && (l.diff.support || l.diff.extension) ? `<div class="formgrid teachernote">${l.diff.support ? `<div><b>${L('Support', 'الدعم', 'Soutien')}</b><div>${esc(l.diff.support).replace(/\n/g, '<br>')}</div></div>` : ''}${l.diff.extension ? `<div><b>${L('Extension', 'الإثراء', 'Approfondissement')}</b><div>${esc(l.diff.extension).replace(/\n/g, '<br>')}</div></div>` : ''}</div>` : ''}
   ${editable && (l.levers || []).length ? `<p class="hint">${L('Engagement levers', 'روافع الانخراط', 'Leviers')}: ${LEVERS().filter(([k]) => l.levers.includes(k)).map(([, n]) => `<span class="pill">${n}</span>`).join(' ')}</p>` : ''}
   ${l.body ? `<div class="lessonbody">${esc(l.body).replace(/\n/g, '<br>')}</div>` : ''}
-  ${links ? `<h3>${L('Resources', 'المصادر', 'Ressources')}</h3><ul>${links}</ul>` : ''}
+  ${l.links ? `<h3>${L('Apps and resources', 'التطبيقات والمصادر', 'Applis et ressources')}</h3>${appsBlock(l.links)}` : ''}
   <p><button class="secondary" onclick="setCourseTab('lessons')">← ${L('All lessons', 'كل الدروس', 'Toutes les leçons')}</button></p></div>`;
 }
 const E2_STEPS = () => [
@@ -1103,7 +1134,29 @@ function applyStarter(id) {
   const set = (i, v) => { const el = document.getElementById(i); if (el && !el.value) el.value = v; };
   set('lTitle', s.t); set('lObj', s.o); ['hook', 'teach', 'practice', 'connect', 'reflect'].forEach(k => set('e2_' + k, s[k]));
 }
+function editMaterial(id) {
+  const l = id === 'new' ? {} : (S_lessons.find(x => x.id === id) || {});
+  modal(`<h2>📎 ${id === 'new' ? L('Add material', 'إضافة مادة', 'Ajouter un support') : t('edit')}</h2>
+  <p class="hint">${L('For readings, worksheets, videos and slides the class keeps using. Put each file in Google Drive, share it so the class can view it, and paste the link here.', 'للقراءات وأوراق العمل والفيديوهات والشرائح التي يرجع إليها الفصل. ضعي كل ملف في Google Drive وشاركيه ليشاهده الفصل، ثم الصقي الرابط هنا.', 'Lectures, fiches, vidéos et diaporamas : mettez chaque fichier dans Google Drive, partagez-le avec la classe et collez le lien ici.')}</p>
+  ${formInput(t('title'), 'mtTitle', l.title || '', 'text', 'maxlength="160" placeholder="' + esc(L('e.g. Unit 3 worksheets', 'مثال: أوراق عمل الوحدة ٣', 'ex. Fiches unité 3')) + '"')}
+  ${unitField('mtUnit', l.unit)}
+  <div class="field"><label for="mtLinks">${L('Files and links, one per line', 'الملفات والروابط، رابط في كل سطر', 'Fichiers et liens, un par ligne')}</label><span class="hint">${L('To name one: Name | https://link', 'للتسمية: الاسم | https://الرابط', 'Pour nommer : Nom | https://lien')}</span><textarea id="mtLinks" style="min-height:120px" placeholder="${esc('Worksheet 1 | https://docs.google.com/document/d/…')}">${esc(l.links || '')}</textarea></div>
+  ${formArea(L('Note for students (optional)', 'ملاحظة للطلاب (اختياري)', 'Note pour les élèves (facultatif)'), 'mtBody', l.body)}
+  ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'mtPub', ['yes', 'no'], l.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
+  <div class="row"><button onclick="saveMaterial('${esc(id)}')">${t('save')}</button>${id !== 'new' ? `<button class="warn" onclick="deleteLesson('${esc(id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+async function saveMaterial(id) {
+  const c = S.courses.find(x => x.id === openCourse); if (!c) return;
+  const title = val('mtTitle').trim(); if (!title) return notify(t('titleReq'));
+  const links = val('mtLinks').split('\n').map(x => x.trim()).filter(Boolean);
+  const badLine = links.findIndex(x => !appFor(x));
+  if (badLine >= 0) return notify(L(`Line ${badLine + 1} needs a link that starts with https://`, `السطر ${badLine + 1} يحتاج رابطاً يبدأ بـ https://`, `La ligne ${badLine + 1} doit contenir un lien https://`));
+  const d = { courseId: c.id, grade: c.grade, class: c.class, kind: 'material', title: title.slice(0, 160), unit: val('mtUnit').trim().slice(0, 80), body: val('mtBody').slice(0, 20000), links: links.join('\n').slice(0, 4000), published: val('mtPub') === 'yes', order: id === 'new' ? 900 + S_lessons.length : (S_lessons.find(x => x.id === id) || {}).order || 900, updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  closeModal();
+  await guard(() => id === 'new' ? F.addDoc(scol('lessons'), { ...d, createdBy: uid(), createdAt: F.serverTimestamp() }) : F.updateDoc(sdoc('lessons', id), d));
+}
 function editLesson(id, preset) {
+  if (id !== 'new' && (S_lessons.find(x => x.id === id) || {}).kind === 'material') return editMaterial(id);
   const l = id === 'new' ? (preset || {}) : (S_lessons.find(x => x.id === id) || {});
   modal(`<h2>${id === 'new' ? L('Add lesson', 'إضافة درس', 'Ajouter une leçon') : t('edit')}</h2>
   ${formInput(t('title'), 'lTitle', l.title, 'text', 'maxlength="160"')}
@@ -1111,6 +1164,7 @@ function editLesson(id, preset) {
   ${unitField('lUnit', l.unit)}
   ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}${idea('lObj', 'objective', 'replace')}
   ${formInput(L('Video link (YouTube or any link)', 'رابط الفيديو (يوتيوب أو أي رابط)', 'Lien vidéo (YouTube ou autre)'), 'lVideo', l.video || '', 'url')}
+  <div class="row"><button type="button" class="secondary" onclick="openAI('lesson')">✨ ${L('Draft with AI', 'مسودة بالذكاء الاصطناعي', 'Brouillon avec l’IA')}</button></div><div id="aiBoxlesson"></div>
   <div class="e2edit"><div class="e2title">E² · ${L('Engaging & Effective lesson flow', 'تسلسل الدرس الجاذب والفعّال', 'Déroulé de leçon engageant et efficace')}</div>
   ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea><div class="ideas">${(E2_IDEAS[s.k] || []).map((x, i) => `<button type="button" class="idea" onclick="useIdea('${s.k}',${i})">+ ${esc(x)}</button>`).join('')}</div></div>`).join('')}
   <div class="field"><label for="lCrit">${L('Success criteria — “I can…”, one per line', 'معايير النجاح — «أستطيع…»، معيار في كل سطر', 'Critères de réussite — « Je peux… », un par ligne')}</label>${idea('lCrit', 'criteria')}<textarea id="lCrit" placeholder="${L('I can name the three letters by their dots', 'أستطيع تسمية الحروف الثلاثة من نقاطها', 'Je peux nommer les trois lettres')}">${esc((l.criteria || []).join('\n'))}</textarea></div>
@@ -1119,7 +1173,7 @@ function editLesson(id, preset) {
   <div class="e2title">${L('Engagement levers (Pillar 3)', 'روافع الانخراط (الركيزة ٣)', 'Leviers d’engagement (pilier 3)')}</div>
   <div class="row wrap">${LEVERS().map(([k, n]) => `<label class="chip"><input type="checkbox" id="lev_${k}" ${(l.levers || []).includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
   ${formArea(L('Extra notes for students (optional)', 'ملاحظات إضافية للطلاب (اختياري)', 'Notes supplémentaires (facultatif)'), 'lBody', l.body)}
-  <div class="field"><label for="lLinks">${L('Resources — one per line: Name | https://link (slides, PDF, Drive…)', 'المصادر — سطر لكل مصدر: الاسم | https://الرابط', 'Ressources — une par ligne : Nom | https://lien')}</label><textarea id="lLinks">${esc(l.links || '')}</textarea></div>
+  <div class="field"><label for="lLinks">${L('Apps and resources: paste links, one per line', 'التطبيقات والمصادر: الصقي الروابط، رابط في كل سطر', 'Applis et ressources : un lien par ligne')}</label><span class="hint">${L('YouTube, Google Drive, Docs, Slides, Forms, Canva, GeoGebra and Desmos open inside the lesson. Wordwall, Quizizz, Kahoot, Padlet and others show as big buttons. To name one: Name | https://link', 'يفتح داخل الدرس: يوتيوب وGoogle Drive وDocs وSlides وForms وCanva وGeoGebra وDesmos. وتظهر Wordwall وQuizizz وKahoot وPadlet وغيرها كأزرار كبيرة. للتسمية: الاسم | https://الرابط', 'YouTube, Drive, Docs, Slides, Forms, Canva, GeoGebra, Desmos s’ouvrent dans la leçon ; les autres en gros boutons.')}</span><textarea id="lLinks">${esc(l.links || '')}</textarea></div>
   <div class="formgrid">${formInput(L('Order', 'الترتيب', 'Ordre'), 'lOrder', l.order ?? S_lessons.length + 1, 'number')}${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'lPub', ['yes', 'no'], l.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}</div>
   <div class="row"><button onclick="saveLesson('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
@@ -1193,8 +1247,8 @@ async function saveAssign(id, type) {
   let key = null;
   if (type === 'quiz') {
     const pq = readQuizBuilder();
-    if (!pq.questions.length) return notify(L('Add at least one question starting with “Q:”.', 'أضيفي سؤالاً واحداً على الأقل يبدأ بـ «Q:».', 'Ajoutez au moins une question « Q: ».'));
-    if (pq.key.some(k => k === null || k === undefined || k === '')) return notify(L('Every question needs a correct answer (* or A:).', 'كل سؤال يحتاج إجابة صحيحة (* أو A:).', 'Chaque question doit avoir une bonne réponse (* ou A:).'));
+    if (!pq.questions.length) return notify(L('Add at least one question.', 'أضيفي سؤالاً واحداً على الأقل.', 'Ajoutez au moins une question.'));
+    if (pq.key.some(k => k === null || k === undefined || k === '')) return notify(L('Tick the right answer for every question, and fill in the answer for short questions.', 'حدّدي الإجابة الصحيحة لكل سؤال، واكتبي إجابة الأسئلة القصيرة.', 'Cochez la bonne réponse de chaque question.'));
     d.questions = pq.questions; key = pq.key;
   } else d.questions = [];
   closeModal();
@@ -1210,7 +1264,7 @@ function assignView(c, editable) {
   const a = S.assignments.find(x => x.id === openAssign); if (!a) return '';
   const head = `<div class="panel"><div class="row space"><h2>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</h2>${editable ? `<button class="secondary" onclick="editAssign('${esc(a.id)}','${a.type}')">${t('edit')}</button>` : ''}</div>
     <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}</div>
-    ${isStudent() ? (myInstructions(a) ? `<p>${esc(myInstructions(a)).replace(/\n/g, '<br>')}</p>` : '') : versionsView(a)}</div><div style="height:14px"></div>`;
+    ${isStudent() ? (myInstructions(a) ? `<p>${esc(myInstructions(a)).replace(/\n/g, '<br>')}</p>` : '') : versionsView(a)}${appsBlock(urlsIn(isStudent() ? myInstructions(a) : a.instructions))}</div><div style="height:14px"></div>`;
   if (isStudent()) return head + studentAnswer(a);
   if (canTeach()) return head + markingView(c, a, editable);
   return head;
@@ -1479,9 +1533,9 @@ function classwork(c, editable) {
   const units = []; const unitOf = x => x.unit || '';
   ls.forEach(l => { if (!units.includes(unitOf(l))) units.push(unitOf(l)); }); as.forEach(a => { if (!units.includes(unitOf(a))) units.push(unitOf(a)); });
   units.sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, undefined, { numeric: true }));
-  const add = editable ? `<div class="row addrow"><button onclick="editLesson('new')">+ ${L('Lesson', 'درس', 'Leçon')}</button><button onclick="editAssign('new','task')">+ ${L('Assignment', 'تكليف', 'Devoir')}</button><button onclick="editAssign('new','quiz')">+ ${L('Quiz', 'اختبار', 'Quiz')}</button></div>` : '';
+  const add = editable ? `<div class="row addrow"><button onclick="editLesson('new')">+ ${L('Lesson', 'درس', 'Leçon')}</button><button onclick="editMaterial('new')">+ ${L('Material', 'مادة', 'Support')}</button><button onclick="editAssign('new','task')">+ ${L('Assignment', 'تكليف', 'Devoir')}</button><button onclick="editAssign('new','quiz')">+ ${L('Quiz', 'اختبار', 'Quiz')}</button><button class="secondary" onclick="openImport()">⇪ ${L('Import', 'استيراد', 'Importer')}</button></div>` : '';
   const body = units.map(u => `<div class="unit"><h2>${u ? esc(u) : (units.length > 1 ? L('Other work', 'أعمال أخرى', 'Autres travaux') : L('Lessons and work', 'الدروس والأعمال', 'Leçons et travaux'))}</h2>
-    ${ls.filter(l => unitOf(l) === u).map(l => `<div class="workrow" onclick="showLesson('${esc(l.id)}')"><span class="wicon lesson">▶</span><div class="grow"><strong>${esc(l.title)}</strong>${l.objective ? `<div class="hint">${esc(l.objective)}</div>` : ''}</div>${l.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}<span class="pill e2">E²</span></div>`).join('')}
+    ${ls.filter(l => unitOf(l) === u).sort((a, b) => (a.kind === 'material') - (b.kind === 'material') || (a.order || 0) - (b.order || 0)).map(l => `<div class="workrow" onclick="showLesson('${esc(l.id)}')"><span class="wicon ${l.kind === 'material' ? 'material' : 'lesson'}">${l.kind === 'material' ? '📎' : '▶'}</span><div class="grow"><strong>${esc(l.title)}</strong>${l.kind === 'material' ? `<div class="hint">${L('Material', 'مادة', 'Support')}${l.links ? ' · ' + String(l.links).split('\n').filter(x => x.trim()).length + ' ' + L('items', 'عناصر', 'éléments') : ''}</div>` : l.objective ? `<div class="hint">${esc(l.objective)}</div>` : ''}</div>${l.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}${l.kind === 'material' ? '' : '<span class="pill e2">E²</span>'}</div>`).join('')}
     ${as.filter(a => unitOf(a) === u).map(a => workRow(a, c)).join('')}</div>`).join('');
   return add + e2ImportBanner() + (body || `<div class="panel empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`) + histNote();
 }
@@ -1629,7 +1683,7 @@ function quizBuilder(a) {
   const key = (a.id && S_key && S_key.answers) || [];
   const qs = (a.questions || []).length ? a.questions : [{ q: '', options: ['', ''] }];
   return `<div class="field"><label>${L('Questions', 'الأسئلة', 'Questions')}</label><div id="qb">${qs.map((q, i) => qCard(q, key[i])).join('')}</div>
-  <div class="row"><button type="button" class="secondary" onclick="qbAdd('mc')">+ ${L('Multiple choice', 'اختيار من متعدد', 'QCM')}</button><button type="button" class="secondary" onclick="qbAdd('short')">+ ${L('Short answer', 'إجابة قصيرة', 'Réponse courte')}</button></div>
+  <div class="row"><button type="button" class="secondary" onclick="qbAdd('mc')">+ ${L('Multiple choice', 'اختيار من متعدد', 'QCM')}</button><button type="button" class="secondary" onclick="qbAdd('short')">+ ${L('Short answer', 'إجابة قصيرة', 'Réponse courte')}</button><button type="button" class="secondary" onclick="openAI('quiz')">✨ ${L('Questions with AI', 'أسئلة بالذكاء الاصطناعي', 'Questions avec l’IA')}</button></div><div id="aiBoxquiz"></div>
   <span class="hint">${L('Tick the right answer. Marking is automatic.', 'اختاري الإجابة الصحيحة. التصحيح تلقائي.', 'Cochez la bonne réponse. Correction automatique.')}</span></div>`;
 }
 let qbN = 0;
@@ -2046,7 +2100,7 @@ function recordingsPage() {
 
 /* ---------- school building: offices and rooms with who's in (an original Roots floor plan; video opens in Google Meet) ---------- */
 let S_rooms = [], S_pres = [], roomKey = '', myRoom = null, presTimer = null;
-const ROOM_KINDS = { office: '🚪', staff: '☕', classroom: '📚', study: '🌱', help: '🙋', meeting: '🤝' };
+const ROOM_KINDS = { office: '🚪', staff: '☕', classroom: '🏫', library: '📚', study: '🌱', help: '🙋', meeting: '🤝' };
 const ROOM_COLORS = ['#2f8f5b', '#1e365f', '#e0705a', '#c9971c', '#2f73a8', '#7a5ea8'];
 const PRES_FRESH = 12 * 6e4; // someone counts as "in" for 12 minutes after their last check-in
 function ensureRoomSub() {
@@ -2063,6 +2117,8 @@ function ownerTasks(r) {
   const d = localToday(), items = [];
   const waiting = peopleIn(r.id).filter(p => p.id !== uid());
   if (waiting.length) items.push(['👋', `${waiting.length} ${L('in your room', 'في غرفتك', 'dans votre salle')}: ${waiting.map(p => p.name).join(L(', ', '، ', ', '))}`, '']);
+  const notes = (S_knocksIn || []).filter(x => x.status === 'message').length;
+  if (notes) items.push(['✉', `${notes} ${notes === 1 ? L('message at your door', 'رسالة على بابك', 'message à votre porte') : L('messages at your door', 'رسائل على بابك', 'messages à votre porte')}`, 'doorNotes()']);
   if (isTeacher() && (S.toMark || []).length) items.push(['📝', `${S.toMark.length} ${L('to mark', 'للتصحيح', 'à corriger')}`, "go('home')"]);
   if (unreadCount()) items.push(['✉', `${unreadCount()} ${unreadCount() === 1 ? L('unread message', 'رسالة غير مقروءة', 'message non lu') : L('unread messages', 'رسائل غير مقروءة', 'messages non lus')}`, "go('inbox')"]);
   if (isAdmin()) { const w = (S.users || []).filter(u => !u.approved).length; if (w) items.push(['👤', `${w} ${L('waiting for approval', 'بانتظار الاعتماد', 'en attente')}`, "go('members')"]); }
@@ -2080,16 +2136,96 @@ function officesPage() {
   const here = myRoom ? rooms.find(r => r.id === myRoom) : null;
   const tile = r => { const ppl = peopleIn(r.id), mine = r.ownerId === uid() || isAdmin(), inHere = myRoom === r.id;
     return `<div class="room ${inHere ? 'here' : ''}" style="--rc:${esc(r.color || ROOM_COLORS[0])}"><div class="roomtop"><span class="roomicon">${ROOM_KINDS[r.kind] || '🚪'}</span><div><b>${esc(r.name)}</b><div class="hint">${r.audience === 'all' ? L('Everyone', 'الجميع', 'Tous') : L('Staff only', 'للمعلمين والإدارة', 'Personnel')}${r.ownerName ? ' · ' + esc(r.ownerName) : ''}</div></div>${statusPill(r.status)}</div>
-      ${ownerTasks(r)}<div class="people">${ppl.map(p => `<span class="avatar" title="${esc(p.name)}">${esc(initials(p.name))}</span>`).join('') || `<span class="hint">${L('Nobody in yet', 'لا أحد الآن', 'Personne')}</span>`}</div>
+      ${ownerTasks(r)}${(r.shelf || r.courseId) ? `<button class="shelfbtn" onclick="openShelf('${esc(r.id)}')">📚 ${L('Shelf', 'الرف', 'Étagère')}${r.shelf ? ` · ${r.shelf.split('\n').filter(x => x.trim()).length}` : ''}${r.courseTitle ? ` <span class="hint">+ ${esc(r.courseTitle)}</span>` : ''}</button>` : ''}<div class="people">${ppl.map(p => `<span class="avatar" title="${esc(p.name)}">${esc(initials(p.name))}</span>`).join('') || `<span class="hint">${L('Nobody in yet', 'لا أحد الآن', 'Personne')}</span>`}</div>
       <div class="row">${inHere ? `<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button>${r.link ? `<a class="dlbtn" href="${esc(r.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}`
         : r.status === 'away' && !mine ? `<span class="hint">${L('Come back later', 'عُد لاحقاً', 'Revenez plus tard')}</span>`
-        : `<button onclick="enterRoom('${esc(r.id)}')">${r.status === 'busy' && !mine ? '✊ ' + L('Knock', 'اطرق الباب', 'Frapper') : '→ ' + L('Walk in', 'ادخل', 'Entrer')}</button>`}
+        : needsKnock(r) || (r.status === 'busy' && !mine) ? `<button onclick="knock('${esc(r.id)}')">✊ ${L('Knock', 'اطرق الباب', 'Frapper')}</button>` : `<button onclick="enterRoom('${esc(r.id)}')">→ ${L('Walk in', 'ادخل', 'Entrer')}</button>`}
       ${mine ? `<button class="tablebtn secondary" onclick="editRoom('${esc(r.id)}')">${t('edit')}</button>` : ''}</div></div>`; };
   return viewTitle(L('School building', 'مبنى المدرسة', 'Bâtiment'), L('Offices and rooms. See who’s in, walk in, and talk on video with one tap.', 'المكاتب والغرف: شاهد من بالداخل، وادخل، وتحدّث بالفيديو بلمسة.', 'Bureaux et salles : qui est là, entrer, parler en vidéo.'),
       canTeach() ? `<div class="row"><button onclick="editRoom()">＋ ${L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</button>${!S_rooms.some(r => r.ownerId === uid() && r.kind === 'office') ? `<button class="secondary" onclick="editRoom(null,'office')">🚪 ${L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau')}</button>` : ''}</div>` : '')
     + (here ? `<div class="livebar"><div><b>📍 ${L('You’re in', 'أنت في', 'Vous êtes dans')} ${esc(here.name)}</b><div class="hint">${peopleIn(here.id).map(p => esc(p.name)).join(L(', ', '، ', ', ')) || '—'}</div></div><div class="row">${here.link ? `<a class="dlbtn big" href="${esc(here.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button></div></div>` : '')
     + (rooms.length ? `<div class="floor">${rooms.map(tile).join('')}</div>` : `<div class="panel empty">${canTeach() ? L('No rooms yet. Tap “Open my office” or “Add a room”, for example a staff room, a help desk or a study hall.', 'لا توجد غرف بعد. اضغطي «افتح مكتبي» أو «إضافة غرفة» مثل غرفة المعلمين أو مكتب المساعدة أو قاعة المذاكرة.', 'Aucune salle. Touchez « Ouvrir mon bureau » ou « Ajouter une salle ».') : L('No rooms are open yet.', 'لا توجد غرف مفتوحة بعد.', 'Aucune salle ouverte.')}</div>`)
     + `<p class="hint">${L('Each room keeps one Google Meet link, so walking in opens the same video room every time. Names show for 12 minutes after someone walks in while their Roots LMS is open.', 'لكل غرفة رابط Google Meet ثابت، فيفتح الدخول غرفة الفيديو نفسها كل مرة. يظهر الاسم ١٢ دقيقة بعد الدخول طالما Roots LMS مفتوح.', 'Chaque salle garde un lien Meet. Les noms restent 12 minutes tant que Roots LMS est ouvert.')}</p>`;
+}
+/* Knock first: visitors ask to come in; the owner accepts and both join the room's call at once. */
+let S_knocksIn = [], myKnock = null, knockUnsubs = [], knockKey = '', lastKnockSeen = '';
+const needsKnock = r => r.knock !== false && r.kind === 'office' && r.ownerId !== uid();
+function watchKnocks() {
+  const k = me && me.approved ? uid() : ''; if (k === knockKey) return; knockKey = k;
+  knockUnsubs.forEach(u => { try { u(); } catch (e) {} }); knockUnsubs = [];
+  if (!k || !canTeach()) return;
+  knockUnsubs.push(snap(F.query(scol('knocks'), F.where('ownerId', '==', k), F.where('status', 'in', ['waiting', 'message'])), s => {
+    S_knocksIn = list(s);
+    const w = S_knocksIn.filter(x => x.status === 'waiting').map(x => x.id).sort().join('|');
+    if (w && w !== lastKnockSeen) { chime(); const x = S_knocksIn.find(y => y.status === 'waiting'); try { if (window.Notification && Notification.permission === 'granted') new Notification('✊ ' + (x.fromName || ''), { body: L('is knocking at your office', 'يطرق باب مكتبك', 'frappe à votre bureau'), tag: 'knock' }); } catch (e) {} }
+    lastKnockSeen = w; softRender();
+  }, onErr));
+}
+function chime() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); [660, 880].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, a.currentTime + i * .25); g.gain.exponentialRampToValueAtTime(0.25, a.currentTime + i * .25 + .02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + i * .25 + .22); o.start(a.currentTime + i * .25); o.stop(a.currentTime + i * .25 + .25); }); } catch (e) {} }
+function knockBar() {
+  const w = (S_knocksIn || []).filter(x => x.status === 'waiting');
+  const mine = myKnock && myKnock.status;
+  let html = w.map(x => `<div class="knockbar"><div><b>✊ ${esc(x.fromName || '')} ${L('is knocking at', 'يطرق باب', 'frappe à')} ${esc(x.roomName || '')}</b>${x.msg ? `<div>“${esc(x.msg)}”</div>` : ''}</div><div class="row"><button onclick="answerKnock('${esc(x.id)}','accepted')">✓ ${L('Let in and talk', 'اسمحي بالدخول وتحدّثي', 'Faire entrer')}</button><button class="secondary" onclick="answerKnock('${esc(x.id)}','declined')">${L('Not now', 'ليس الآن', 'Pas maintenant')}</button></div></div>`).join('');
+  if (mine === 'waiting') html += `<div class="knockbar wait"><div><b>⏳ ${L('Waiting for', 'بانتظار', 'En attente de')} ${esc(myKnock.ownerName || '')}</b><div class="hint">${L('You’ll hear a sound and see a Join button as soon as they let you in.', 'ستسمع صوتاً ويظهر زر الدخول فور السماح لك.', 'Un son et un bouton apparaîtront dès qu’on vous fait entrer.')}</div></div><div class="row"><button class="secondary" onclick="leaveNote()">✉ ${L('Leave a message instead', 'اترك رسالة بدلاً من ذلك', 'Laisser un message')}</button><button class="secondary" onclick="cancelKnock()">${L('Cancel', 'إلغاء', 'Annuler')}</button></div></div>`;
+  if (mine === 'accepted') html += `<div class="knockbar go"><div><b>✅ ${esc(myKnock.ownerName || '')} ${L('let you in', 'سمح لك بالدخول', 'vous fait entrer')}</b><div class="hint">${L('Tap Join now: the call opens with your microphone on.', 'اضغط ادخل الآن: تفتح المكالمة والميكروفون يعمل.', 'Touchez Entrer : l’appel s’ouvre micro activé.')}</div></div><button class="joinbtn" onclick="joinAccepted()">▶ ${L('Join now', 'ادخل الآن', 'Entrer')}</button></div>`;
+  if (mine === 'declined') html += `<div class="knockbar"><div><b>${esc(myKnock.ownerName || '')} ${L('can’t talk right now', 'غير متاح الآن', 'n’est pas disponible')}</b></div><div class="row"><button class="secondary" onclick="leaveNote()">✉ ${L('Leave a message', 'اترك رسالة', 'Laisser un message')}</button><button class="secondary" onclick="cancelKnock()">OK</button></div></div>`;
+  return html;
+}
+function knock(id) {
+  const r = S_rooms.find(x => x.id === id); if (!r) return;
+  modal(`<h2>✊ ${L('Knock on', 'اطرق باب', 'Frapper à')} ${esc(r.name)}</h2><p class="hint">${L('The owner hears a knock wherever they are in Roots LMS. When they let you in, you both join the call straight away.', 'يسمع صاحب المكتب الطرق أينما كان في Roots LMS، وعندما يسمح لك تدخلان المكالمة فوراً.', 'Le propriétaire entend le coup ; s’il accepte, vous rejoignez l’appel aussitôt.')}</p>
+  ${formInput(L('What is it about? (optional)', 'ما الموضوع؟ (اختياري)', 'Pour quoi ? (facultatif)'), 'kMsg', '', 'text', 'maxlength="200"')}
+  <div class="row"><button onclick="sendKnock('${esc(id)}','waiting')">✊ ${L('Knock', 'اطرق', 'Frapper')}</button><button class="secondary" onclick="sendKnock('${esc(id)}','message')">✉ ${L('Just leave a message', 'اترك رسالة فقط', 'Laisser un message')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+let myKnockUnsub = null;
+async function sendKnock(id, status) {
+  const r = S_rooms.find(x => x.id === id); if (!r) return;
+  const msg = (val('kMsg') || '').trim().slice(0, 200);
+  if (status === 'message' && !msg) return notify(L('Write your message first.', 'اكتب رسالتك أولاً.', 'Écrivez d’abord votre message.'));
+  closeModal();
+  const kid = `${id}_${uid()}`;
+  let ok;
+  const old = await F.getDoc(sdoc('knocks', kid)).catch(() => null);
+  if (old && old.exists()) ok = await guard(() => F.updateDoc(sdoc('knocks', kid), { msg, status, at: F.serverTimestamp() }));
+  else ok = await guard(() => F.setDoc(sdoc('knocks', kid), { roomId: id, roomName: r.name, ownerId: r.ownerId, ownerName: r.ownerName || '', fromId: uid(), fromName: me.name || '', fromRole: me.role, msg, status, at: F.serverTimestamp() }));
+  if (!ok) return;
+  if (status === 'message') return notify(L('Message left at the door.', 'تُركت الرسالة على الباب.', 'Message laissé.'));
+  if (myKnockUnsub) try { myKnockUnsub(); } catch (e) {}
+  myKnockUnsub = snap(sdoc('knocks', kid), d => { const prev = myKnock && myKnock.status; myKnock = d.exists() ? { id: d.id, ...d.data() } : null; if (myKnock && myKnock.status === 'accepted' && prev !== 'accepted') chime(); softRender(); }, onErr);
+}
+async function answerKnock(kid, status) {
+  const x = S_knocksIn.find(y => y.id === kid); if (!x) return;
+  await guard(() => F.updateDoc(sdoc('knocks', kid), { status, answeredAt: F.serverTimestamp() }));
+  if (status === 'accepted') enterRoom(x.roomId);
+}
+async function joinAccepted() {
+  if (!myKnock) return; const kid = myKnock.id, rid = myKnock.roomId;
+  try { await F.updateDoc(sdoc('knocks', kid), { status: 'done' }); } catch (e) {}
+  if (myKnockUnsub) try { myKnockUnsub(); } catch (e) {} myKnockUnsub = null; myKnock = null;
+  enterRoom(rid);
+}
+function leaveNote() { const rid = myKnock && myKnock.roomId; cancelKnock(true); if (rid) { knock(rid); setTimeout(() => { const el = document.getElementById('kMsg'); if (el) el.focus(); }, 50); } }
+async function cancelKnock(quiet) {
+  const kid = myKnock && myKnock.id; if (myKnockUnsub) try { myKnockUnsub(); } catch (e) {} myKnockUnsub = null; myKnock = null;
+  if (kid) try { await F.deleteDoc(sdoc('knocks', kid)); } catch (e) {}
+  if (!quiet) render();
+}
+function doorNotes() {
+  const ms = (S_knocksIn || []).filter(x => x.status === 'message');
+  modal(`<h2>✉ ${L('Messages at your door', 'رسائل على بابك', 'Messages à votre porte')}</h2>${ms.map(x => `<div class="item"><b>${esc(x.fromName || '')}</b> <span class="hint">· ${esc(roleLabel(x.fromRole))} · ${esc(x.roomName || '')}</span><div>${esc(x.msg || '')}</div><div class="row"><button class="tablebtn secondary" onclick="closeModal();openChatWith('${esc(x.fromId)}');go('inbox')">✉ ${L('Reply', 'رد', 'Répondre')}</button><button class="tablebtn secondary" onclick="answerKnock('${esc(x.id)}','done');closeModal()">✓ ${L('Done', 'تم', 'Fait')}</button></div></div>`).join('') || '<p class="hint">—</p>'}<div class="row"><button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
+}
+async function openShelf(id) {
+  const r = S_rooms.find(x => x.id === id); if (!r) return;
+  let course = '';
+  if (r.courseId) {
+    try {
+      const q = canTeach() ? F.query(scol('lessons'), F.where('courseId', '==', r.courseId), F.where('kind', '==', 'material'))
+        : F.query(scol('lessons'), F.where('courseId', '==', r.courseId), F.where('kind', '==', 'material'), F.where('published', '==', true));
+      const ms = list(await F.getDocs(q)).filter(m => m.published !== false || canTeach());
+      course = ms.length ? ms.map(m => `<div class="shelfitem"><h3>📎 ${esc(m.title)}${m.unit ? ` <span class="hint">· ${esc(m.unit)}</span>` : ''}</h3>${m.body ? `<p>${esc(m.body).replace(/\n/g, '<br>')}</p>` : ''}${appsBlock(m.links)}</div>`).join('') : `<p class="hint">${L('This course has no materials yet. Teachers add them in the course: Classwork › + Material.', 'لا توجد مواد لهذا المقرر بعد. يضيفها المعلم من المقرر: أعمال الفصل › + مادة.', 'Pas encore de supports : Travaux › + Support.')}</p>`;
+    } catch (e) { console.warn(e); course = `<p class="hint">${L('This course’s materials are for its own class.', 'مواد هذا المقرر لطلاب فصله.', 'Réservé à la classe du cours.')}</p>`; }
+  }
+  modal(`<h2>📚 ${esc(r.name)} · ${L('Shelf', 'الرف', 'Étagère')}</h2>${r.shelf ? appsBlock(r.shelf) : ''}${r.courseId ? `<h3>${esc(r.courseTitle || '')}</h3>${course}` : ''}<div class="row"><button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
 }
 async function enterRoom(id) {
   const r = S_rooms.find(x => x.id === id); if (!r) return;
@@ -2105,10 +2241,13 @@ function editRoom(id, kind) {
   const k = r ? r.kind : kind || 'staff', mineOffice = !r && kind === 'office';
   modal(`<h2>${r ? L('Edit room', 'تعديل الغرفة', 'Modifier la salle') : mineOffice ? L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau') : L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</h2>
   ${formInput(L('Room name', 'اسم الغرفة', 'Nom'), 'rmName', r ? r.name : mineOffice ? `${me.name || ''} · ${L('Office', 'المكتب', 'Bureau')}` : '', 'text', 'maxlength="60"')}
-  <div class="formgrid">${formSelect(L('Kind', 'النوع', 'Type'), 'rmKind', Object.keys(ROOM_KINDS), k, v => ROOM_KINDS[v] + ' ' + ({ office: L('Office', 'مكتب', 'Bureau'), staff: L('Staff room', 'غرفة المعلمين', 'Salle des profs'), classroom: L('Classroom', 'فصل', 'Classe'), study: L('Study hall', 'قاعة مذاكرة', 'Salle d’étude'), help: L('Help desk', 'مكتب المساعدة', 'Accueil'), meeting: L('Meeting room', 'غرفة اجتماعات', 'Réunion') }[v]))}
+  <div class="formgrid">${formSelect(L('Kind', 'النوع', 'Type'), 'rmKind', Object.keys(ROOM_KINDS), k, v => ROOM_KINDS[v] + ' ' + ({ office: L('Office', 'مكتب', 'Bureau'), staff: L('Staff room', 'غرفة المعلمين', 'Salle des profs'), classroom: L('Classroom', 'فصل', 'Classe'), library: L('Library', 'المكتبة', 'Bibliothèque'), study: L('Study hall', 'قاعة مذاكرة', 'Salle d’étude'), help: L('Help desk', 'مكتب المساعدة', 'Accueil'), meeting: L('Meeting room', 'غرفة اجتماعات', 'Réunion') }[v]))}
   ${formSelect(L('Who can walk in', 'من يمكنه الدخول', 'Qui peut entrer'), 'rmAud', ['staff', 'all'], r ? r.audience : mineOffice ? 'all' : 'staff', v => v === 'all' ? L('Everyone: staff, students and parents', 'الجميع: المعلمون والطلاب والأهل', 'Tous') : L('Staff only', 'المعلمون والإدارة فقط', 'Personnel'))}</div>
+  ${formSelect(L('Coming in', 'الدخول', 'Entrée'), 'rmKnock', ['yes', 'no'], r ? (r.knock === false ? 'no' : 'yes') : 'yes', v => v === 'yes' ? L('Visitors knock and wait for my yes (offices)', 'الزوار يطرقون وينتظرون موافقتي (المكاتب)', 'Les visiteurs frappent et attendent') : L('Anyone allowed can walk straight in', 'يمكن لمن يُسمح له الدخول مباشرة', 'Entrée libre'))}
   ${formSelect(L('Door', 'الباب', 'Porte'), 'rmStatus', ['open', 'busy', 'away'], r ? r.status || 'open' : 'open', v => ({ open: L('Open: walk in', 'مفتوح: ادخل', 'Ouvert'), busy: L('Busy: knock first', 'مشغول: اطرق أولاً', 'Occupé'), away: L('Away', 'غير موجود', 'Absent') }[v]))}
   <div class="field"><label for="rmLink">${L('Google Meet link for this room', 'رابط Google Meet لهذه الغرفة', 'Lien Meet de la salle')}</label><div class="row"><input id="rmLink" value="${esc(r ? r.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div></div>
+  <div class="field"><label for="rmShelf">📚 ${L('Shelf: materials kept in this room, one link per line', 'الرف: المواد المحفوظة في هذه الغرفة، رابط في كل سطر', 'Étagère : supports de la salle, un lien par ligne')}</label><span class="hint">${L('Drive files, videos, worksheets, slides. To name one: Name | https://link', 'ملفات Drive وفيديوهات وأوراق عمل وشرائح. للتسمية: الاسم | https://الرابط', 'Fichiers Drive, vidéos, fiches. Nom | https://lien')}</span><textarea id="rmShelf" style="min-height:90px">${esc(r ? r.shelf || '' : '')}</textarea></div>
+  ${formSelect(L('Also show this course’s materials on the shelf', 'اعرضي أيضاً مواد هذا المقرر على الرف', 'Afficher aussi les supports de ce cours'), 'rmCourse', ['', ...myCourses().map(c => c.id)], r ? r.courseId || '' : '', v => { if (!v) return '—'; const c = myCourses().find(x => x.id === v); return c ? `${c.title} — ${c.grade} ${c.class}` : v; })}
   <div class="field"><label>${L('Colour', 'اللون', 'Couleur')}</label><div class="swatches">${ROOM_COLORS.map((c, i) => `<label><input type="radio" name="rmColor" value="${c}" ${(r ? r.color : ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
   <div class="row"><button onclick="saveRoom()">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRoom('${esc(r.id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
@@ -2117,12 +2256,262 @@ async function saveRoom() {
   const name = val('rmName').trim(); if (!name) return notify(t('titleReq'));
   const link = val('rmLink').trim(); if (link && !/^https:\/\/[^\s]+$/.test(link)) return notify(L('The video link must start with https://', 'يجب أن يبدأ رابط الفيديو بـ https://', 'Le lien doit commencer par https://'));
   const c = (document.querySelector('input[name=rmColor]:checked') || {}).value || ROOM_COLORS[0];
-  const d = { name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: val('rmAud') === 'all' ? 'all' : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], updatedAt: F.serverTimestamp() };
+  const shelfLines = val('rmShelf').split('\n').map(x => x.trim()).filter(Boolean), badShelf = shelfLines.findIndex(x => !appFor(x));
+  if (badShelf >= 0) return notify(L(`Shelf line ${badShelf + 1} needs a link that starts with https://`, `سطر الرف ${badShelf + 1} يحتاج رابطاً يبدأ بـ https://`, `La ligne ${badShelf + 1} de l’étagère doit contenir un lien https://`));
+  const course = myCourses().find(x => x.id === val('rmCourse'));
+  const d = { knock: val('rmKnock') !== 'no', shelf: shelfLines.join('\n').slice(0, 4000), courseId: course ? course.id : '', courseTitle: course ? `${course.title} · ${course.grade} ${course.class}`.slice(0, 120) : '', name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: val('rmAud') === 'all' ? 'all' : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], updatedAt: F.serverTimestamp() };
   closeModal();
   if (editingRoom) await guard(() => F.updateDoc(sdoc('rooms', editingRoom), d));
   else await guard(() => F.addDoc(scol('rooms'), { ...d, ownerId: uid(), ownerName: me.name || '', order: S_rooms.length }));
 }
 function deleteRoom(id) { closeModal(); ask(L('Delete this room?', 'حذف هذه الغرفة؟', 'Supprimer cette salle ?'), () => guard(() => F.deleteDoc(sdoc('rooms', id)))); }
+
+/* ---------- apps inside lessons (free embeds, no keys) ---------- */
+function appFor(raw) {
+  const parts = String(raw || '').split('|'), url = safeUrl((parts.length > 1 ? parts[1] : parts[0]).trim()), name = parts.length > 1 ? parts[0].trim() : '';
+  if (!url) return null;
+  let u; try { u = new URL(url); } catch (e) { return null; }
+  const h = u.hostname.replace(/^www\./, ''), p = u.pathname, m = (re) => (url.match(re) || [])[1];
+  const yt = youtubeId(url);
+  if (yt) return { app: 'YouTube', icon: '▶', url, name, embed: `https://www.youtube-nocookie.com/embed/${yt}` };
+  if (h === 'vimeo.com' && m(/vimeo\.com\/(\d+)/)) return { app: 'Vimeo', icon: '▶', url, name, embed: `https://player.vimeo.com/video/${m(/vimeo\.com\/(\d+)/)}` };
+  if (h === 'drive.google.com' && driveId(url)) return { app: 'Google Drive', icon: '📁', url, name, embed: `https://drive.google.com/file/d/${driveId(url)}/preview` };
+  const gd = url.match(/docs\.google\.com\/(document|presentation|spreadsheets|forms)\/d\/(e\/)?([\w-]{20,})/);
+  if (gd) { const kind = gd[1], id = (gd[2] || '') + gd[3];
+    const embed = kind === 'presentation' ? `https://docs.google.com/presentation/d/${id}/embed` : kind === 'forms' ? `https://docs.google.com/forms/d/${id}/viewform?embedded=true` : `https://docs.google.com/${kind}/d/${id}/preview`;
+    return { app: { document: 'Google Docs', presentation: 'Google Slides', spreadsheets: 'Google Sheets', forms: 'Google Forms' }[kind], icon: { document: '📄', presentation: '🖼', spreadsheets: '▦', forms: '☑' }[kind], url, name, embed }; }
+  if (h === 'canva.com' && /\/design\//.test(p)) return { app: 'Canva', icon: '🎨', url, name, embed: url.split('?')[0].replace(/\/(edit|view)$/, '') + '/view?embed' };
+  if (h === 'geogebra.org' && m(/geogebra\.org\/m\/(\w+)/)) return { app: 'GeoGebra', icon: '📐', url, name, embed: `https://www.geogebra.org/material/iframe/id/${m(/geogebra\.org\/m\/(\w+)/)}` };
+  if (h === 'desmos.com' && /\/calculator/.test(p)) return { app: 'Desmos', icon: '📈', url, name, embed: url.split('?')[0] + '?embed' };
+  const cards = [['wordwall.net', 'Wordwall', '🧩'], ['quizizz.com', 'Quizizz', '❓'], ['wayground.com', 'Quizizz', '❓'], ['kahoot.it', 'Kahoot!', '🎯'], ['kahoot.com', 'Kahoot!', '🎯'], ['create.kahoot.it', 'Kahoot!', '🎯'], ['padlet.com', 'Padlet', '📌'], ['khanacademy.org', 'Khan Academy', '🎓'], ['blooket.com', 'Blooket', '🎲'], ['nearpod.com', 'Nearpod', '🖥'], ['quizlet.com', 'Quizlet', '🃏'], ['liveworksheets.com', 'Liveworksheets', '✏'], ['genial.ly', 'Genially', '✨'], ['flip.com', 'Flip', '🎬'], ['quran.com', 'Quran.com', '📖']];
+  const c = cards.find(([d]) => h === d || h.endsWith('.' + d));
+  return { app: c ? c[1] : h, icon: c ? c[2] : '🔗', url, name, embed: '' };
+}
+function appsBlock(text) {
+  const apps = String(text || '').split('\n').map(s => s.trim()).filter(Boolean).map(appFor).filter(Boolean);
+  if (!apps.length) return '';
+  return `<div class="apps">${apps.map(a => a.embed ? `<div class="appembed"><div class="apphead"><span>${a.icon} <b>${esc(a.name || a.app)}</b>${a.name ? ` <span class="hint">· ${esc(a.app)}</span>` : ''}</span><a href="${esc(a.url)}" target="_blank" rel="noopener" class="hint">${L('Open in a new tab', 'افتح في نافذة جديدة', 'Ouvrir dans un onglet')} ↗</a></div><div class="video"><iframe src="${esc(a.embed)}" title="${esc(a.app)}" loading="lazy" allow="autoplay; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`
+    : `<a class="appcard" href="${esc(a.url)}" target="_blank" rel="noopener"><span class="appicon">${a.icon}</span><span><b>${esc(a.name || a.app)}</b><span class="hint">${esc(a.app)} · ${L('opens in a new tab', 'يفتح في نافذة جديدة', 'nouvel onglet')}</span></span><span class="go">↗</span></a>`).join('')}</div>`;
+}
+const urlsIn = text => (String(text || '').match(/https?:\/\/[^\s<>"')]+/g) || []).join('\n');
+
+/* ---------- import: Canvas course export (.imscc) and quiz questions from a sheet ---------- */
+async function unzipFiles(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), out = {};
+  let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  let n = dv.getUint16(e + 10, true), off = dv.getUint32(e + 16, true);
+  const td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nlen = dv.getUint16(off + 28, true), xlen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true), loff = dv.getUint32(off + 42, true);
+    const name = td.decode(u8.subarray(off + 46, off + 46 + nlen));
+    off += 46 + nlen + xlen + clen;
+    if (name.endsWith('/') || !/\.(xml|html?|qti)$/i.test(name)) continue;
+    const ds = loff + 30 + dv.getUint16(loff + 26, true) + dv.getUint16(loff + 28, true), data = u8.subarray(ds, ds + csize);
+    if (method === 0) out[name] = td.decode(data);
+    else if (method === 8) out[name] = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  return out;
+}
+const xmlDoc = s => new DOMParser().parseFromString(s, 'text/xml');
+const kids = (el, tag) => [...(el ? el.children : [])].filter(c => c.localName === tag);
+const first = (el, tag) => el ? [...el.getElementsByTagName('*')].find(c => c.localName === tag) : null;
+const allTags = (el, tag) => el ? [...el.getElementsByTagName('*')].filter(c => c.localName === tag) : [];
+function htmlToText(html) {
+  const d = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  d.querySelectorAll('script,style').forEach(x => x.remove());
+  d.querySelectorAll('br').forEach(x => x.replaceWith('\n'));
+  d.querySelectorAll('p,div,li,h1,h2,h3,h4,tr').forEach(x => x.append('\n'));
+  d.querySelectorAll('li').forEach(x => x.prepend('• '));
+  const links = [...d.querySelectorAll('a[href],iframe[src]')].map(a => { const u = a.getAttribute('href') || a.getAttribute('src'); return /^https?:\/\//.test(u) ? ((a.textContent || '').trim() && a.tagName === 'A' ? `${a.textContent.trim().slice(0, 60)} | ${u}` : u) : ''; }).filter(Boolean);
+  return { text: (d.body ? d.body.textContent : '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), links: [...new Set(links)] };
+}
+function parseQti(xml) {
+  const d = xmlDoc(xml), qs = [], key = [];
+  allTags(d, 'item').forEach(it => {
+    const qt = htmlToText((first(first(it, 'presentation'), 'mattext') || {}).textContent || '').text;
+    if (!qt) return;
+    const lid = first(it, 'response_lid');
+    if (lid) {
+      const labels = allTags(lid, 'response_label');
+      const opts = labels.map(l => htmlToText((first(l, 'mattext') || {}).textContent || '').text.slice(0, 200));
+      const right = allTags(it, 'respcondition').find(rc => /^(100|[1-9]\d*(\.\d+)?)$/.test(((first(rc, 'setvar') || {}).textContent || '').trim()));
+      const rid = right ? ((first(right, 'varequal') || {}).textContent || '').trim() : '';
+      const k = labels.findIndex(l => l.getAttribute('ident') === rid);
+      if (opts.length >= 2 && k >= 0) { qs.push({ q: qt.slice(0, 500), options: opts.slice(0, 8) }); key.push(k); }
+      return;
+    }
+    const ans = allTags(it, 'varequal').map(v => v.textContent.trim()).filter(Boolean)[0];
+    if (ans) { qs.push({ q: qt.slice(0, 500), options: [] }); key.push(ans.slice(0, 200)); }
+  });
+  return { questions: qs.slice(0, 100), key: key.slice(0, 100) };
+}
+async function readCanvasExport(file) {
+  const files = await unzipFiles(await file.arrayBuffer());
+  const man = files['imsmanifest.xml']; if (!man) throw new Error('no manifest');
+  const md = xmlDoc(man), res = {};
+  allTags(md, 'resource').forEach(r => { res[r.getAttribute('identifier')] = { type: r.getAttribute('type') || '', href: r.getAttribute('href') || '', files: allTags(r, 'file').map(f => f.getAttribute('href')) }; });
+  const unitOf = {};
+  const org = first(md, 'organization');
+  (org ? allTags(org, 'item') : []).forEach(it => { const ref = it.getAttribute('identifierref'); if (ref) { const mod = it.parentElement && it.parentElement.localName === 'item' ? it.parentElement : null; unitOf[ref] = { unit: mod ? ((kids(mod, 'title')[0] || {}).textContent || '').trim() : '', title: ((kids(it, 'title')[0] || {}).textContent || '').trim() }; } });
+  const items = [];
+  for (const [id, r] of Object.entries(res)) {
+    const u = unitOf[id] || {}, path = r.href || r.files[0] || '';
+    if (r.files.some(f => /assessment_meta\.xml$/.test(f)) && !/assessment/.test(r.type)) continue; // quiz settings file; the quiz itself is its own resource
+    if (/assessment/.test(r.type) || r.files.some(f => /\.xml\.qti$|assessment_qti\.xml$/.test(f))) {
+      const qf = r.files.find(f => /non_cc_assessments\/.*\.qti$/.test(f)) || Object.keys(files).find(f => f.startsWith('non_cc_assessments/' + id)) || r.files.find(f => /assessment_qti\.xml$/.test(f)) || path;
+      if (!files[qf]) continue;
+      const qz = parseQti(files[qf]), title = u.title || ((first(xmlDoc(files[qf]), 'assessment') || { getAttribute: () => '' }).getAttribute('title')) || 'Quiz';
+      if (qz.questions.length) items.push({ kind: 'quiz', title, unit: u.unit, ...qz });
+      continue;
+    }
+    if (/learning-application-resource/.test(r.type) && files[id + '/assignment_settings.xml']) {
+      const ad = xmlDoc(files[id + '/assignment_settings.xml']), html = r.files.find(f => /\.html?$/.test(f));
+      const body = htmlToText(files[html] || '');
+      items.push({ kind: 'task', title: ((first(ad, 'title') || {}).textContent || u.title || 'Assignment').trim(), unit: u.unit, points: Number((first(ad, 'points_possible') || {}).textContent) || 10, due: ((first(ad, 'due_at') || {}).textContent || '').slice(0, 10), text: body.text, links: body.links });
+      continue;
+    }
+    if (/webcontent/.test(r.type) && /^wiki_content\/.*\.html?$/.test(path) && files[path]) {
+      const t = (files[path].match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
+      const body = htmlToText(files[path]);
+      items.push({ kind: 'lesson', title: (u.title || htmlToText(t || '').text || 'Page').trim(), unit: u.unit, text: body.text, links: body.links });
+    }
+  }
+  const seen = new Set();
+  return items.filter(x => { const k = x.kind + '|' + x.title; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+let importItems = [];
+function openImport() {
+  importItems = [];
+  modal(`<h2>⇪ ${L('Import into this course', 'استيراد إلى هذا المقرر', 'Importer dans ce cours')}</h2>
+  <div class="panel"><h3>${L('A course from Canvas', 'مقرر من Canvas', 'Un cours Canvas')}</h3><p class="hint">${L('In Canvas: Settings › Export Course Content › Course › Create Export, then download the .imscc file and choose it here. Pages become lessons, assignments become homework and quizzes come with their questions and answers. Everything comes in hidden from students so you can check it first.', 'في Canvas: الإعدادات › تصدير محتوى المقرر › المقرر › إنشاء التصدير، ثم نزّلي ملف ‎.imscc واختاريه هنا. تصبح الصفحات دروساً والتكليفات واجبات، وتأتي الاختبارات بأسئلتها وإجاباتها. كل شيء يأتي مخفياً عن الطلاب حتى تراجعيه.', 'Dans Canvas : Paramètres › Exporter › Cours, puis choisissez le fichier .imscc. Tout arrive masqué pour vérification.')}</p>
+  <input type="file" id="impFile" accept=".imscc,.zip" onchange="readImport(this)"><div id="impList"></div></div>
+  <div class="panel"><h3>${L('Quiz questions from a sheet', 'أسئلة اختبار من جدول', 'Questions depuis un tableur')}</h3><p class="hint">${L('Copy rows from Excel or Google Sheets: question, then the options, with * before the right one. A question with one answer and no * becomes a short-answer question.', 'انسخي صفوفاً من Excel أو Google Sheets: السؤال ثم الخيارات، وضعي * قبل الصحيح. السؤال بإجابة واحدة بلا * يصبح سؤال إجابة قصيرة.', 'Copiez des lignes : question puis options, * devant la bonne réponse.')}</p>
+  <textarea id="impSheet" placeholder="${esc('What is 2 + 2?\t3\t*4\t5')}"></textarea>
+  ${formInput(L('Quiz title', 'عنوان الاختبار', 'Titre du quiz'), 'impQuizTitle', '', 'text', 'maxlength="160"')}
+  <button class="secondary" onclick="importSheetQuiz()">${L('Make the quiz', 'أنشئي الاختبار', 'Créer le quiz')}</button></div>
+  <div class="row"><button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
+}
+async function readImport(inp) {
+  const box = document.getElementById('impList'), f = inp.files && inp.files[0]; if (!f || !box) return;
+  if (f.size > 60 * 1024 * 1024) { box.innerHTML = `<div class="notice">${L('This file is over 60 MB. Export the course without its files and try again.', 'الملف أكبر من ٦٠ ميجابايت. صدّري المقرر بلا الملفات وحاولي مجدداً.', 'Fichier trop volumineux.')}</div>`; return; }
+  box.innerHTML = `<p class="hint">${t('loading')}</p>`;
+  try { importItems = await readCanvasExport(f); } catch (e) { console.warn(e); importItems = []; box.innerHTML = `<div class="notice">${L('This doesn’t look like a Canvas course export (.imscc). Check the file and try again.', 'لا يبدو هذا ملف تصدير مقرر من Canvas (‎.imscc). راجعي الملف وحاولي مجدداً.', 'Ce fichier n’est pas un export Canvas (.imscc).')}</div>`; return; }
+  if (!importItems.length) { box.innerHTML = `<div class="notice">${L('No pages, assignments or quizzes were found in this file.', 'لم يُعثر على صفحات أو تكليفات أو اختبارات في هذا الملف.', 'Rien à importer dans ce fichier.')}</div>`; return; }
+  const cnt = k => importItems.filter(x => x.kind === k).length;
+  box.innerHTML = `<p><b>${L('Found', 'وُجد', 'Trouvé')}:</b> ${cnt('lesson')} ${L('lessons', 'دروس', 'leçons')} · ${cnt('task')} ${L('assignments', 'تكليفات', 'devoirs')} · ${cnt('quiz')} ${L('quizzes', 'اختبارات', 'quiz')}</p>
+  <div class="scroll" style="max-height:220px">${importItems.map((x, i) => `<label class="checkline"><input type="checkbox" class="impPick" data-i="${i}" checked> ${x.kind === 'quiz' ? '📝' : x.kind === 'task' ? '📄' : '▶'} ${esc(x.title)}${x.unit ? ` <span class="hint">· ${esc(x.unit)}</span>` : ''}${x.kind === 'quiz' ? ` <span class="hint">· ${x.questions.length} ${L('questions', 'أسئلة', 'questions')}</span>` : ''}</label>`).join('')}</div>
+  <button onclick="runImport()">⇪ ${L('Import the ticked items', 'استيراد المحدد', 'Importer la sélection')}</button>`;
+}
+async function runImport() {
+  const c = S.courses.find(x => x.id === openCourse); if (!c) return;
+  const pick = [...document.querySelectorAll('.impPick')].filter(x => x.checked).map(x => importItems[Number(x.dataset.i)]).filter(Boolean);
+  if (!pick.length) return;
+  closeModal(); notify(L(`Importing ${pick.length} items…`, `جارٍ استيراد ${pick.length} عنصراً…`, `Import de ${pick.length} éléments…`));
+  let ok = 0, bad = 0, order = (S_lessons || []).length;
+  for (const x of pick) {
+    try {
+      const base = { courseId: c.id, grade: c.grade, class: c.class, title: String(x.title).slice(0, 160), unit: String(x.unit || '').slice(0, 80), published: false, updatedBy: uid(), updatedAt: F.serverTimestamp() };
+      if (x.kind === 'lesson') await F.addDoc(scol('lessons'), { ...base, objective: '', e2: {}, criteria: [], diff: { support: '', extension: '' }, levers: [], video: '', body: String(x.text || '').slice(0, 20000), links: (x.links || []).join('\n').slice(0, 4000), order: ++order, createdBy: uid(), createdAt: F.serverTimestamp() });
+      else {
+        const due = /^\d{4}-\d{2}-\d{2}$/.test(x.due || '') ? x.due : '';
+        const ref = await F.addDoc(scol('assignments'), { ...base, type: x.kind, instructions: [String(x.text || ''), ...(x.links || [])].join('\n').slice(0, 8000), due, dueKey: dueKeyOf(due), points: x.kind === 'quiz' ? x.questions.length : Math.max(0, Math.min(1000, Number(x.points) || 10)), skill: '', rubric: [], versions: { support: '', extension: '' }, questions: x.kind === 'quiz' ? x.questions : [], createdBy: uid(), createdAt: F.serverTimestamp() });
+        if (x.kind === 'quiz') await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', ref.id), { courseId: c.id, answers: x.key, updatedBy: uid(), updatedAt: F.serverTimestamp() });
+      }
+      ok++;
+    } catch (e) { console.warn(e); bad++; }
+  }
+  notify(L(`Imported ${ok}. They are hidden from students until you open each one and set it to Published.`, `تم استيراد ${ok}. كلها مخفية عن الطلاب حتى تفتحي كل عنصر وتجعليه «منشوراً».`, `${ok} importés, masqués jusqu’à publication.`) + (bad ? ' ' + L(`${bad} could not be imported.`, `تعذّر استيراد ${bad}.`, `${bad} non importés.`) : ''));
+}
+function parseSheetQuiz(text) {
+  const qs = [], key = [], bad = [];
+  String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).forEach((line, i) => {
+    const f = line.split(/\t|;|,(?=\s*\*?[^,]*$)|,/).map(x => x.trim()).filter(x => x !== '');
+    if (i === 0 && /^(question|السؤال)/i.test(f[0] || '')) return;
+    const q = f.shift(); if (!q) return;
+    if (f.length === 1 && !f[0].startsWith('*')) { qs.push({ q: q.slice(0, 500), options: [] }); key.push(f[0].slice(0, 200)); return; }
+    const k = f.findIndex(x => x.startsWith('*'));
+    if (f.length < 2 || k < 0) { bad.push(i + 1); return; }
+    qs.push({ q: q.slice(0, 500), options: f.map(x => x.replace(/^\*\s*/, '').slice(0, 200)).slice(0, 8) }); key.push(k);
+  });
+  return { questions: qs.slice(0, 100), key: key.slice(0, 100), bad };
+}
+async function importSheetQuiz() {
+  const c = S.courses.find(x => x.id === openCourse); if (!c) return;
+  const p = parseSheetQuiz(val('impSheet')), title = val('impQuizTitle').trim() || L('Imported quiz', 'اختبار مستورد', 'Quiz importé');
+  if (p.bad.length) return notify(L(`Check rows ${p.bad.slice(0, 10).join(', ')}: each needs a question, at least two options and * before the right one.`, `راجعي الصفوف ${p.bad.slice(0, 10).join('، ')}: يلزم سؤال وخياران على الأقل و* قبل الصحيح.`, `Vérifiez les lignes ${p.bad.slice(0, 10).join(', ')}.`));
+  if (!p.questions.length) return notify(L('Paste at least one question.', 'الصقي سؤالاً واحداً على الأقل.', 'Collez au moins une question.'));
+  closeModal();
+  await guard(async () => {
+    const ref = await F.addDoc(scol('assignments'), { courseId: c.id, grade: c.grade, class: c.class, type: 'quiz', title: title.slice(0, 160), unit: '', instructions: '', due: '', dueKey: dueKeyOf(''), points: p.questions.length, published: false, skill: '', rubric: [], versions: { support: '', extension: '' }, questions: p.questions, createdBy: uid(), createdAt: F.serverTimestamp(), updatedBy: uid(), updatedAt: F.serverTimestamp() });
+    await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', ref.id), { courseId: c.id, answers: p.key, updatedBy: uid(), updatedAt: F.serverTimestamp() });
+  });
+  notify(L(`Quiz made with ${p.questions.length} questions. It’s hidden until you set it to Published.`, `تم إنشاء الاختبار بـ${p.questions.length} أسئلة، وهو مخفي حتى تجعليه «منشوراً».`, `Quiz créé (${p.questions.length} questions), masqué jusqu’à publication.`));
+}
+
+/* ---------- AI helper: builds an E² prompt for any AI chat; the answer is pasted back (no keys, no cost) ---------- */
+function aiLessonPrompt() {
+  const c = S.courses.find(x => x.id === openCourse) || {};
+  const title = val('lTitle').trim() || '[topic]', obj = val('lObj').trim();
+  return `You are helping a teacher plan one lesson using the E² (Engaging & Effective) Teaching Framework.
+Course: ${c.title || ''}, ${c.grade || ''}. Lesson topic: ${title}.${obj ? ` Learning objective: ${obj}.` : ''}
+Write the lesson in ${lang === 'ar' ? 'Arabic' : lang === 'fr' ? 'French' : 'English'}, simple enough for this age, and answer ONLY in this exact format, keeping the labels in English:
+OBJECTIVE: one sentence
+HOOK: 2-3 sentences
+TEACH: 3-5 sentences
+PRACTICE: 3-5 sentences (guided, then partner, then independent)
+CONNECT: 1-2 sentences linking to real life
+REFLECT: 1-2 sentences
+CRITERIA: 3 "I can..." statements, one per line
+SUPPORT: how to help struggling learners
+EXTENSION: a challenge for advanced learners`;
+}
+function aiQuizPrompt() {
+  const c = S.courses.find(x => x.id === openCourse) || {};
+  const title = val('aTitle').trim() || '[topic]';
+  return `Write 8 quiz questions for ${c.grade || 'students'} on "${title}" (course: ${c.title || ''}) in ${lang === 'ar' ? 'Arabic' : lang === 'fr' ? 'French' : 'English'}.
+Answer ONLY in this exact format, one block per question:
+Q: the question
+A) option
+*B) the correct option, marked with a star
+C) option
+D) option`;
+}
+function openAI(kind) {
+  const prompt = kind === 'quiz' ? aiQuizPrompt() : aiLessonPrompt();
+  const box = document.getElementById('aiBox' + kind); if (!box) return;
+  box.innerHTML = `<div class="aibox"><b>✨ ${L('Draft with AI', 'مسودة بالذكاء الاصطناعي', 'Brouillon avec l’IA')}</b>
+  <ol class="hint steps"><li>${L('Copy the prompt.', 'انسخي الطلب.', 'Copiez la demande.')}</li><li>${L('Open an AI chat and paste it.', 'افتحي محادثة ذكاء اصطناعي والصقيه.', 'Collez-la dans une IA.')}</li><li>${L('Copy its whole answer back here and tap Fill in. Check everything before you save.', 'انسخي الرد كاملاً هنا واضغطي «املئي»، وراجعي كل شيء قبل الحفظ.', 'Recollez la réponse ici et touchez Remplir. Vérifiez avant d’enregistrer.')}</li></ol>
+  <textarea id="aiPrompt${kind}" readonly style="min-height:90px">${esc(prompt)}</textarea>
+  <div class="row wrap"><button type="button" class="secondary" onclick="copyText(document.getElementById('aiPrompt${kind}').value,this)">⧉ ${L('Copy prompt', 'انسخي الطلب', 'Copier')}</button><a class="dlbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT ↗</a><a class="dlbtn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini ↗</a><a class="dlbtn" href="https://claude.ai/new" target="_blank" rel="noopener">Claude ↗</a></div>
+  <textarea id="aiAnswer${kind}" placeholder="${esc(L('Paste the AI’s answer here', 'الصقي رد الذكاء الاصطناعي هنا', 'Collez la réponse ici'))}" style="min-height:110px"></textarea>
+  <button type="button" onclick="fillFromAI('${kind}')">✓ ${L('Fill in', 'املئي', 'Remplir')}</button><div id="aiMsg${kind}"></div></div>`;
+}
+function aiMsg(kind, text) { const el = document.getElementById('aiMsg' + kind); if (el) { el.textContent = text; el.className = 'notice'; } }
+function fillFromAI(kind) {
+  const txt = val('aiAnswer' + kind).replace(/\*\*/g, '').replace(/\r/g, '');
+  if (kind === 'quiz') {
+    const blocks = txt.split(/\n(?=\s*(?:\d+[.)]\s*)?Q\s*[:：])/i).map(b => b.trim()).filter(b => /^(\d+[.)]\s*)?Q\s*[:：]/i.test(b));
+    let n = 0; const qb = document.getElementById('qb');
+    blocks.forEach(b => {
+      const ls = b.split('\n').map(x => x.trim()).filter(Boolean), q = ls[0].replace(/^(\d+[.)]\s*)?Q\s*[:：]\s*/i, '');
+      const opts = ls.slice(1).filter(x => /^\*?\s*[A-Ha-h][).:]\s*/.test(x)).map(x => ({ star: x.startsWith('*') || /\*\s*$/.test(x), o: x.replace(/^\*?\s*[A-Ha-h][).:]\s*/, '').replace(/\s*\*\s*$/, '') }));
+      if (!q || opts.length < 2 || !opts.some(o => o.star)) return;
+      const k = opts.findIndex(o => o.star);
+      if (qb) { const empty = [...qb.querySelectorAll('.qcard')].find(cd => !cd.querySelector('.qq').value.trim()); if (empty) empty.remove(); qb.insertAdjacentHTML('beforeend', qCard({ q, options: opts.map(o => o.o) }, k)); n++; }
+    });
+    return aiMsg(kind, n ? L(`Added ${n} questions. Check them before you save.`, `أُضيف ${n} سؤالاً، راجعيها قبل الحفظ.`, `${n} questions ajoutées.`) : L('No questions were found. The answer needs lines like “Q:” and “*B)”.', 'لم تُوجد أسئلة. يلزم أن يحتوي الرد على أسطر مثل «Q:» و«*B)».', 'Aucune question trouvée.'));
+  }
+  const grab = lab => { const m = txt.match(new RegExp('(?:^|\\n)\\s*' + lab + '\\s*[:：]\\s*([\\s\\S]*?)(?=\\n\\s*(?:OBJECTIVE|HOOK|TEACH|PRACTICE|CONNECT|REFLECT|CRITERIA|SUPPORT|EXTENSION)\\s*[:：]|$)', 'i')); return m ? m[1].trim() : ''; };
+  const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  set('lObj', grab('OBJECTIVE').split('\n')[0].slice(0, 300));
+  ['hook', 'teach', 'practice', 'connect', 'reflect'].forEach(k => set('e2_' + k, grab(k.toUpperCase())));
+  set('lCrit', grab('CRITERIA').split('\n').map(x => x.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean).slice(0, 8).join('\n'));
+  set('lSupport', grab('SUPPORT')); set('lExtend', grab('EXTENSION'));
+  const got = ['OBJECTIVE', 'HOOK', 'TEACH', 'PRACTICE'].filter(grab).length;
+  aiMsg(kind, got ? L('Filled in. Read it through and change anything before you save.', 'تمّ الملء. اقرئي كل شيء وعدّلي قبل الحفظ.', 'Rempli. Relisez avant d’enregistrer.') : L('Nothing was filled in. The answer needs the labels HOOK:, TEACH: and so on.', 'لم يُملأ شيء. يلزم أن يحتوي الرد على العناوين HOOK: و TEACH: وغيرها.', 'Rien rempli : il manque les étiquettes HOOK:, TEACH:…'));
+}
 
 /* ---------- report cards (term, all courses, teacher comments, attendance) ---------- */
 let rcClass = null, rcTerm = '', rcFrom = '', rcTo = '', rcData = null, rcLoading = false;
@@ -2199,13 +2588,14 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
-  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, saveRoom, deleteRoom,
+  closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
+  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
-  setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
+  setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
   submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 

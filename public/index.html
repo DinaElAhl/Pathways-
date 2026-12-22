@@ -191,6 +191,30 @@ ol.steps{padding-inline-start:20px}ol.steps li{margin:6px 0}
 .otitle{font-weight:800;font-size:13px;color:var(--rnavy)}
 .otask{display:flex;gap:8px;align-items:flex-start;font-size:14px;font-weight:600;color:var(--rnavy);background:#fff;border-radius:10px;padding:7px 10px;border:1px solid var(--rline)}
 .otask[role=button]{cursor:pointer}.otask[role=button]:hover{background:var(--rmint)}
+
+/* Apps, import, AI */
+.apps{display:flex;flex-direction:column;gap:12px;margin:10px 0}
+.appembed{border:2px solid var(--rline);border-radius:16px;overflow:hidden;background:#fff}
+.apphead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--rline)}
+.appembed .video{margin:0;border-radius:0}
+a.appcard{display:flex;align-items:center;gap:14px;padding:14px 18px;border:2px solid var(--rline);border-radius:16px;background:#fff;text-decoration:none;color:var(--rnavy);box-shadow:0 4px 0 #e4e9f1}
+a.appcard:hover{background:var(--rmint)}a.appcard>span:nth-child(2){flex:1;display:flex;flex-direction:column}
+.appicon{font-size:26px;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:var(--rmint)}
+a.appcard .go{font-size:22px;font-weight:800}
+.aibox{border:2px dashed #b9e3cc;border-radius:16px;padding:14px;margin:10px 0;background:#f7fcf9;display:flex;flex-direction:column;gap:10px}
+.row.wrap{flex-wrap:wrap}
+
+.cvalert{position:fixed;inset:0;background:#0b1a2c66;display:none;align-items:center;justify-content:center;z-index:1000;padding:16px}.cvalert .cvbox{max-width:420px}
+
+button.shelfbtn:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){background:#fff!important;color:var(--rnavy)!important;border:2px dashed color-mix(in srgb,var(--rc) 60%,#fff)!important;box-shadow:none!important;text-align:start;min-height:44px;font-size:15px!important}
+.shelfitem{border-top:1px solid var(--rline);padding-top:10px;margin-top:10px}
+.cvbox:has(.apps){max-width:860px}
+
+.knockbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-radius:18px;padding:16px 20px;margin:0 0 14px;background:#fff8e1;border:3px solid var(--ryellow);box-shadow:0 6px 18px #c99a1e33;animation:knockin .4s ease}
+.knockbar.wait{background:#f3f6fb;border-color:var(--rline)}.knockbar.go{background:#e3f5ec;border-color:var(--rgreen)}
+.knockbar b{font-size:18px;color:var(--rnavy)}
+@keyframes knockin{0%{transform:translateY(-8px);opacity:0}60%{transform:translateX(4px)}100%{transform:none;opacity:1}}
+.waitpanel{border:3px solid var(--ryellow)!important}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>

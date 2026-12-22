@@ -25,6 +25,7 @@ service cloud.firestore {
     function inMyClass(d) { return d.grade == me().grade && d['class'] == me()['class']; }
     function schoolDoc(s) { return get(/databases/$(database)/documents/schools/$(s)).data; }
     function validClass(s, d) { return d.grade in schoolDoc(s).grades && d['class'] in schoolDoc(s).classes; }
+    function openSchool(s) { return schoolDoc(s).get('status', 'active') == 'active'; }
     function str(v, n) { return v is string && v.size() <= n; }
     function stamped(d) { return d.updatedBy == request.auth.uid && d.updatedAt == request.time; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
@@ -64,7 +65,9 @@ service cloud.firestore {
       allow list: if rootsOwner();
       // Open registration: anyone signed in who doesn't belong to a school yet can create one.
       allow create: if signedIn() && !hasProfile()
-        && request.resource.data.keys().hasOnly(['name','code','grades','classes','createdBy','createdAt','country','city'])
+        && request.resource.data.keys().hasOnly(['name','code','grades','classes','createdBy','createdAt','country','city','status','contact','adminEmail'])
+        && request.resource.data.status == 'pending' && str(request.resource.data.get('contact', ''), 300)
+        && request.resource.data.get('adminEmail', request.auth.token.email) == request.auth.token.email
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
         && str(request.resource.data.get('city', ''), 80)
         && request.resource.data.createdBy == request.auth.uid
@@ -72,7 +75,9 @@ service cloud.firestore {
         && str(request.resource.data.name, 120) && request.resource.data.name.size() > 0
         && request.resource.data.code is string && request.resource.data.code.matches('^[A-Z0-9]{6,8}$')
         && validLists(request.resource.data);
-      allow update: if isAdmin(schoolId)
+      // Only the Roots LMS owner opens (or declines) a new school's account.
+      allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
+        || isAdmin(schoolId)
         && changed().hasOnly(['name','grades','classes','country','city'])
         && str(request.resource.data.name, 120) && request.resource.data.name.size() > 0
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
@@ -241,12 +246,27 @@ service cloud.firestore {
         allow create: if canTeach(schoolId) && request.resource.data.ownerId == request.auth.uid
           && str(request.resource.data.name, 60) && request.resource.data.name.size() > 0
           && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
-          && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'));
+          && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'))
+          && str(request.resource.data.get('shelf', ''), 4000);
         allow update: if (isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid))
+          && str(request.resource.data.get('shelf', ''), 4000)
           && !changed().hasAny(['ownerId']) && str(request.resource.data.name, 60)
           && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
           && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'));
         allow delete: if isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid);
+      }
+      // Knocks: a visitor asks to come into an office; only the office owner and the visitor see it.
+      match /knocks/{knockId} {
+        allow read: if approvedIn(schoolId) && (resource.data.ownerId == request.auth.uid || resource.data.fromId == request.auth.uid);
+        allow create: if approvedIn(schoolId) && request.resource.data.fromId == request.auth.uid
+          && knockId == request.resource.data.roomId + '_' + request.auth.uid
+          && request.resource.data.status in ['waiting','message'] && str(request.resource.data.msg, 200) && str(request.resource.data.fromName, 100)
+          && request.resource.data.ownerId == get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.ownerId
+          && (canTeach(schoolId) || get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.audience == 'all');
+        allow update: if approvedIn(schoolId) && (
+             (resource.data.ownerId == request.auth.uid && changed().hasOnly(['status','answeredAt']) && request.resource.data.status in ['accepted','declined','done'])
+          || (resource.data.fromId == request.auth.uid && changed().hasOnly(['status','msg','at']) && request.resource.data.status in ['waiting','message','done'] && str(request.resource.data.msg, 200)));
+        allow delete: if approvedIn(schoolId) && (resource.data.ownerId == request.auth.uid || resource.data.fromId == request.auth.uid);
       }
       match /presence/{personId} {
         allow read: if approvedIn(schoolId);
@@ -354,14 +374,17 @@ service cloud.firestore {
         && (
              // joining an existing school: always an unapproved parent in a real class
              (request.resource.data.role in ['parent','student'] && request.resource.data.approved == false
+               && openSchool(request.resource.data.schoolId)
                && validClass(request.resource.data.schoolId, request.resource.data))
              // on the school's imported list: joins its listed class, already approved
           || (request.resource.data.role in ['parent','student'] && request.resource.data.approved == true
+               && openSchool(request.resource.data.schoolId)
                && exists(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower()))
                && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data.role == request.resource.data.role
                && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data.grade == request.resource.data.grade
                && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data['class'] == request.resource.data['class'])
           || (request.resource.data.role == 'teacher' && request.resource.data.approved == false
+               && openSchool(request.resource.data.schoolId)
                && request.resource.data.grade == '' && request.resource.data['class'] == '')
              // the person who registered the school becomes its admin
           || (request.resource.data.role == 'admin' && request.resource.data.approved == true
