@@ -106,8 +106,21 @@ let lang = 'en';
 try { lang = localStorage.getItem('roots-lang') || (navigator.language || '').slice(0, 2); if (!words[lang]) lang = 'en'; } catch (e) {}
 const params = new URLSearchParams(location.search);
 let joinCode = (params.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+// Class join links: ?join=CODE&g=Grade%205&c=A&r=student pre-select the class and role on sign-up.
+const preGrade = String(params.get('g') || '').slice(0, 40), preClass = String(params.get('c') || '').slice(0, 20), preRole = ['parent', 'student', 'teacher'].includes(params.get('r')) ? params.get('r') : '';
+// E² Lesson Planner hand-off: pathwayslearn.com/e2-mini sends a lesson as #e2=<base64url JSON> (kept in the URL fragment, never sent to a server).
+let e2Import = null;
+try {
+  const h = new URLSearchParams(location.hash.slice(1)).get('e2');
+  if (h) { sessionStorage.setItem('roots-e2-import', h); history.replaceState(null, '', location.pathname + location.search); }
+  const raw = sessionStorage.getItem('roots-e2-import');
+  if (raw) {
+    const j = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))));
+    if (j && typeof j === 'object' && j.v === 1) e2Import = { title: String(j.title || '').slice(0, 160), objective: String(j.objective || '').slice(0, 300), content: String(j.content || '').slice(0, 20000), resourceUrl: String(j.resourceUrl || '').slice(0, 500), blueprint: j.blueprint && typeof j.blueprint === 'object' ? j.blueprint : {} };
+  }
+} catch (e) { try { sessionStorage.removeItem('roots-e2-import'); } catch (x) {} }
 let page = '', grade = 'All', cls = 'All', tab = 0, editing = null, search = '', checkDirty = false, pendingRender = false;
-let authMode = joinCode ? 'signup' : 'signin', signupKind = 'join', foundSchool = null, signupRole = 'parent';
+let authMode = joinCode ? 'signup' : 'signin', signupKind = 'join', foundSchool = null, signupRole = preRole || 'parent';
 let openCourse = null, courseTab = 'lessons', openLesson = null, openAssign = null, gbCourse = '', attCourse = '', attDate = '', lessonUnsubs = [], viewUnsubs = [], S_lessons = [], S_att = [], S_key = null;
 let authState = configured ? 'loading' : 'config', authUser = null, me = null, school = null, flash = '', isOwner = false, allSchools = [];
 const ISO = 'AF AX AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW'.split(' ');
@@ -121,6 +134,8 @@ const t = k => (words[lang] && words[lang][k]) || words.en[k] || k;
 const L = (en, ar, fr) => lang === 'ar' ? ar : lang === 'fr' ? fr : en;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => new Date().toISOString().slice(0, 10);
+// Students and parents see the last 60 days of attendance, so each sign-in reads a bounded number of records.
+const attSince = () => new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
 const uid = () => authUser && authUser.uid;
 const sid = () => me && me.schoolId;
 const GR = () => (school && Array.isArray(school.grades) && school.grades.length ? school.grades : DEFAULT_GRADES);
@@ -146,16 +161,16 @@ const sdoc = (name, id) => F.doc(fb.fs, 'schools', sid(), name, id);
 const joinUrl = code => location.origin + location.pathname + '?join=' + code;
 function pagesFor() {
   let p;
-  if (isAdmin()) p = ['dashboard', 'courses', 'gradebook', 'attendance', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
-  else if (isTeacher()) p = ['courses', 'gradebook', 'attendance', 'news', 'members'];
-  else if (isStudent()) p = ['courses', 'progress', 'news'];
+  if (isAdmin()) p = ['dashboard', 'courses', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
+  else if (isTeacher()) p = ['courses', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'members'];
+  else if (isStudent()) p = ['courses', 'progress', 'calendar', 'inbox', 'news'];
   else if (isRep()) p = ['dashboard', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports'];
-  else p = ['children', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
+  else p = ['children', 'calendar', 'inbox', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
   p.push('account');
   if (isOwner) p.push('schools');
   return p;
 }
-const ICONS = { courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
+const ICONS = { calendar: '📅', inbox: '✉', courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
 
 /* ---------- dialogs ---------- */
 function modal(html) { const m = document.getElementById('cvModal'); m.innerHTML = '<div class="cvbox">' + html + '</div>'; m.style.display = 'flex'; }
@@ -192,7 +207,7 @@ function render() {
   const root = document.getElementById('root');
   const nextLang = lang === 'en' ? 'Français' : lang === 'fr' ? 'العربية' : 'English';
   if (authState !== 'ready') {
-    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots | جذور · Learning & Parent Voice</p></div>`;
+    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots | جذور · Learning & Parent Voice · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
     return;
   }
   if (page !== 'course' && !pagesFor().includes(page)) page = pagesFor()[0];
@@ -201,10 +216,10 @@ function render() {
   if (page === 'course' && !openCourse) page = pagesFor()[0];
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
-  const views = { courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
+  const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
   root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app">${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots | جذور · Learning & Parent Voice · ${esc(school ? school.name : '')}</footer></div></div>
+  <div><main id="app">${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots | جذور · Learning & Parent Voice · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -213,7 +228,7 @@ function classPicker() {
   const g = foundSchool && foundSchool.grades && foundSchool.grades.length ? foundSchool.grades : DEFAULT_GRADES;
   const c = foundSchool && foundSchool.classes && foundSchool.classes.length ? foundSchool.classes : DEFAULT_CLASSES;
   const lbl = signupRole === 'student' ? L('Your grade and class', 'صفك وفصلك', 'Votre niveau et classe') : t('childClass');
-  return `<div class="field"><label>${lbl}</label><div class="formgrid">${drawSelect('aGrade', g, g[0])}${drawSelect('aClass', c, c[0])}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
+  return `<div class="field"><label>${lbl}</label><div class="formgrid">${drawSelect('aGrade', g, g.includes(preGrade) ? preGrade : g[0])}${drawSelect('aClass', c, c.includes(preClass) ? preClass : c[0])}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
 }
 function schoolChoice(withAccount) {
   const tabs = `<div class="tabs"><button class="${signupKind === 'join' ? 'active' : ''}" onclick="setKind('join')">${t('joinSchool')}</button><button class="${signupKind === 'new' ? 'active' : ''}" onclick="setKind('new')">${t('newSchool')}</button></div>`;
@@ -417,7 +432,11 @@ function newCode() { let s = ''; const a = new Uint32Array(6); crypto.getRandomV
 async function createProfile(p) {
   const ref = F.doc(fb.fs, 'users', authUser.uid), email = String(authUser.email || '');
   if (p.kind === 'join') {
-    await F.setDoc(ref, { name: p.name.slice(0, 100), email, schoolId: p.schoolId, role: p.role, grade: p.grade, class: p.cls, approved: false, createdAt: F.serverTimestamp() });
+    // If the school imported this email in its roster, the account joins its class already approved.
+    let inv = null;
+    try { const x = await F.getDoc(F.doc(fb.fs, 'schools', p.schoolId, 'invites', email.toLowerCase())); if (x.exists()) inv = x.data(); } catch (e) {}
+    if (inv && (inv.role === 'student' || inv.role === 'parent')) { p.role = inv.role; p.grade = inv.grade; p.cls = inv.class; }
+    await F.setDoc(ref, { name: p.name.slice(0, 100), email, schoolId: p.schoolId, role: p.role, grade: p.grade, class: p.cls, approved: !!inv, createdAt: F.serverTimestamp() });
     if (p.role === 'student') await ensureStudentCode(p.schoolId, p.name, p.grade, p.cls);
     return;
   }
@@ -443,7 +462,7 @@ async function checkVerified() {
 async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {} }
 
 /* ---------- live data ---------- */
-function stopData() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; stopView(); loadError = false; }
+function stopData() { stopCourseWork(); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; S.msgIn = []; S.msgOut = []; S.invites = []; stopView(); loadError = false; }
 function stopAll() {
   stopData();
   [profileUnsub, schoolUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } });
@@ -493,19 +512,27 @@ function startData() {
   const issueSet = (name, q) => sub(q, s => { S.issueSets[name] = list(s); });
   const users = F.collection(fb.fs, 'users');
   sub(F.query(users, inSchool, F.where('role', '==', 'rep')), s => { S.reps = list(s); });
-  sub(scol('news'), s => { S.news = list(s); });
+  sub(F.query(scol('news'), F.orderBy('createdAt', 'desc'), F.limit(20)), s => { S.news = list(s); }); // newest 20 only, so reads don't grow all year
+  if (!isRep()) {
+    const msgs = F.collection(fb.fs, 'schools', sid(), 'messages');
+    sub(F.query(msgs, F.where('to', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(150)), s => { S.msgIn = list(s); });
+    sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(150)), s => { S.msgOut = list(s); });
+  }
+  if (isAdmin()) sub(scol('invites'), s => { S.invites = list(s); });
   if (canTeach()) {
-    sub(scol('courses'), s => { S.courses = list(s); });
-    sub(scol('assignments'), s => { S.assignments = list(s); });
-    sub(scol('submissions'), s => { S.subs = list(s); });
-    if (isTeacher()) sub(F.query(users, inSchool, F.where('role', '==', 'student')), s => { S.students = list(s); S.users = S.students; });
+    sub(scol('courses'), s => { S.courses = list(s); if (isTeacher()) { watchCourseWork(); watchMyStudents(); } });
+    if (isAdmin()) {
+      sub(scol('assignments'), s => { S.assignments = list(s); });
+      sub(scol('submissions'), s => { S.subs = list(s); });
+    }
+    if (isTeacher()) watchMyStudents();
   }
   if (isStudent()) {
     const pub = [...mine, F.where('published', '==', true)];
     sub(F.query(scol('courses'), ...pub), s => { S.courses = list(s); });
     sub(F.query(scol('assignments'), ...pub), s => { S.assignments = list(s); });
     sub(F.query(scol('submissions'), F.where('studentId', '==', uid())), s => { S.subs = list(s); });
-    sub(F.query(scol('attendance'), F.where('studentId', '==', uid())), s => { S.attendance = list(s); });
+    sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
   }
   if (isParent()) (me.children || []).slice(0, 6).forEach(cid => {
     sub(F.doc(fb.fs, 'users', cid), d => {
@@ -519,7 +546,7 @@ function startData() {
       }
     });
     sub(F.query(scol('submissions'), F.where('studentId', '==', cid)), s => { S.kidSubs[cid] = list(s); });
-    sub(F.query(scol('attendance'), F.where('studentId', '==', cid)), s => { S.kidAtt[cid] = list(s); });
+    sub(F.query(scol('attendance'), F.where('studentId', '==', cid), F.where('date', '>=', attSince())), s => { S.kidAtt[cid] = list(s); });
   });
   if (isAdmin()) {
     sub(F.query(users, inSchool), s => { S.users = list(s); S.students = S.users.filter(u => u.role === 'student'); });
@@ -539,8 +566,37 @@ function startData() {
   }
 }
 
+// A teacher loads only the students in the grades they teach (not the whole school).
+let studKey = null, studUnsub = null;
+function watchMyStudents() {
+  const gs = [...new Set(S.courses.filter(c => c.teacherId === uid()).map(c => c.grade))].sort().slice(0, 30);
+  const key = gs.join('|'); if (key === studKey) return;
+  if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; }
+  studKey = key; S.students = []; S.users = [];
+  const users = F.collection(fb.fs, 'users'), base = [F.where('schoolId', '==', sid()), F.where('role', '==', 'student')];
+  // With no courses yet, show the whole school's students so new sign-ups can still be approved.
+  studUnsub = F.onSnapshot(F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : [])), s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
+}
+// A teacher loads assignments and submissions for their own courses only, so a 500-student school
+// doesn't make every teacher download every submission in the school (keeps database reads low).
+let workKey = null, workUnsubs = [], workParts = { a: {}, s: {} };
+function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {} }; workKey = null; }
+function watchCourseWork() {
+  const ids = S.courses.filter(c => c.teacherId === uid()).map(c => c.id).sort();
+  const key = ids.join(',');
+  if (key === workKey) return;
+  stopCourseWork(); workKey = key;
+  S.assignments = []; S.subs = [];
+  const merge = () => { S.assignments = Object.values(workParts.a).flat(); S.subs = Object.values(workParts.s).flat(); softRender(); };
+  for (let i = 0; i < ids.length; i += 30) {
+    const chunk = ids.slice(i, i + 30), n = i / 30;
+    workUnsubs.push(F.onSnapshot(F.query(scol('assignments'), F.where('courseId', 'in', chunk)), s => { workParts.a[n] = list(s); merge(); }, onErr));
+    workUnsubs.push(F.onSnapshot(F.query(scol('submissions'), F.where('courseId', 'in', chunk)), s => { workParts.s[n] = list(s); merge(); }, onErr));
+  }
+}
+
 /* ---------- navigation ---------- */
-function go(p) { if (page !== p) { stopView(); attKey = ''; } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
+function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
 function setGrade(v) { grade = v; editing = null; checkDirty = false; render(); }
 function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
@@ -667,14 +723,66 @@ function representatives() {
 
 /* ---------- members ---------- */
 function members() {
-  const users = (isAdmin() ? filtered(S.users) : S.users).slice().sort((a, b) => (a.approved === b.approved ? 0 : a.approved ? 1 : -1) || String(a.name).localeCompare(String(b.name)));
-  return viewTitle(t('members'), isAdmin() ? esc(school ? school.name : '') : `${t('yourClass')}: ${esc(me.grade)} · ${esc(me.class)}`)
+  const users = (isAdmin() || isTeacher() ? filtered(S.users) : S.users).slice().sort((a, b) => (a.approved === b.approved ? 0 : a.approved ? 1 : -1) || String(a.name).localeCompare(String(b.name)));
+  const bulk = bulkWaiting(users);
+  return viewTitle(t('members'), isAdmin() ? esc(school ? school.name : '') : isTeacher() ? L('Students', 'الطلاب', 'Élèves') : `${t('yourClass')}: ${esc(me.grade)} · ${esc(me.class)}`,
+      `<div class="row">${isAdmin() ? `<button class="secondary" onclick="importRoster()">⇪ ${L('Import student list', 'استيراد قائمة الطلاب', 'Importer la liste')}</button>` : ''}${bulk.length ? `<button onclick="approveAllWaiting()">✓ ${L('Approve all waiting', 'الموافقة على كل المنتظرين', 'Approuver tous les comptes en attente')} (${bulk.length})</button>` : ''}</div>`)
+    + (isAdmin() && S.invites.length ? `<div class="notice">${L('Imported list', 'القائمة المستوردة', 'Liste importée')}: ${S.invites.length} · ${L('joined', 'انضموا', 'inscrits')}: ${S.invites.filter(i => S.users.some(u => String(u.email || '').toLowerCase() === i.id)).length}. ${L('People on the list are approved automatically when they sign up with the same email.', 'يُعتمد من في القائمة تلقائياً عند التسجيل بالبريد نفسه.', 'Les personnes de la liste sont approuvées dès leur inscription avec le même e-mail.')}</div>` : '')
+    + (bulk.length ? `<p class="hint">${isAdmin() ? L('Approves the students and parents shown below (use the grade and class filters at the top to approve one class at a time). Teachers are approved one by one.', 'يوافق على الطلاب وأولياء الأمور الظاهرين أدناه (استخدمي فلتر الصف والفصل للموافقة على فصل واحد). يُوافَق على المعلمين واحداً واحداً.', 'Approuve les élèves et parents affichés (filtrez par niveau et classe pour une classe à la fois). Les enseignants sont approuvés un par un.') : L('Approves the waiting students shown below. Use the grade and class filters at the top to approve one class at a time.', 'يوافق على الطلاب المنتظرين الظاهرين أدناه. استخدمي فلتر الصف والفصل للموافقة على فصل واحد.', 'Approuve les élèves en attente affichés. Filtrez par niveau et classe.')}</p>` : '')
     + `<div class="panel scroll"><table><thead><tr><th>${t('name')}</th><th>${t('email')}</th><th>${t('grade')} / ${t('class')}</th><th>${t('role')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>
   ${users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.grade || '—')} / ${esc(u.class || '—')}</td><td>${esc(roleLabel(u.role))}</td><td>${u.approved ? `<span class="pill">${t('approved')}</span>` : `<span class="pill gold">${t('waiting')}</span>`}</td>
   <td>${u.id === uid() ? '' : isTeacher() ? (u.role === 'student' ? `<button class="tablebtn ${u.approved ? 'secondary' : ''}" onclick="setApproved('${esc(u.id)}',${!u.approved})">${u.approved ? t('unapprove') : t('approve')}</button>` : '') : isAdmin() ? `<button class="tablebtn secondary" onclick="editMember('${esc(u.id)}')">${t('edit')}</button>` : (u.role === 'parent' ? `<button class="tablebtn ${u.approved ? 'secondary' : ''}" onclick="setApproved('${esc(u.id)}',${!u.approved})">${u.approved ? t('unapprove') : t('approve')}</button>` : '')}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noMembers')}</td></tr>`}
   </tbody></table></div><p class="hint">${L('Approve only people you can confirm are parents of this class.', 'وافقي فقط على من تتأكدين أنهم أولياء أمور في هذا الفصل.', 'N’approuvez que les parents confirmés de cette classe.')}</p>`;
 }
 async function setApproved(id, v) { await guard(() => F.updateDoc(F.doc(fb.fs, 'users', id), { approved: v })); }
+function importRoster() {
+  modal(`<h2>${L('Import student list', 'استيراد قائمة الطلاب', 'Importer la liste des élèves')}</h2>
+  <p class="hint">${L('One person per line: Name, email, grade, class, role. Role is student or parent (student if left out). You can paste straight from Excel or Google Sheets.', 'شخص في كل سطر: الاسم، البريد، الصف، الفصل، الدور (طالب أو ولي أمر، والافتراضي طالب). يمكنك اللصق من إكسل أو جوجل شيتس.', 'Une personne par ligne : nom, e-mail, niveau, classe, rôle (student ou parent). Collez depuis Excel ou Sheets.')}</p>
+  <p class="hint">${L('Grades', 'الصفوف', 'Niveaux')}: ${esc(GR().join(', '))} · ${L('Classes', 'الفصول', 'Classes')}: ${esc(CL().join(', '))}</p>
+  <textarea id="rosterText" style="min-height:220px" placeholder="Aisha Khan, aisha@example.com, Grade 5, A, student"></textarea>
+  <div class="row"><button onclick="saveRoster()">${L('Import', 'استيراد', 'Importer')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+function parseRoster(text) {
+  const ok = [], bad = [];
+  String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).forEach((line, i) => {
+    const f = line.split(/\t|,|;/).map(x => x.trim());
+    const [name, email, g, c] = f, role = (f[4] || 'student').toLowerCase();
+    if (i === 0 && /mail/i.test(email || '')) return; // header row
+    if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email || '') || !GR().includes(g) || !CL().includes(c) || !['student', 'parent'].includes(role)) bad.push(i + 1);
+    else ok.push({ id: email.toLowerCase(), name: name.slice(0, 100), role, grade: g, class: c });
+  });
+  return { ok, bad };
+}
+async function saveRoster() {
+  const { ok, bad } = parseRoster(val('rosterText'));
+  if (bad.length) return notify(L(`Check lines ${bad.slice(0, 15).join(', ')}: each needs a name, an email, a grade and class from your school settings, and student or parent.`, `راجعي الأسطر ${bad.slice(0, 15).join('، ')}: يلزم الاسم والبريد وصف وفصل من إعدادات المدرسة وطالب أو ولي أمر.`, `Vérifiez les lignes ${bad.slice(0, 15).join(', ')}.`));
+  if (!ok.length) return;
+  closeModal();
+  let done = 0, failed = 0;
+  for (let i = 0; i < ok.length; i += 25) {
+    const r = await Promise.allSettled(ok.slice(i, i + 25).map(x => F.setDoc(sdoc('invites', x.id), { name: x.name, role: x.role, grade: x.grade, class: x.class, createdBy: uid(), createdAt: F.serverTimestamp() })));
+    r.forEach(x => x.status === 'fulfilled' ? done++ : failed++);
+  }
+  notify(L(`Imported ${done}. Now send them your class or school link: they're approved as soon as they sign up with that email.`, `تم استيراد ${done}. أرسلي لهم رابط الفصل أو المدرسة، وسيُعتمدون فور التسجيل بالبريد نفسه.`, `${done} importés. Envoyez le lien de classe : ils sont approuvés dès l’inscription.`) + (failed ? ' ' + L(`${failed} failed.`, `تعذّر ${failed}.`, `${failed} échecs.`) : ''));
+}
+// Bulk approval: students and parents only (teachers keep one-by-one approval, since they get teaching rights).
+function bulkWaiting(users) {
+  if (isAdmin()) return users.filter(u => !u.approved && u.id !== uid() && (u.role === 'student' || u.role === 'parent'));
+  if (isTeacher()) return filtered(users).filter(u => !u.approved && u.role === 'student');
+  return [];
+}
+function approveAllWaiting() {
+  const ids = bulkWaiting(isAdmin() ? filtered(S.users) : S.users).map(u => u.id);
+  if (!ids.length) return;
+  ask(L(`Approve ${ids.length} waiting accounts?`, `الموافقة على ${ids.length} حساباً منتظراً؟`, `Approuver ${ids.length} comptes en attente ?`), async () => {
+    let done = 0, failed = 0;
+    for (let i = 0; i < ids.length; i += 20) {
+      const r = await Promise.allSettled(ids.slice(i, i + 20).map(id => F.updateDoc(F.doc(fb.fs, 'users', id), { approved: true })));
+      r.forEach(x => x.status === 'fulfilled' ? done++ : failed++);
+    }
+    notify(L(`Approved ${done}.`, `تمت الموافقة على ${done}.`, `${done} approuvés.`) + (failed ? ' ' + L(`${failed} could not be approved.`, `تعذّرت الموافقة على ${failed}.`, `${failed} non approuvés.`) : ''));
+  });
+}
 function editMember(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
   modal(`<h2>${esc(u.name)}</h2><p class="hint">${esc(u.email)}</p>
@@ -700,7 +808,10 @@ function schoolSettings() {
   return viewTitle(t('schoolSettings'), esc(school.name))
     + `<div class="panel invite"><h2>${t('inviteTitle')}</h2><p>${t('inviteText')}</p>
     <div class="row"><span class="bigcode">${esc(school.code)}</span><button class="secondary" onclick="copyText('${esc(school.code)}',this)">${t('copy')}</button></div>
-    <div class="field" style="margin-top:12px"><label>${t('joinLink')}</label><div class="row"><input readonly value="${esc(link)}" style="flex:1;min-width:0"><button class="secondary" onclick="copyText('${esc(link)}',this)">${t('copy')}</button></div></div></div>
+    <div class="field" style="margin-top:12px"><label>${t('joinLink')}</label><div class="row"><input readonly value="${esc(link)}" style="flex:1;min-width:0"><button class="secondary" onclick="copyText('${esc(link)}',this)">${t('copy')}</button></div></div>
+    <h3 style="margin-top:16px">${L('Class link', 'رابط فصل', 'Lien de classe')}</h3><p class="hint">${L('Send one link per class: students (or parents) who open it find the school, their grade and class already chosen.', 'أرسلي رابطاً لكل فصل: من يفتحه يجد المدرسة والصف والفصل مختارة مسبقاً.', 'Un lien par classe : l’école, le niveau et la classe sont déjà choisis.')}</p>
+    <div class="formgrid">${formSelect(t('grade'), 'clG', GR(), GR()[0], null, 'onchange="classLink()"')}${formSelect(t('class'), 'clC', CL(), CL()[0], null, 'onchange="classLink()"')}${formSelect(t('role'), 'clR', ['student', 'parent'], 'student', roleLabel, 'onchange="classLink()"')}</div>
+    <div class="row"><input id="clLink" readonly value="${esc(classJoinUrl(GR()[0], CL()[0], 'student'))}" style="flex:1;min-width:0"><button class="secondary" onclick="copyText(document.getElementById('clLink').value,this)">${t('copy')}</button></div></div>
     <div style="height:15px"></div>
     <div class="panel"><h2>${t('schoolSettings')}</h2>${accreditBadge()}${formInput(t('schoolName'), 'ssName', school.name, 'text', 'maxlength="120"')}
     <div class="formgrid">${formSelect(L('Country', 'الدولة', 'Pays'), 'ssCountry', countryOptions(), school.country || '', c => c ? countryName(c) : '—')}${formInput(L('City', 'المدينة', 'Ville'), 'ssCity', school.city || '', 'text', 'maxlength="80"')}</div>
@@ -708,6 +819,8 @@ function schoolSettings() {
     <div class="field"><label for="ssClasses">${t('classesLabel')}</label><input id="ssClasses" value="${esc(CL().join(', '))}"><span class="hint">${t('gradesHint')}</span></div></div>
     <button onclick="saveSchool()">${t('save')}</button></div>`;
 }
+function classJoinUrl(g, c, r) { return joinUrl(school.code) + '&g=' + encodeURIComponent(g) + '&c=' + encodeURIComponent(c) + '&r=' + r; }
+function classLink() { const el = document.getElementById('clLink'); if (el) el.value = classJoinUrl(val('clG'), val('clC'), val('clR')); }
 function accreditBadge() {
   if (mySchoolDir === undefined) { mySchoolDir = null; F.getDoc(F.doc(fb.fs, 'directory', sid())).then(d => { mySchoolDir = d.exists() ? d.data() : false; softRender(); }).catch(() => { mySchoolDir = false; }); }
   return mySchoolDir ? `<div class="schoolfound">✓ ${L('Roots-accredited — parents, students and teachers can find your school by country when they sign up.', 'معتمدة من جذور — يمكن للأهل والطلاب والمعلمين إيجاد مدرستك حسب الدولة عند التسجيل.', 'Accréditée Roots — votre école apparaît dans la liste par pays.')}</div>`
@@ -779,6 +892,7 @@ async function accountReset() { try { await F.sendPasswordResetEmail(fb.auth, au
    ===================================================================== */
 function navLabel(p) {
   const n = {
+    calendar: L('Calendar', 'التقويم', 'Calendrier'), inbox: L('Messages', 'الرسائل', 'Messages') + (unreadCount() ? ` (${unreadCount()})` : ''),
     courses: L('Courses', 'المقررات', 'Cours'), gradebook: L('Gradebook', 'سجل الدرجات', 'Carnet de notes'),
     attendance: L('Attendance', 'الحضور', 'Présences'), news: L('Announcements', 'الإعلانات', 'Annonces'),
     progress: L('My progress', 'تقدّمي', 'Mes progrès'), children: L('My children', 'أبنائي', 'Mes enfants')
@@ -808,10 +922,25 @@ function coursesPage() {
   const others = isTeacher() ? filtered(S.courses.filter(c => c.teacherId !== uid())) : [];
   const card = c => `<div class="panel coursecard" onclick="openCourseView('${esc(c.id)}')"><div class="row space"><h3>${esc(c.title)}</h3>${c.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}</div>
     <div class="hint">${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}</div><p class="muted">${esc(String(c.description || '').slice(0, 140))}</p>
-    <div class="hint">${S.assignments.filter(a => a.courseId === c.id).length} ${L('assignments', 'تكليفات', 'devoirs')}</div></div>`;
+    ${isTeacher() && c.teacherId !== uid() ? '' : `<div class="hint">${S.assignments.filter(a => a.courseId === c.id).length} ${L('assignments', 'تكليفات', 'devoirs')}</div>`}</div>`;
   return viewTitle(navLabel('courses'), esc(school ? school.name : ''), canTeach() ? `<button onclick="editCourse('new')">+ ${L('New course', 'مقرر جديد', 'Nouveau cours')}</button>` : '')
+    + e2ImportBanner()
     + `<div class="three">${list.map(card).join('') || `<div class="panel empty">${L('No courses yet', 'لا توجد مقررات بعد', 'Aucun cours pour le moment')}</div>`}</div>`
     + (others.length ? `<h2 style="margin-top:22px">${L('Other courses in the school', 'مقررات أخرى في المدرسة', "Autres cours de l'école")}</h2><div class="three">${others.map(card).join('')}</div>` : '');
+}
+function e2ImportBanner() {
+  if (!e2Import || !canTeach()) return '';
+  const mine = myCourses().slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  return `<div class="notice" style="margin-bottom:14px"><b>E² · ${L('Lesson plan ready to add', 'خطة درس جاهزة للإضافة', 'Plan de leçon prêt')}:</b> ${esc(e2Import.title || '—')}
+  ${mine.length ? `<div class="row" style="margin-top:8px">${drawSelect('e2Course', mine.map(c => c.id), mine[0].id, id => { const c = mine.find(x => x.id === id); return c.title + ' · ' + c.grade + ' ' + c.class; })}<button onclick="useE2Import()">${L('Add to this course', 'أضيفيها إلى هذا المقرر', 'Ajouter à ce cours')}</button><button class="secondary" onclick="dropE2Import()">${t('cancel')}</button></div>`
+    : `<p class="hint">${L('Create a course first, then come back here to add the lesson.', 'أنشئي مقرراً أولاً ثم عودي لإضافة الدرس.', 'Créez d’abord un cours.')}</p>`}</div>`;
+}
+function dropE2Import() { e2Import = null; try { sessionStorage.removeItem('roots-e2-import'); } catch (e) {} render(); }
+function useE2Import() {
+  const id = val('e2Course'); if (!id || !e2Import) return;
+  const imp = e2Import; dropE2Import(); openCourseView(id);
+  const yt = /youtu\.?be/i.test(imp.resourceUrl);
+  editLesson('new', { title: imp.title, objective: imp.objective, video: yt ? imp.resourceUrl : '', links: !yt && safeUrl(imp.resourceUrl) ? L('Resource', 'مصدر', 'Ressource') + ' | ' + imp.resourceUrl : '', body: imp.content, e2: Object.fromEntries(['hook', 'teach', 'practice', 'connect', 'reflect'].map(k => [k, String(imp.blueprint[k] || '').slice(0, 4000)])), published: false });
 }
 function editCourse(id) {
   const c = id === 'new' ? {} : (S.courses.find(x => x.id === id) || {});
@@ -893,11 +1022,11 @@ function applyStarter(id) {
   const set = (i, v) => { const el = document.getElementById(i); if (el && !el.value) el.value = v; };
   set('lTitle', s.t); set('lObj', s.o); ['hook', 'teach', 'practice', 'connect', 'reflect'].forEach(k => set('e2_' + k, s[k]));
 }
-function editLesson(id) {
-  const l = id === 'new' ? {} : (S_lessons.find(x => x.id === id) || {});
+function editLesson(id, preset) {
+  const l = id === 'new' ? (preset || {}) : (S_lessons.find(x => x.id === id) || {});
   modal(`<h2>${id === 'new' ? L('Add lesson', 'إضافة درس', 'Ajouter une leçon') : t('edit')}</h2>
   ${formInput(t('title'), 'lTitle', l.title, 'text', 'maxlength="160"')}
-  ${id === 'new' ? formSelect(L('Start from an E² example (optional)', 'ابدئي من نموذج E² (اختياري)', 'Partir d’un exemple E² (facultatif)'), 'lStarter', ['', ...E2_STARTERS.map(s => s.id)], '', v => v ? E2_STARTERS.find(s => s.id === v).t : '—', 'onchange="applyStarter(this.value)"') : ''}
+  ${id === 'new' && !preset ? formSelect(L('Start from an E² example (optional)', 'ابدئي من نموذج E² (اختياري)', 'Partir d’un exemple E² (facultatif)'), 'lStarter', ['', ...E2_STARTERS.map(s => s.id)], '', v => v ? E2_STARTERS.find(s => s.id === v).t : '—', 'onchange="applyStarter(this.value)"') : ''}
   ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}
   ${formInput(L('Video link (YouTube or any link)', 'رابط الفيديو (يوتيوب أو أي رابط)', 'Lien vidéo (YouTube ou autre)'), 'lVideo', l.video || '', 'url')}
   <div class="e2edit"><div class="e2title">E² · ${L('Engaging & Effective lesson flow', 'تسلسل الدرس الجاذب والفعّال', 'Déroulé de leçon engageant et efficace')}</div>
@@ -1005,9 +1134,14 @@ function studentAnswer(a) {
   if (a.type === 'quiz') form = (a.questions || []).map((q, i) => `<div class="qbox"><strong>${i + 1}. ${esc(q.q)}</strong>${q.options && q.options.length
     ? q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${String(ans[i]) === String(j) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(o)}</label>`).join('')
     : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
-  else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url');
+  else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
+    + `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>`;
   return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.')}</div>` : ''}
   ${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
+}
+async function openFile(path) {
+  try { window.open(await F.getDownloadURL(F.sref(fb.st, path)), '_blank', 'noopener'); }
+  catch (e) { notify(L('This file could not be opened.', 'تعذّر فتح الملف.', 'Impossible d’ouvrir ce fichier.')); }
 }
 async function submitWork(aid) {
   const a = S.assignments.find(x => x.id === aid);
@@ -1017,7 +1151,17 @@ async function submitWork(aid) {
     if (q.options && q.options.length) { const r = document.querySelector(`input[name="q${i}"]:checked`); d.answers[i] = r ? Number(r.value) : -1; }
     else d.answers[i] = val('q' + i).slice(0, 200);
   });
-  else { d.text = val('sText').slice(0, 8000); const l = val('sLink').trim(); d.link = safeUrl(l) ? l.slice(0, 500) : ''; }
+  else {
+    d.text = val('sText').slice(0, 8000); const l = val('sLink').trim(); d.link = safeUrl(l) ? l.slice(0, 500) : '';
+    const fe = document.getElementById('sFile'), f = fe && fe.files && fe.files[0];
+    if (f) {
+      if (f.size > 10 * 1024 * 1024) return notify(L('This file is larger than 10 MB.', 'الملف أكبر من ١٠ ميجابايت.', 'Fichier de plus de 10 Mo.'));
+      const path = `schools/${sid()}/submissions/${aid}/${uid()}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
+      try { await F.uploadBytes(F.sref(fb.st, path), f, { contentType: f.type || 'application/octet-stream' }); }
+      catch (e) { console.warn(e); return notify(L('The file could not be uploaded. Your school may not have file uploads switched on yet; you can paste a link instead.', 'تعذّر رفع الملف. ربما لم تُفعَّل خاصية رفع الملفات بعد؛ يمكنك وضع رابط بدلاً منه.', 'Envoi impossible. Collez un lien à la place.')); }
+      d.file = { name: f.name.slice(0, 120), path, size: f.size };
+    }
+  }
   const ok = await guard(() => existing ? F.updateDoc(sdoc('submissions', id), d)
     : F.setDoc(sdoc('submissions', id), { ...d, assignmentId: aid, courseId: a.courseId, studentId: uid(), studentName: me.name || '', grade: me.grade, class: me.class, status: 'submitted', score: null, feedback: '' }));
   if (ok) notify(L('Submitted ✓', 'تم التسليم ✓', 'Rendu ✓'));
@@ -1037,7 +1181,7 @@ function markingView(c, a, editable) {
     const sub = subFor(a.id, s.id);
     const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key) : null;
     return `<tr><td><strong>${esc(s.name)}</strong></td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
-    <td>${sub ? (a.type === 'quiz' ? `${L('Auto', 'تلقائي', 'Auto')}: <b>${suggested ?? '—'}</b>` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}`) : ''}</td>
+    <td>${sub ? (a.type === 'quiz' ? `${L('Auto', 'تلقائي', 'Auto')}: <b>${suggested ?? '—'}</b>` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
     <td>${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
     <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
     <td>${sub && editable ? `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${esc(s.id)}')">${sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>` : ''}</td></tr>`;
@@ -1152,6 +1296,76 @@ async function saveNews() {
 }
 function deleteNews(id) { ask(L('Delete this announcement?', 'حذف هذا الإعلان؟', 'Supprimer cette annonce ?'), () => guard(() => F.deleteDoc(sdoc('news', id)))); }
 
+/* ---------- calendar ---------- */
+function calendarItems() {
+  let as = [], cs = [];
+  if (isParent()) { Object.keys(S.kids).forEach(k => { as = as.concat((S.kidAssign[k] || []).map(a => ({ ...a, who: S.kids[k].name }))); cs = cs.concat(S.kidCourses[k] || []); }); }
+  else { as = isTeacher() ? S.assignments : S.assignments; cs = S.courses; }
+  const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  return as.filter(a => a.due && a.due >= from && (canTeach() || a.published !== false)).map(a => ({ ...a, course: (cs.find(c => c.id === a.courseId) || {}).title || '' })).sort((a, b) => String(a.due).localeCompare(String(b.due)));
+}
+function calendarPage() {
+  const items = calendarItems(), now = today();
+  const days = [...new Set(items.map(a => a.due))];
+  return viewTitle(navLabel('calendar'), L('Assignments and quizzes by due date', 'التكليفات والاختبارات حسب موعد التسليم', 'Devoirs et quiz par date'), items.length ? `<button class="secondary" onclick="downloadIcs()">⤓ ${L('Add to my phone calendar', 'إضافة إلى تقويم هاتفي', 'Ajouter à mon agenda')}</button>` : '')
+    + (days.map(d => `<div class="panel" style="margin-bottom:12px"><h3>${d === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+      ${items.filter(a => a.due === d).map(a => `<div class="item"><div class="row space"><strong>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</strong>${d < now ? `<span class="pill">${L('past', 'مضى', 'passé')}</span>` : ''}</div><div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('')}</div>`).join('')
+    || `<div class="panel empty">${L('Nothing due in the coming weeks', 'لا توجد مواعيد قادمة', 'Rien à rendre prochainement')}</div>`);
+}
+function downloadIcs() {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Roots LMS//EN'];
+  const clean = x => String(x || '').replace(/[\\,;]/g, ' ').replace(/\n/g, ' ');
+  calendarItems().forEach(a => { const d = a.due.replace(/-/g, ''); lines.push('BEGIN:VEVENT', 'UID:' + a.id + '@roots-lms', 'DTSTART;VALUE=DATE:' + d, 'SUMMARY:' + clean((a.course ? a.course + ': ' : '') + a.title), 'END:VEVENT'); });
+  lines.push('END:VCALENDAR');
+  download('roots-calendar.ics', lines.join('\r\n'), 'text/calendar');
+}
+
+/* ---------- messages ---------- */
+let openChat = null;
+const unreadCount = () => (S.msgIn || []).filter(m => !m.read).length;
+function msgPeople() {
+  // Who this person may write to: always someone teaching (or the school admin) on one side.
+  let p = [];
+  if (isAdmin()) p = S.users.filter(u => u.approved && u.id !== uid());
+  else if (isTeacher()) { const cls = myCourses().map(c => c.grade + '|' + c.class); p = S.students.filter(u => u.approved && cls.includes(u.grade + '|' + u.class)); }
+  else if (isStudent()) p = S.courses.map(c => ({ id: c.teacherId, name: c.teacherName || L('Teacher', 'المعلم', 'Enseignant'), role: 'teacher' }));
+  else if (isParent()) Object.values(S.kidCourses).flat().forEach(c => p.push({ id: c.teacherId, name: c.teacherName || L('Teacher', 'المعلم', 'Enseignant'), role: 'teacher' }));
+  (S.msgIn || []).forEach(m => p.push({ id: m.from, name: m.fromName, role: m.fromRole }));
+  const seen = new Set(); return p.filter(x => x.id && !seen.has(x.id) && seen.add(x.id) && x.id !== uid());
+}
+function inboxPage() {
+  const all = [...(S.msgIn || []), ...(S.msgOut || [])];
+  const other = m => m.from === uid() ? m.to : m.from;
+  const names = {}; all.forEach(m => { names[m.from] = m.fromName; names[m.to] = m.toName; });
+  const chats = [...new Set(all.sort((a, b) => ts(b) - ts(a)).map(other))];
+  const compose = `<button onclick="newMessage()">+ ${L('New message', 'رسالة جديدة', 'Nouveau message')}</button>`;
+  if (openChat) {
+    const thread = all.filter(m => other(m) === openChat).sort((a, b) => ts(a) - ts(b));
+    thread.filter(m => m.to === uid() && !m.read).forEach(m => F.updateDoc(sdoc('messages', m.id), { read: true }).catch(() => {}));
+    return `<p><a href="#" onclick="openChatWith(null);return false">← ${navLabel('inbox')}</a></p>` + viewTitle(esc(names[openChat] || ''), '')
+      + `<div class="panel">${thread.map(m => `<div class="item" style="${m.from === uid() ? 'margin-inline-start:15%' : 'margin-inline-end:15%'}"><div class="hint">${esc(m.from === uid() ? L('You', 'أنت', 'Vous') : m.fromName)} · ${esc(m.date || '')}</div><div>${esc(m.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
+      <div class="field"><textarea id="mBody" placeholder="${L('Write a reply…', 'اكتبي ردّاً…', 'Écrire une réponse…')}"></textarea></div><button onclick="sendMessage('${esc(openChat)}')">${L('Send', 'إرسال', 'Envoyer')}</button></div>`;
+  }
+  return viewTitle(navLabel('inbox'), L('Messages between teachers, students and parents in your school', 'رسائل بين المعلمين والطلاب وأولياء الأمور في مدرستك', 'Messages entre enseignants, élèves et parents'), compose)
+    + `<div class="panel">${chats.map(id => { const last = all.filter(m => other(m) === id).sort((a, b) => ts(b) - ts(a))[0]; const un = (S.msgIn || []).filter(m => m.from === id && !m.read).length;
+      return `<div class="item lessonrow" onclick="openChatWith('${esc(id)}')"><div class="row space"><strong>${esc(names[id] || '')}</strong>${un ? `<span class="pill red">${un}</span>` : ''}</div><div class="hint">${esc(String(last.body || '').slice(0, 90))}</div></div>`; }).join('') || `<div class="empty">${L('No messages yet', 'لا توجد رسائل بعد', 'Aucun message')}</div>`}</div>`;
+}
+const ts = m => (m.createdAt && m.createdAt.toMillis ? m.createdAt.toMillis() : Date.now());
+function openChatWith(id) { openChat = id; render(); }
+function newMessage() {
+  const ppl = msgPeople();
+  if (!ppl.length) return notify(L('There is no one you can message yet.', 'لا يوجد من يمكنك مراسلته بعد.', 'Personne à qui écrire pour le moment.'));
+  modal(`<h2>${L('New message', 'رسالة جديدة', 'Nouveau message')}</h2>${formSelect(L('To', 'إلى', 'À'), 'mTo', ppl.map(x => x.id), ppl[0].id, id => { const x = ppl.find(y => y.id === id); return x.name + (x.grade ? ` · ${x.grade} ${x.class}` : ''); })}
+  <div class="field"><textarea id="mBody"></textarea></div><div class="row"><button onclick="sendMessage(val('mTo'), true)">${L('Send', 'إرسال', 'Envoyer')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+async function sendMessage(to, fromModal) {
+  const body = val('mBody').trim(); if (!body) return;
+  const p = msgPeople().find(x => x.id === to) || {};
+  const toName = p.name || (([...(S.msgIn || [])].find(m => m.from === to) || {}).fromName) || '';
+  if (fromModal) closeModal();
+  if (await guard(() => F.addDoc(F.collection(fb.fs, 'schools', sid(), 'messages'), { from: uid(), fromName: me.name || '', fromRole: me.role, to, toName, body: body.slice(0, 4000), date: today(), read: false, createdAt: F.serverTimestamp() }))) { openChat = to; render(); }
+}
+
 /* ---------- progress (student) and children (parent) ---------- */
 function progressTable(assigns, subs, courses) {
   const rows = assigns.slice().sort((a, b) => String(b.due || '').localeCompare(String(a.due || ''))).map(a => {
@@ -1169,11 +1383,17 @@ function summaryCards(assigns, subs, att) {
   return `<div class="cards"><div class="card"><div class="metric">${poss ? pct(got, poss) + "%" : "—"}</div><div class="muted">${L('Average mark', 'متوسط الدرجات', 'Moyenne')}</div></div>
   <div class="card"><div class="metric">${subs.length}/${assigns.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div>
   <div class="card"><div class="metric">${missing}</div><div class="muted">${L('Missing', 'لم يُسلَّم', 'Manquants')}</div></div>
-  <div class="card"><div class="metric">${att.length ? pct(present, att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')}</div></div></div>`;
+  <div class="card"><div class="metric">${att.length ? pct(present, att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')} · ${L('last 60 days', 'آخر ٦٠ يوماً', '60 derniers jours')}</div></div></div>`;
+}
+function comingUp(assigns, subs, courses) {
+  const now = today();
+  const items = assigns.filter(a => a.due && a.due >= now && !subs.find(s => s.assignmentId === a.id)).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 8);
+  if (!items.length) return '';
+  return `<div class="panel" style="margin-bottom:14px"><h2>📅 ${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${items.map(a => { const c = courses.find(x => x.id === a.courseId) || {}; return `<div class="item"><div class="row space"><strong>${esc(a.title)}</strong><span class="pill gold">${fmtDate(a.due)}</span></div><div class="hint">${esc(c.title || '')}</div></div>`; }).join('')}</div>`;
 }
 function progressPage() {
   return viewTitle(navLabel('progress'), `${esc(me.grade)} · ${esc(me.class)}`)
-    + summaryCards(S.assignments, S.subs, S.attendance) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
+    + summaryCards(S.assignments, S.subs, S.attendance) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
     + (me.studentCode ? `<div class="notice">${L('Your parent can follow your progress with this code', 'يمكن لولي أمرك متابعة تقدّمك بهذا الكود', 'Votre parent peut suivre vos progrès avec ce code')}: <b class="code">${esc(me.studentCode)}</b></div>` : '');
 }
 function childrenPage() {
@@ -1183,7 +1403,7 @@ function childrenPage() {
   return viewTitle(navLabel('children'), esc(school ? school.name : ''))
     + kids.map(k => {
       const as = S.kidAssign[k.id] || [], subs = S.kidSubs[k.id] || [], att = S.kidAtt[k.id] || [], cs = S.kidCourses[k.id] || [];
-      return `<div class="panel" style="margin-bottom:16px"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2>${summaryCards(as, subs, att)}${progressTable(as, subs, cs)}</div>`;
+      return `<div class="panel" style="margin-bottom:16px"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2>${summaryCards(as, subs, att)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
     }).join('') + linkBox;
 }
 async function linkChild() {
@@ -1204,7 +1424,7 @@ Object.assign(window, {
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
-  submitWork, markOne, markAllQuiz, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
+  submitWork, markOne, markAllQuiz, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
 render();

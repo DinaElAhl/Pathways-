@@ -197,7 +197,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/schools/$(schoolId)/assignments/$(request.resource.data.assignmentId)).data.published == true
           && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500);
         allow update: if (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'submitted'
-              && changed().hasOnly(['text','link','answers','submittedOn','submittedAt'])
+              && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file'])
               && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
           || (courseOwner(resource.data.courseId)
               && changed().hasOnly(['score','feedback','status','markedBy','markedAt'])
@@ -222,6 +222,32 @@ service cloud.firestore {
               || (isTeacher(schoolId) && request.resource.data.audience == 'class')
               || (isRep(schoolId) && request.resource.data.audience == 'class' && inMyClass(request.resource.data)));
         allow delete: if isAdmin(schoolId) || resource.data.authorId == request.auth.uid;
+      }
+      // Roster import: the admin lists students/parents by email; they are approved automatically on sign-up.
+      match /invites/{email} {
+        allow get: if signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == email;
+        allow list: if isAdmin(schoolId);
+        allow create, update: if isAdmin(schoolId)
+          && request.resource.data.keys().hasOnly(['name','role','grade','class','createdBy','createdAt'])
+          && str(request.resource.data.name, 100) && request.resource.data.role in ['student','parent']
+          && validClass(schoolId, request.resource.data) && email.matches('^[^@/ ]+@[^@/ ]+$');
+        allow delete: if isAdmin(schoolId);
+      }
+      // Messages: one side of every message is a teacher or the school admin.
+      match /messages/{msgId} {
+        function recipient() { return get(/databases/$(database)/documents/users/$(request.resource.data.to)).data; }
+        allow read: if approvedIn(schoolId) && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+        allow create: if approvedIn(schoolId)
+          && request.resource.data.keys().hasOnly(['from','fromName','fromRole','to','toName','body','date','read','createdAt'])
+          && request.resource.data.from == request.auth.uid && request.resource.data.fromRole == me().role
+          && request.resource.data.to != request.auth.uid
+          && request.resource.data.read == false && request.resource.data.createdAt == request.time
+          && str(request.resource.data.body, 4000) && request.resource.data.body.size() > 0
+          && str(request.resource.data.fromName, 100) && str(request.resource.data.toName, 100) && str(request.resource.data.date, 10)
+          && recipient().schoolId == schoolId && recipient().approved == true
+          && (me().role in ['teacher','admin'] || recipient().role in ['teacher','admin']);
+        allow update: if approvedIn(schoolId) && resource.data.to == request.auth.uid && changed().hasOnly(['read']) && request.resource.data.read == true;
+        allow delete: if false;
       }
       // Student codes let a parent link to their child.
       match /studentCodes/{code} {
@@ -254,6 +280,12 @@ service cloud.firestore {
              // joining an existing school: always an unapproved parent in a real class
              (request.resource.data.role in ['parent','student'] && request.resource.data.approved == false
                && validClass(request.resource.data.schoolId, request.resource.data))
+             // on the school's imported list: joins its listed class, already approved
+          || (request.resource.data.role in ['parent','student'] && request.resource.data.approved == true
+               && exists(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower()))
+               && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data.role == request.resource.data.role
+               && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data.grade == request.resource.data.grade
+               && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data['class'] == request.resource.data['class'])
           || (request.resource.data.role == 'teacher' && request.resource.data.approved == false
                && request.resource.data.grade == '' && request.resource.data['class'] == '')
              // the person who registered the school becomes its admin

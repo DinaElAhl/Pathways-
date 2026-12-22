@@ -1,0 +1,16 @@
+rules_version = '2';
+// Roots LMS file uploads: students attach work to an assignment; their teachers, the school admin
+// and their linked parents can open it. Nobody else can.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function me() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function member(s) { return request.auth != null && request.auth.token.email_verified == true && me().schoolId == s && me().approved == true; }
+    match /schools/{s}/submissions/{aid}/{studentId}/{file} {
+      allow create: if member(s) && request.auth.uid == studentId && me().role == 'student'
+        && request.resource.size < 10 * 1024 * 1024;
+      allow read: if member(s) && (request.auth.uid == studentId || me().role in ['teacher', 'admin']
+        || (me().role == 'parent' && studentId in me().get('children', [])));
+      allow update, delete: if false;
+    }
+  }
+}
