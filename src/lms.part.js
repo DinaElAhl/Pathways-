@@ -1,5 +1,5 @@
 /* =====================================================================
-   Roots LMS — courses, lessons, assignments & quizzes, gradebook,
+   Pathways LMS — courses, lessons, assignments & quizzes, gradebook,
    attendance, announcements, student progress, parent view
    ===================================================================== */
 function navLabel(p) {

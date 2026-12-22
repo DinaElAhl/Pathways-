@@ -36,8 +36,8 @@ const more = {
     visParentHint: 'Private: only your class representative sees it. Representative and school: the school administration sees it too.',
     schoolSettings: 'School settings', inviteTitle: 'Invite people', inviteText: 'Share this code or link with representatives and parents. They choose their class when they sign up, then you or the class rep approve them.',
     joinLink: 'Join link', copy: 'Copy', copied: 'Copied ✓', gradesLabel: 'Grades (one per line)', classesLabel: 'Class sections (comma-separated)',
-    gradesHint: 'Changing names here does not move existing records.', schools: 'Schools', schoolsHint: 'Every school registered on Roots LMS',
-    created: 'Created', tagline: 'Roots LMS'
+    gradesHint: 'Changing names here does not move existing records.', schools: 'Schools', schoolsHint: 'Every school registered on Pathways LMS',
+    created: 'Created', tagline: 'Pathways LMS'
   },
   ar: {
     signIn: 'تسجيل الدخول', signUp: 'إنشاء حساب', password: 'كلمة المرور', forgot: 'نسيتِ كلمة المرور؟',
@@ -65,8 +65,8 @@ const more = {
     visParentHint: 'خاصة: يراها ممثل الفصل فقط. ممثل الفصل والإدارة: تراها إدارة المدرسة أيضاً.',
     schoolSettings: 'إعدادات المدرسة', inviteTitle: 'دعوة الأعضاء', inviteText: 'شاركي هذا الكود أو الرابط مع الممثلين وأولياء الأمور. يختارون فصلهم عند التسجيل، ثم توافقين أنتِ أو ممثل الفصل عليهم.',
     joinLink: 'رابط الانضمام', copy: 'نسخ', copied: 'تم النسخ ✓', gradesLabel: 'الصفوف (صف في كل سطر)', classesLabel: 'الفصول (مفصولة بفواصل)',
-    gradesHint: 'تغيير الأسماء هنا لا ينقل السجلات الحالية.', schools: 'المدارس', schoolsHint: 'كل المدارس المسجلة في Roots LMS',
-    created: 'تاريخ التسجيل', tagline: 'Roots LMS'
+    gradesHint: 'تغيير الأسماء هنا لا ينقل السجلات الحالية.', schools: 'المدارس', schoolsHint: 'كل المدارس المسجلة في Pathways LMS',
+    created: 'تاريخ التسجيل', tagline: 'Pathways LMS'
   },
   fr: {
     signIn: 'Se connecter', signUp: 'Créer un compte', password: 'Mot de passe', forgot: 'Mot de passe oublié ?',
@@ -94,8 +94,8 @@ const more = {
     visParentHint: 'Privé : seul le délégué le voit. Délégué et direction : la direction le voit aussi.',
     schoolSettings: "Paramètres de l'école", inviteTitle: 'Inviter', inviteText: "Partagez ce code ou ce lien avec les délégués et les parents. Ils choisissent leur classe à l'inscription, puis vous ou le délégué les approuvez.",
     joinLink: "Lien d'inscription", copy: 'Copier', copied: 'Copié ✓', gradesLabel: 'Niveaux (un par ligne)', classesLabel: 'Classes (séparées par des virgules)',
-    gradesHint: 'Renommer ici ne déplace pas les fiches existantes.', schools: 'Écoles', schoolsHint: 'Toutes les écoles inscrites sur Roots LMS',
-    created: 'Créée le', tagline: 'Roots LMS'
+    gradesHint: 'Renommer ici ne déplace pas les fiches existantes.', schools: 'Écoles', schoolsHint: 'Toutes les écoles inscrites sur Pathways LMS',
+    created: 'Créée le', tagline: 'Pathways LMS'
   }
 };
 ['en', 'ar', 'fr'].forEach(l => Object.assign(words[l], more[l]));
@@ -242,7 +242,7 @@ function formInput(label, id, value = '', type = 'text', extra = '') { return `<
 function formArea(label, id, value = '') { return `<div class="field"><label for="${id}">${esc(label)}</label><textarea id="${id}">${esc(value)}</textarea></div>`; }
 function formSelect(label, id, vals, value, fn, extra) { return `<div class="field"><label for="${id}">${esc(label)}</label>${drawSelect(id, vals, value, fn, extra)}</div>`; }
 function viewTitle(title, desc = '', extra = '') { return `<div class="topline"><div><h1>${title}</h1><div class="sub">${desc}</div></div>${extra}</div>`; }
-const brandHtml = () => `<div class="brand"><img src="icons/roots-sprout.svg" width="42" height="42" alt="" class="sprout"><span><span class="brandline">Roots LMS</span></span></div>`;
+const brandHtml = () => `<div class="brand"><img src="icons/roots-sprout.svg" width="42" height="42" alt="" class="sprout"><span><span class="brandline">Pathways LMS</span></span></div>`;
 
 function shouldDefer() {
   if (authState !== 'ready') return false;
@@ -279,7 +279,7 @@ function render() {
   const root = document.getElementById('root');
   const nextLang = lang === 'en' ? 'Français' : lang === 'fr' ? 'العربية' : 'English';
   if (authState !== 'ready') {
-    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
     return;
   }
   if (school && school.status && school.status !== 'active' && !isOwner) {
@@ -287,7 +287,7 @@ function render() {
     root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>
       <h2>${dec ? '✋ ' + L('Your school account was not opened', 'لم يتم فتح حساب مدرستك', 'Le compte de l’école n’a pas été ouvert') : '⏳ ' + L('Your school account is waiting for approval', 'حساب مدرستك بانتظار الموافقة', 'Le compte de l’école attend la validation')}</h2>
       <p><b>${esc(school.name)}</b></p>
-      <p>${dec ? L('Roots LMS could not open this school account. Write to the Roots team if you think this is a mistake.', 'لم يتمكن Roots LMS من فتح هذا الحساب. راسلي فريق Roots إن كان هذا خطأً.', 'Écrivez à l’équipe Roots si c’est une erreur.') : L('The Roots LMS team checks every new school before it opens. You’ll be able to add teachers and students as soon as it’s approved. This page updates by itself.', 'يراجع فريق Roots LMS كل مدرسة جديدة قبل فتحها. ستتمكنين من إضافة المعلمين والطلاب فور الموافقة. تتحدث هذه الصفحة تلقائياً.', 'L’équipe Roots vérifie chaque école avant ouverture. Cette page se met à jour seule.')}</p>
+      <p>${dec ? L('Pathways LMS could not open this school account. Write to the Pathways team if you think this is a mistake.', 'لم يتمكن Pathways LMS من فتح هذا الحساب. راسلي فريق Roots إن كان هذا خطأً.', 'Écrivez à l’équipe Roots si c’est une erreur.') : L('The Pathways LMS team checks every new school before it opens. You’ll be able to add teachers and students as soon as it’s approved. This page updates by itself.', 'يراجع فريق Pathways LMS كل مدرسة جديدة قبل فتحها. ستتمكنين من إضافة المعلمين والطلاب فور الموافقة. تتحدث هذه الصفحة تلقائياً.', 'L’équipe Roots vérifie chaque école avant ouverture. Cette page se met à jour seule.')}</p>
       <p class="hint">${L('School code', 'كود المدرسة', 'Code')}: <b>${esc(school.code || '')}</b> · ${L('Teachers and families can join once the school is open.', 'يمكن للمعلمين والأهل الانضمام بعد فتح المدرسة.', 'Les membres pourront rejoindre après ouverture.')}</p>
       <div class="row"><button class="secondary" onclick="doSignOut()">${t('signOut')}</button></div></div></div>`;
     return;
@@ -301,7 +301,7 @@ function render() {
   const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
   root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
+  <div><main id="app">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -319,8 +319,8 @@ function schoolChoice(withAccount) {
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
     + `<div class="field"><label for="aSchool">${t('schoolName')}</label><input id="aSchool" maxlength="120" autocomplete="off" value="${esc(preName)}" placeholder="${L('Type the first letters — we search for your school', 'اكتبي أول الحروف — سنبحث عن مدرستك', 'Tapez les premières lettres — nous cherchons votre école')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults"></div></div>`
-    + `<div class="field"><label for="aContact">${L('About your school (for the Roots team)', 'عن مدرستك (لفريق Roots)', 'Votre école (pour l’équipe Roots)')}</label><input id="aContact" maxlength="300" placeholder="${L('Your role, number of students, a phone or website', 'دورك، عدد الطلاب، هاتف أو موقع', 'Rôle, nombre d’élèves, téléphone ou site')}"></div>`
-    + `<p class="hint">${t('newSchoolHint')} ${L('The Roots LMS team approves every new school before its account opens.', 'يوافق فريق Roots LMS على كل مدرسة جديدة قبل فتح حسابها.', 'L’équipe Roots valide chaque nouvelle école avant ouverture.')}</p>`
+    + `<div class="field"><label for="aContact">${L('About your school (for the Pathways team)', 'عن مدرستك (لفريق Pathways)', 'Votre école (pour l’équipe Roots)')}</label><input id="aContact" maxlength="300" placeholder="${L('Your role, number of students, a phone or website', 'دورك، عدد الطلاب، هاتف أو موقع', 'Rôle, nombre d’élèves, téléphone ou site')}"></div>`
+    + `<p class="hint">${t('newSchoolHint')} ${L('The Pathways LMS team approves every new school before its account opens.', 'يوافق فريق Pathways LMS على كل مدرسة جديدة قبل فتح حسابها.', 'L’équipe Roots valide chaque nouvelle école avant ouverture.')}</p>`
     + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? t('signUp') : t('save')}</button>`;
   if (!foundSchool) {
     const codeBox = `<div class="field"><label for="aCode">${t('schoolCode')}</label><input id="aCode" value="${esc(joinCode)}" maxlength="8" style="text-transform:uppercase;letter-spacing:3px;font-weight:700" autocomplete="off"><span class="hint">${t('codeHint')}</span></div>
@@ -982,7 +982,7 @@ async function saveName() { const n = val('acName').trim(); if (!n) return notif
 async function accountReset() { try { await F.sendPasswordResetEmail(fb.auth, authUser.email); notify(t('resetSent')); } catch (e) { notify(authError(e)); } }
 
 /* =====================================================================
-   Roots LMS — courses, lessons, assignments & quizzes, gradebook,
+   Pathways LMS — courses, lessons, assignments & quizzes, gradebook,
    attendance, announcements, student progress, parent view
    ===================================================================== */
 function navLabel(p) {
@@ -1460,9 +1460,9 @@ function calendarPage() {
     || `<div class="panel empty">${L('Nothing due in the coming weeks', 'لا توجد مواعيد قادمة', 'Rien à rendre prochainement')}</div>`);
 }
 function downloadIcs() {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Roots LMS//EN'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pathways LMS//EN'];
   const clean = x => String(x || '').replace(/[\\,;]/g, ' ').replace(/\n/g, ' ');
-  calendarItems().forEach(a => { const d = a.due.replace(/-/g, ''); lines.push('BEGIN:VEVENT', 'UID:' + a.id + '@roots-lms', 'DTSTART;VALUE=DATE:' + d, 'SUMMARY:' + clean((a.course ? a.course + ': ' : '') + a.title), 'END:VEVENT'); });
+  calendarItems().forEach(a => { const d = a.due.replace(/-/g, ''); lines.push('BEGIN:VEVENT', 'UID:' + a.id + '@pathways-lms', 'DTSTART;VALUE=DATE:' + d, 'SUMMARY:' + clean((a.course ? a.course + ': ' : '') + a.title), 'END:VEVENT'); });
   lines.push(...ttIcsLines(clean));
   lines.push('END:VCALENDAR');
   download('roots-calendar.ics', lines.join('\r\n'), 'text/calendar');
@@ -1653,7 +1653,7 @@ ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#1e36
 ${sl.kind === 'title' ? `<h1>${h(sl.title)}</h1><div class="sub">${h(sl.sub)}</div><div class="b">${h(sl.body)}</div>`
   : sl.kind === 'step' ? `<h2><span class="n">${sl.n}</span>${h(sl.title)}</h2><div class="b">${h(sl.body)}</div>`
   : `<h2>${h(sl.title)}</h2><ul class="b">${sl.items.map(x => `<li>${h(x)}</li>`).join('')}</ul>`}
-<div class="f"><span>Roots LMS · E²</span><span>${i + 1} / ${slides.length}</span></div></div></section>`).join('')}
+<div class="f"><span>Pathways LMS · E²</span><span>${i + 1} / ${slides.length}</span></div></div></section>`).join('')}
 <div class="nav">← → ${L('to move · P to print or save as PDF', 'للتنقل · P للطباعة أو الحفظ PDF', 'pour naviguer · P pour imprimer')}</div>
 <script>let i=0;const s=[...document.querySelectorAll('.s')];const go=d=>{s[i].classList.remove('on');i=Math.max(0,Math.min(s.length-1,i+d));s[i].classList.add('on')};
 addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key))go(document.dir==='rtl'?-1:1);if(['ArrowLeft','PageUp'].includes(e.key))go(document.dir==='rtl'?1:-1);if(e.key==='p'||e.key==='P')print();if(e.key==='f')document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()});
@@ -1673,7 +1673,7 @@ async function downloadLessonPptx(id) {
     if (d.kind === 'title') { sl.background = { color: '1E365F' }; sl.addText(d.title, { x: 0.8, y: 2.0, w: 11.7, h: 1.4, fontSize: 44, bold: true, color: 'FFFFFF', rtlMode: rtl }); sl.addText(d.sub || '', { x: 0.8, y: 3.4, w: 11.7, h: 0.6, fontSize: 20, bold: true, color: 'F5C242', rtlMode: rtl }); sl.addText(d.body || '', { x: 0.8, y: 4.2, w: 11.7, h: 1.6, fontSize: 24, color: 'E7EEF8', rtlMode: rtl, valign: 'top' }); }
     else if (d.kind === 'step') { sl.addText(`${d.n}  ${d.title}`, { x: 0.8, y: 0.6, w: 11.7, h: 1, fontSize: 36, bold: true, color: '1E365F', rtlMode: rtl }); sl.addText(d.body, { x: 0.8, y: 1.8, w: 11.7, h: 4.8, fontSize: 26, color: '1C2738', valign: 'top', rtlMode: rtl }); }
     else { sl.addText(d.title, { x: 0.8, y: 0.6, w: 11.7, h: 1, fontSize: 36, bold: true, color: '1E365F', rtlMode: rtl }); sl.addText(d.items.map(x => ({ text: x, options: { bullet: true, breakLine: true } })), { x: 0.8, y: 1.8, w: 11.7, h: 4.8, fontSize: 24, color: '1C2738', valign: 'top', rtlMode: rtl }); }
-    sl.addText(`Roots LMS · E²    ${i + 1} / ${slides.length}`, d.kind === 'title' ? { ...foot, color: 'B9C6DA' } : foot);
+    sl.addText(`Pathways LMS · E²    ${i + 1} / ${slides.length}`, d.kind === 'title' ? { ...foot, color: 'B9C6DA' } : foot);
     if (d.notes) sl.addNotes(d.notes);
   });
   await p.writeFile({ fileName: (l.title || 'lesson').replace(/[\\/:*?"<>|]+/g, '').slice(0, 80) + '.pptx' });
@@ -1800,7 +1800,7 @@ function reportPage() {
   <div class="panel"><h2>${navLabel('courses')}</h2><table><thead><tr><th>${navLabel('courses')}</th><th>${L('Marked', 'مُصحَّح', 'Corrigés')}</th><th>${L('Average', 'المتوسط', 'Moyenne')}</th></tr></thead><tbody>${perCourse || '<tr><td colspan="3">—</td></tr>'}</tbody></table></div>
   ${names.length ? `<div class="panel"><h2>🌱 ${L('Skills', 'المهارات', 'Compétences')}</h2>${names.map(k => `<div class="skillrow"><span>${esc(k)}</span><span class="skillbar"><i class="lv${sk[k].level}" style="width:${sk[k].level * 25}%"></i></span>${lvPill(sk[k].level)}</div>`).join('')}</div>
   <div class="formgrid"><div class="panel"><h3>${L('Going well', 'ما يسير جيداً', 'Points forts')}</h3>${strong.map(k => `<div>✓ ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div><div class="panel"><h3>${L('Next steps', 'الخطوات القادمة', 'Prochaines étapes')}</h3>${next.map(k => `<div>→ ${L('Keep practising', 'مواصلة التدريب على', 'Continuer à pratiquer')}: ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div></div>` : ''}
-  <p class="hint">${L('Every student has the right to understand. Struggle is a signal, not a verdict.', 'لكل طالب الحق في أن يفهم. التعثّر إشارة وليس حُكماً.', 'Chaque élève a le droit de comprendre. La difficulté est un signal, pas un verdict.')} · Roots LMS · E²</p></div>`;
+  <p class="hint">${L('Every student has the right to understand. Struggle is a signal, not a verdict.', 'لكل طالب الحق في أن يفهم. التعثّر إشارة وليس حُكماً.', 'Chaque élève a le droit de comprendre. La difficulté est un signal, pas un verdict.')} · Pathways LMS · E²</p></div>`;
 }
 let gbView = 'marks';
 function setGbView(v) { gbView = v; render(); }
@@ -1928,7 +1928,7 @@ function timetablePage() {
         <div class="ttbody"><b>${x.mode === 'room' ? '🏫' : '🎥'} ${esc(ttTitle(x))}</b><div class="hint">${esc(x.grade)} ${esc(x.class)} · ${esc(x.teacherName || '')}${x.mode === 'room' && x.room ? ' · ' + esc(x.room) : ''}${x.repeat === 'once' ? '' : ' · ' + L('every week', 'كل أسبوع', 'chaque semaine')}</div></div>
         <div class="row">${joinButton(x, d, st)}${slotRecording(x, d, st)}${canTeach() ? `${x.mode !== 'room' ? `<button class="tablebtn secondary" onclick="whoJoined('${esc(x.id)}','${d}')">${L('Who joined', 'من حضر', 'Présents')}</button>` : ''}<button class="tablebtn secondary" onclick="scheduleClass('${esc(x.id)}')">${t('edit')}</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('');
   return head + liveBanner() + nav + (days || `<div class="panel empty">${canTeach() ? L('No classes scheduled yet. Tap “Schedule a class” to add your first one.', 'لا توجد حصص مجدولة بعد. اضغطي «جدولة حصة» لإضافة أول حصة.', 'Aucun cours planifié. Touchez « Planifier un cours ».') : L('No classes scheduled for these days.', 'لا توجد حصص في هذه الأيام.', 'Aucun cours ces jours-ci.')}</div>`)
-    + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Roots LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Roots LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Roots LMS est ouvert.')}</p>`;
+    + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Pathways LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Pathways LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Pathways LMS est ouvert.')}</p>`;
 }
 function setTtWeek(w) { ttWeek = w; render(); }
 function scheduleClass(id) {
@@ -1974,7 +1974,7 @@ async function saveClass() {
   const ok = await guard(() => ttEdit ? F.updateDoc(sdoc('timetable', ttEdit), d) : F.addDoc(scol('timetable'), d));
   if (ok && tell) {
     const when = d.repeat === 'once' ? `${fmtDate(d.date)} ${fmtTime(d.start)}` : `${d.days.map(i => dayName(i)).join(L(', ', '، ', ', '))} ${fmtTime(d.start)}`;
-    const body = (d.mode === 'online' ? L('Live online class', 'حصة مباشرة أونلاين', 'Cours en ligne') : L('Class in school', 'حصة في المدرسة', 'Cours en classe') + (d.room ? ' · ' + d.room : '')) + ': ' + when + '. ' + L('Open Timetable in Roots LMS to join and add it to your phone calendar.', 'افتح «الجدول» في Roots LMS للدخول وإضافتها إلى تقويم هاتفك.', 'Ouvrez l’emploi du temps dans Roots LMS pour rejoindre et l’ajouter à votre agenda.');
+    const body = (d.mode === 'online' ? L('Live online class', 'حصة مباشرة أونلاين', 'Cours en ligne') : L('Class in school', 'حصة في المدرسة', 'Cours en classe') + (d.room ? ' · ' + d.room : '')) + ': ' + when + '. ' + L('Open Timetable in Pathways LMS to join and add it to your phone calendar.', 'افتح «الجدول» في Pathways LMS للدخول وإضافتها إلى تقويم هاتفك.', 'Ouvrez l’emploi du temps dans Pathways LMS pour rejoindre et l’ajouter à votre agenda.');
     await guard(() => F.addDoc(scol('news'), { title: ('📅 ' + (d.title || c.title)).slice(0, 160), body: body.slice(0, 4000), audience: 'class', grade: c.grade, class: c.class, date: today(), authorId: uid(), authorName: me.name || '', createdAt: F.serverTimestamp() }));
   }
 }
@@ -2001,7 +2001,7 @@ async function enableReminders() {
   if (!('Notification' in window)) return notify(L('This browser can’t show reminders. Use “Add to my phone calendar” instead.', 'هذا المتصفح لا يعرض التنبيهات. استخدمي «إضافة إلى تقويم هاتفي».', 'Ce navigateur ne peut pas afficher de rappels. Utilisez l’agenda.'));
   const p = await Notification.requestPermission();
   try { localStorage.setItem('roots-remind', p === 'granted' ? '1' : '0'); } catch (e) {}
-  if (p === 'granted') { startReminders(); notify(L('Reminders are on. You’ll get an alert 10 minutes before each class while Roots LMS is open. For alerts when it’s closed, also tap “Add to my phone calendar”.', 'التنبيهات مفعّلة: يصلك تنبيه قبل كل حصة بـ١٠ دقائق أثناء فتح Roots LMS. وللتنبيه وهو مغلق اضغطي أيضاً «إضافة إلى تقويم هاتفي».', 'Rappels activés pendant que Roots LMS est ouvert. Ajoutez aussi les cours à votre agenda.')); }
+  if (p === 'granted') { startReminders(); notify(L('Reminders are on. You’ll get an alert 10 minutes before each class while Pathways LMS is open. For alerts when it’s closed, also tap “Add to my phone calendar”.', 'التنبيهات مفعّلة: يصلك تنبيه قبل كل حصة بـ١٠ دقائق أثناء فتح Pathways LMS. وللتنبيه وهو مغلق اضغطي أيضاً «إضافة إلى تقويم هاتفي».', 'Rappels activés pendant que Pathways LMS est ouvert. Ajoutez aussi les cours à votre agenda.')); }
   else notify(L('Reminders are blocked in this browser’s settings.', 'التنبيهات محظورة في إعدادات المتصفح.', 'Les rappels sont bloqués dans le navigateur.'));
 }
 function startReminders() {
@@ -2011,7 +2011,7 @@ function startReminders() {
     const d = localToday();
     slotsOn(d).forEach(x => { const { s } = slotTimes(x, d), left = s.getTime() - Date.now(), k = x.id + d;
       if (left <= 10 * 6e4 && left > -5 * 6e4 && !reminded.has(k)) { reminded.add(k);
-        const title = `${ttTitle(x)} · ${fmtTime(x.start)}`, body = x.mode === 'room' ? (x.room || L('In school', 'في المدرسة', 'En classe')) : L('Your live class starts soon. Open Roots LMS to join.', 'حصتك المباشرة تبدأ قريباً. افتح Roots LMS للدخول.', 'Votre cours commence bientôt.');
+        const title = `${ttTitle(x)} · ${fmtTime(x.start)}`, body = x.mode === 'room' ? (x.room || L('In school', 'في المدرسة', 'En classe')) : L('Your live class starts soon. Open Pathways LMS to join.', 'حصتك المباشرة تبدأ قريباً. افتح Pathways LMS للدخول.', 'Votre cours commence bientôt.');
         const show = r => r && r.showNotification ? r.showNotification(title, { body, icon: 'icons/roots-sprout.svg', tag: k }) : new Notification(title, { body });
         if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(show).catch(() => new Notification(title, { body })); else show(null);
         softRender(); } });
@@ -2024,7 +2024,7 @@ function ttIcsLines(clean) {
     const first = x.repeat === 'once' ? x.date : (() => { const b = new Date((x.from || localToday()) + 'T12:00:00'); for (let i = 0; i < 7; i++) { if ((x.days || []).includes(b.getDay())) break; b.setDate(b.getDate() + 1); } return ymd(b); })();
     if (!first) return;
     const { s, e } = slotTimes(x, first), f = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-    out.push('BEGIN:VEVENT', 'UID:tt-' + x.id + '@roots-lms', 'DTSTART:' + f(s), 'DTEND:' + f(e), 'SUMMARY:' + clean(ttTitle(x)), 'DESCRIPTION:' + clean((x.mode === 'online' ? L('Join from Roots LMS > Timetable', 'الدخول من Roots LMS > الجدول', 'Rejoindre depuis Roots LMS') : (x.room || '')) + (x.link ? ' ' + x.link : '')));
+    out.push('BEGIN:VEVENT', 'UID:tt-' + x.id + '@pathways-lms', 'DTSTART:' + f(s), 'DTEND:' + f(e), 'SUMMARY:' + clean(ttTitle(x)), 'DESCRIPTION:' + clean((x.mode === 'online' ? L('Join from Pathways LMS > Timetable', 'الدخول من Pathways LMS > الجدول', 'Rejoindre depuis Pathways LMS') : (x.room || '')) + (x.link ? ' ' + x.link : '')));
     if (x.link) out.push('URL:' + x.link);
     if (x.repeat !== 'once' && (x.days || []).length) out.push('RRULE:FREQ=WEEKLY;BYDAY=' + x.days.map(i => BY[i]).join(',') + (x.until ? ';UNTIL=' + x.until.replace(/-/g, '') + 'T235959' : ''));
     out.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + clean(ttTitle(x)), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT');
@@ -2036,7 +2036,7 @@ function todayClasses() {
   return `<div class="panel"><h2>${L('Today’s classes', 'حصص اليوم', 'Cours du jour')}</h2>${sl.map(x => { const st = slotState(x, d); return `<div class="mini row space"><span><b>${fmtTime(x.start)}</b> ${x.mode === 'room' ? '🏫' : '🎥'} ${esc(ttTitle(x))}</span>${st === 'live' || st === 'soon' ? joinButton(x, d, st) : st === 'over' ? `<span class="hint">✓</span>` : ''}</div>`; }).join('')}<p><a href="#" onclick="go('timetable');return false">${ttLabel()} →</a></p></div>`;
 }
 
-/* ---------- class recordings (the school owns the video account; Roots LMS keeps the links) ---------- */
+/* ---------- class recordings (the school owns the video account; Pathways LMS keeps the links) ---------- */
 let S_rec = [], recKey = '';
 function ensureRecSub() {
   const k = [me.role, me.grade, me.class].join('|'); if (k === recKey) return; recKey = k;
@@ -2064,7 +2064,7 @@ function addRec(ttId, d) {
   ${formInput(L('Recording link', 'رابط التسجيل', 'Lien de l’enregistrement'), 'recLink', r ? r.link : '', 'url', 'placeholder="https://"')}
   <ol class="hint steps">${[L('In Meet, the recording saves to your school Google Drive, in the “Meet Recordings” folder. Google also emails you the link.', 'يُحفظ تسجيل Meet في Google Drive المدرسي في مجلد «Meet Recordings»، ويصلك الرابط بالبريد أيضاً.', 'L’enregistrement Meet est dans votre Drive d’école, dossier « Meet Recordings ».'),
   L('In Drive, open Share on the video and set General access so the class can view it (for example, everyone at the school with the link).', 'في Drive اضغطي «مشاركة» على الفيديو واجعلي الوصول العام يسمح للفصل بالمشاهدة (مثلاً: كل من في المدرسة لديه الرابط).', 'Dans Drive, Partager › Accès général : la classe peut voir la vidéo.'),
-  L('Copy the link and paste it here. Students and parents can then watch it in Roots LMS and download it; the file stays in the school’s Drive.', 'انسخي الرابط والصقيه هنا، فيتمكن الطلاب والأهل من مشاهدته في Roots LMS وتحميله، ويبقى الملف في Drive المدرسة.', 'Copiez le lien ici : la classe le voit dans Roots LMS et peut le télécharger ; le fichier reste dans le Drive de l’école.')].map(x => `<li>${x}</li>`).join('')}</ol>
+  L('Copy the link and paste it here. Students and parents can then watch it in Pathways LMS and download it; the file stays in the school’s Drive.', 'انسخي الرابط والصقيه هنا، فيتمكن الطلاب والأهل من مشاهدته في Pathways LMS وتحميله، ويبقى الملف في Drive المدرسة.', 'Copiez le lien ici : la classe le voit dans Pathways LMS et peut le télécharger ; le fichier reste dans le Drive de l’école.')].map(x => `<li>${x}</li>`).join('')}</ol>
   <div class="row"><button onclick="saveRec('${esc(ttId)}','${d}')">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRec('${esc(r.id)}')">${L('Remove', 'إزالة', 'Retirer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
 async function saveRec(ttId, d) {
@@ -2074,7 +2074,7 @@ async function saveRec(ttId, d) {
   closeModal();
   if (await guard(() => F.setDoc(sdoc('recordings', `${ttId}_${d}`), { ttId, courseId: x.courseId, grade: x.grade, class: x.class, date: d, title: ttTitle(x).slice(0, 160), link: link.slice(0, 500), teacherId: x.teacherId || uid(), teacherName: x.teacherName || '', addedBy: uid(), updatedAt: F.serverTimestamp() }))) notify(L('Saved. Students and parents in this class can now watch and download it.', 'تم الحفظ. يمكن لطلاب الفصل وأهلهم الآن المشاهدة والتحميل.', 'Enregistré. La classe peut le voir et le télécharger.'));
 }
-function deleteRec(id) { closeModal(); ask(L('Remove this recording link from Roots LMS? The video stays in the school’s account.', 'إزالة رابط التسجيل من Roots LMS؟ يبقى الفيديو في حساب المدرسة.', 'Retirer ce lien ? La vidéo reste sur le compte de l’école.'), () => guard(() => F.deleteDoc(sdoc('recordings', id)))); }
+function deleteRec(id) { closeModal(); ask(L('Remove this recording link from Pathways LMS? The video stays in the school’s account.', 'إزالة رابط التسجيل من Pathways LMS؟ يبقى الفيديو في حساب المدرسة.', 'Retirer ce lien ? La vidéo reste sur le compte de l’école.'), () => guard(() => F.deleteDoc(sdoc('recordings', id)))); }
 function watchRec(id) {
   const r = S_rec.find(y => y.id === id); if (!r) return; const did = driveId(r.link);
   modal(`<h2>${esc(r.title || '')}</h2><p class="hint">${fmtDate(r.date)} · ${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</p>
@@ -2086,7 +2086,7 @@ function meetGuide() {
     [L('Get Google Workspace for Education for the school', 'احصلي على Google Workspace for Education للمدرسة', 'Obtenir Google Workspace for Education'), L('Apply at edu.google.com with the school’s own web address. The base edition (Education Fundamentals) is free for eligible schools.', 'قدّمي على edu.google.com باسم نطاق المدرسة. النسخة الأساسية (Education Fundamentals) مجانية للمدارس المؤهلة.', 'Inscription sur edu.google.com avec le domaine de l’école. L’édition Fundamentals est gratuite pour les écoles éligibles.')],
     [L('Create a school Google account for each teacher', 'أنشئي حساب Google مدرسياً لكل معلم', 'Créer un compte Google par enseignant'), L('Admin console › Users. The school owns these accounts and everything saved in them.', 'وحدة تحكم المشرف › المستخدمون. المدرسة تملك هذه الحسابات وكل ما يُحفظ فيها.', 'Console d’administration › Utilisateurs. L’école possède ces comptes.')],
     [L('Add recording for teachers who teach live', 'فعّلي التسجيل للمعلمين الذين يدرّسون مباشرة', 'Ajouter l’enregistrement'), L('Buy the Teaching and Learning add-on for those teachers (Google lists it at about $60 a year per teacher), then Admin console › Apps › Google Meet › Meet video settings › turn Recording on.', 'اشتري إضافة Teaching and Learning لهؤلاء المعلمين (حوالي ٦٠ دولاراً سنوياً لكل معلم حسب Google)، ثم وحدة التحكم › التطبيقات › Google Meet › إعدادات الفيديو › فعّلي التسجيل.', 'Acheter le module Teaching and Learning (environ 60 $ par an et par enseignant), puis activer l’enregistrement dans Meet.')],
-    [L('Teachers schedule classes in Roots LMS', 'المعلمون يجدولون الحصص في Roots LMS', 'Les enseignants planifient dans Roots LMS'), L('Timetable › Schedule a class › New Google Meet link. In class they press Record in Meet, then add the recording link with ＋ Recording.', 'الجدول › جدولة حصة › رابط Google Meet جديد. وأثناء الحصة يضغطون «تسجيل» في Meet، ثم يضيفون الرابط بزر «＋ التسجيل».', 'Emploi du temps › Planifier › Nouveau lien Meet, puis Enregistrer dans Meet et ＋ Enregistrement.')],
+    [L('Teachers schedule classes in Pathways LMS', 'المعلمون يجدولون الحصص في Pathways LMS', 'Les enseignants planifient dans Pathways LMS'), L('Timetable › Schedule a class › New Google Meet link. In class they press Record in Meet, then add the recording link with ＋ Recording.', 'الجدول › جدولة حصة › رابط Google Meet جديد. وأثناء الحصة يضغطون «تسجيل» في Meet، ثم يضيفون الرابط بزر «＋ التسجيل».', 'Emploi du temps › Planifier › Nouveau lien Meet, puis Enregistrer dans Meet et ＋ Enregistrement.')],
     [L('If a teacher leaves', 'إذا غادر معلم', 'Si un enseignant part'), L('Before deleting the account, use Admin console › Data transfer to move their Drive files, including recordings, to another school account.', 'قبل حذف حسابه استخدمي وحدة التحكم › نقل البيانات لنقل ملفاته ومنها التسجيلات إلى حساب مدرسي آخر.', 'Avant de supprimer le compte, transférez ses fichiers Drive à un autre compte de l’école.')]];
   return `<details class="panel guide"><summary>🎓 ${L('Set up recorded live classes with Google Workspace for Education', 'إعداد الحصص المسجّلة مع Google Workspace for Education', 'Configurer les cours enregistrés avec Google Workspace for Education')}</summary><ol>${st.map(([a, b]) => `<li><b>${a}</b><div class="hint">${b}</div></li>`).join('')}</ol></details>`;
 }
@@ -2145,7 +2145,7 @@ function officesPage() {
       canTeach() ? `<div class="row"><button onclick="editRoom()">＋ ${L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</button>${!S_rooms.some(r => r.ownerId === uid() && r.kind === 'office') ? `<button class="secondary" onclick="editRoom(null,'office')">🚪 ${L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau')}</button>` : ''}</div>` : '')
     + (here ? `<div class="livebar"><div><b>📍 ${L('You’re in', 'أنت في', 'Vous êtes dans')} ${esc(here.name)}</b><div class="hint">${peopleIn(here.id).map(p => esc(p.name)).join(L(', ', '، ', ', ')) || '—'}</div></div><div class="row">${here.link ? `<a class="dlbtn big" href="${esc(here.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button></div></div>` : '')
     + (rooms.length ? `<div class="floor">${rooms.map(tile).join('')}</div>` : `<div class="panel empty">${canTeach() ? L('No rooms yet. Tap “Open my office” or “Add a room”, for example a staff room, a help desk or a study hall.', 'لا توجد غرف بعد. اضغطي «افتح مكتبي» أو «إضافة غرفة» مثل غرفة المعلمين أو مكتب المساعدة أو قاعة المذاكرة.', 'Aucune salle. Touchez « Ouvrir mon bureau » ou « Ajouter une salle ».') : L('No rooms are open yet.', 'لا توجد غرف مفتوحة بعد.', 'Aucune salle ouverte.')}</div>`)
-    + `<p class="hint">${L('Each room keeps one Google Meet link, so walking in opens the same video room every time. Names show for 12 minutes after someone walks in while their Roots LMS is open.', 'لكل غرفة رابط Google Meet ثابت، فيفتح الدخول غرفة الفيديو نفسها كل مرة. يظهر الاسم ١٢ دقيقة بعد الدخول طالما Roots LMS مفتوح.', 'Chaque salle garde un lien Meet. Les noms restent 12 minutes tant que Roots LMS est ouvert.')}</p>`;
+    + `<p class="hint">${L('Each room keeps one Google Meet link, so walking in opens the same video room every time. Names show for 12 minutes after someone walks in while their Pathways LMS is open.', 'لكل غرفة رابط Google Meet ثابت، فيفتح الدخول غرفة الفيديو نفسها كل مرة. يظهر الاسم ١٢ دقيقة بعد الدخول طالما Pathways LMS مفتوح.', 'Chaque salle garde un lien Meet. Les noms restent 12 minutes tant que Pathways LMS est ouvert.')}</p>`;
 }
 /* Knock first: visitors ask to come in; the owner accepts and both join the room's call at once. */
 let S_knocksIn = [], myKnock = null, knockUnsubs = [], knockKey = '', lastKnockSeen = '';
@@ -2173,7 +2173,7 @@ function knockBar() {
 }
 function knock(id) {
   const r = S_rooms.find(x => x.id === id); if (!r) return;
-  modal(`<h2>✊ ${L('Knock on', 'اطرق باب', 'Frapper à')} ${esc(r.name)}</h2><p class="hint">${L('The owner hears a knock wherever they are in Roots LMS. When they let you in, you both join the call straight away.', 'يسمع صاحب المكتب الطرق أينما كان في Roots LMS، وعندما يسمح لك تدخلان المكالمة فوراً.', 'Le propriétaire entend le coup ; s’il accepte, vous rejoignez l’appel aussitôt.')}</p>
+  modal(`<h2>✊ ${L('Knock on', 'اطرق باب', 'Frapper à')} ${esc(r.name)}</h2><p class="hint">${L('The owner hears a knock wherever they are in Pathways LMS. When they let you in, you both join the call straight away.', 'يسمع صاحب المكتب الطرق أينما كان في Pathways LMS، وعندما يسمح لك تدخلان المكالمة فوراً.', 'Le propriétaire entend le coup ; s’il accepte, vous rejoignez l’appel aussitôt.')}</p>
   ${formInput(L('What is it about? (optional)', 'ما الموضوع؟ (اختياري)', 'Pour quoi ? (facultatif)'), 'kMsg', '', 'text', 'maxlength="200"')}
   <div class="row"><button onclick="sendKnock('${esc(id)}','waiting')">✊ ${L('Knock', 'اطرق', 'Frapper')}</button><button class="secondary" onclick="sendKnock('${esc(id)}','message')">✉ ${L('Just leave a message', 'اترك رسالة فقط', 'Laisser un message')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
