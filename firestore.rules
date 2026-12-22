@@ -245,13 +245,13 @@ service cloud.firestore {
         allow read: if approvedIn(schoolId);
         allow create: if canTeach(schoolId) && request.resource.data.ownerId == request.auth.uid
           && str(request.resource.data.name, 60) && request.resource.data.name.size() > 0
-          && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
+          && request.resource.data.audience in ['staff','all','students'] && request.resource.data.status in ['open','busy','away']
           && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'))
           && str(request.resource.data.get('shelf', ''), 4000);
         allow update: if (isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid))
           && str(request.resource.data.get('shelf', ''), 4000)
           && !changed().hasAny(['ownerId']) && str(request.resource.data.name, 60)
-          && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
+          && request.resource.data.audience in ['staff','all','students'] && request.resource.data.status in ['open','busy','away']
           && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'));
         allow delete: if isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid);
       }
@@ -262,11 +262,32 @@ service cloud.firestore {
           && knockId == request.resource.data.roomId + '_' + request.auth.uid
           && request.resource.data.status in ['waiting','message'] && str(request.resource.data.msg, 200) && str(request.resource.data.fromName, 100)
           && request.resource.data.ownerId == get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.ownerId
-          && (canTeach(schoolId) || get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.audience == 'all');
+          && (canTeach(schoolId) || get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.audience == 'all'
+              || (isStudent(schoolId) && get(/databases/$(database)/documents/schools/$(schoolId)/rooms/$(request.resource.data.roomId)).data.audience == 'students'));
         allow update: if approvedIn(schoolId) && (
              (resource.data.ownerId == request.auth.uid && changed().hasOnly(['status','answeredAt']) && request.resource.data.status in ['accepted','declined','done'])
           || (resource.data.fromId == request.auth.uid && changed().hasOnly(['status','msg','at']) && request.resource.data.status in ['waiting','message','done'] && str(request.resource.data.msg, 200)));
         allow delete: if approvedIn(schoolId) && (resource.data.ownerId == request.auth.uid || resource.data.fromId == request.auth.uid);
+      }
+      // Files kept in the database in pieces (free plan has no paid file storage). Up to 5 MB each.
+      match /files/{fileId} {
+        function fileOpen(d) { return d.scope == 'school' || d.ownerId == request.auth.uid || canTeach(schoolId) || (isParent(schoolId) && myChild(d.ownerId)); }
+        allow read: if approvedIn(schoolId) && fileOpen(resource.data);
+        allow create: if approvedIn(schoolId) && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name','type','size','n','scope','ownerId','ownerName','createdAt'])
+          && str(request.resource.data.name, 120) && str(request.resource.data.type, 100) && str(request.resource.data.ownerName, 100)
+          && request.resource.data.size is int && request.resource.data.size <= 5242880
+          && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 8
+          && (request.resource.data.scope == 'private' || (request.resource.data.scope == 'school' && canTeach(schoolId)))
+          && request.resource.data.createdAt == request.time;
+        allow delete: if approvedIn(schoolId) && (resource.data.ownerId == request.auth.uid || isAdmin(schoolId));
+        match /parts/{partId} {
+          allow read: if approvedIn(schoolId) && fileOpen(get(/databases/$(database)/documents/schools/$(schoolId)/files/$(fileId)).data);
+          allow create: if approvedIn(schoolId)
+            && get(/databases/$(database)/documents/schools/$(schoolId)/files/$(fileId)).data.ownerId == request.auth.uid
+            && request.resource.data.keys().hasOnly(['d']) && str(request.resource.data.d, 960000);
+          allow delete: if approvedIn(schoolId) && (get(/databases/$(database)/documents/schools/$(schoolId)/files/$(fileId)).data.ownerId == request.auth.uid || isAdmin(schoolId));
+        }
       }
       match /presence/{personId} {
         allow read: if approvedIn(schoolId);

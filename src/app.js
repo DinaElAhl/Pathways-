@@ -242,7 +242,7 @@ function formInput(label, id, value = '', type = 'text', extra = '') { return `<
 function formArea(label, id, value = '') { return `<div class="field"><label for="${id}">${esc(label)}</label><textarea id="${id}">${esc(value)}</textarea></div>`; }
 function formSelect(label, id, vals, value, fn, extra) { return `<div class="field"><label for="${id}">${esc(label)}</label>${drawSelect(id, vals, value, fn, extra)}</div>`; }
 function viewTitle(title, desc = '', extra = '') { return `<div class="topline"><div><h1>${title}</h1><div class="sub">${desc}</div></div>${extra}</div>`; }
-const brandHtml = () => `<div class="brand"><img src="icons/roots-sprout.svg" width="42" height="42" alt="" class="sprout"><span><span class="brandline">Pathways LMS</span></span></div>`;
+const brandHtml = () => `<div class="brand"><img src="icons/pathways-icon.svg" width="44" height="44" alt="" class="sprout"><span><span class="brandline">Pathways LMS</span></span></div>`;
 
 function shouldDefer() {
   if (authState !== 'ready') return false;
@@ -1140,7 +1140,7 @@ function editMaterial(id) {
   <p class="hint">${L('For readings, worksheets, videos and slides the class keeps using. Put each file in Google Drive, share it so the class can view it, and paste the link here.', 'للقراءات وأوراق العمل والفيديوهات والشرائح التي يرجع إليها الفصل. ضعي كل ملف في Google Drive وشاركيه ليشاهده الفصل، ثم الصقي الرابط هنا.', 'Lectures, fiches, vidéos et diaporamas : mettez chaque fichier dans Google Drive, partagez-le avec la classe et collez le lien ici.')}</p>
   ${formInput(t('title'), 'mtTitle', l.title || '', 'text', 'maxlength="160" placeholder="' + esc(L('e.g. Unit 3 worksheets', 'مثال: أوراق عمل الوحدة ٣', 'ex. Fiches unité 3')) + '"')}
   ${unitField('mtUnit', l.unit)}
-  <div class="field"><label for="mtLinks">${L('Files and links, one per line', 'الملفات والروابط، رابط في كل سطر', 'Fichiers et liens, un par ligne')}</label><span class="hint">${L('To name one: Name | https://link', 'للتسمية: الاسم | https://الرابط', 'Pour nommer : Nom | https://lien')}</span><textarea id="mtLinks" style="min-height:120px" placeholder="${esc('Worksheet 1 | https://docs.google.com/document/d/…')}">${esc(l.links || '')}</textarea></div>
+  <div class="field"><label for="mtLinks">${L('Files and links, one per line', 'الملفات والروابط، رابط في كل سطر', 'Fichiers et liens, un par ligne')}</label><span class="hint">${L('To name one: Name | https://link', 'للتسمية: الاسم | https://الرابط', 'Pour nommer : Nom | https://lien')}</span><textarea id="mtLinks" style="min-height:120px" placeholder="${esc('Worksheet 1 | https://docs.google.com/document/d/…')}">${esc(l.links || '')}</textarea>${upBtn('mtLinks')}</div>
   ${formArea(L('Note for students (optional)', 'ملاحظة للطلاب (اختياري)', 'Note pour les élèves (facultatif)'), 'mtBody', l.body)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'mtPub', ['yes', 'no'], l.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveMaterial('${esc(id)}')">${t('save')}</button>${id !== 'new' ? `<button class="warn" onclick="deleteLesson('${esc(id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
@@ -1173,7 +1173,7 @@ function editLesson(id, preset) {
   <div class="e2title">${L('Engagement levers (Pillar 3)', 'روافع الانخراط (الركيزة ٣)', 'Leviers d’engagement (pilier 3)')}</div>
   <div class="row wrap">${LEVERS().map(([k, n]) => `<label class="chip"><input type="checkbox" id="lev_${k}" ${(l.levers || []).includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
   ${formArea(L('Extra notes for students (optional)', 'ملاحظات إضافية للطلاب (اختياري)', 'Notes supplémentaires (facultatif)'), 'lBody', l.body)}
-  <div class="field"><label for="lLinks">${L('Apps and resources: paste links, one per line', 'التطبيقات والمصادر: الصقي الروابط، رابط في كل سطر', 'Applis et ressources : un lien par ligne')}</label><span class="hint">${L('YouTube, Google Drive, Docs, Slides, Forms, Canva, GeoGebra and Desmos open inside the lesson. Wordwall, Quizizz, Kahoot, Padlet and others show as big buttons. To name one: Name | https://link', 'يفتح داخل الدرس: يوتيوب وGoogle Drive وDocs وSlides وForms وCanva وGeoGebra وDesmos. وتظهر Wordwall وQuizizz وKahoot وPadlet وغيرها كأزرار كبيرة. للتسمية: الاسم | https://الرابط', 'YouTube, Drive, Docs, Slides, Forms, Canva, GeoGebra, Desmos s’ouvrent dans la leçon ; les autres en gros boutons.')}</span><textarea id="lLinks">${esc(l.links || '')}</textarea></div>
+  <div class="field"><label for="lLinks">${L('Apps and resources: paste links, one per line', 'التطبيقات والمصادر: الصقي الروابط، رابط في كل سطر', 'Applis et ressources : un lien par ligne')}</label><span class="hint">${L('YouTube, Google Drive, Docs, Slides, Forms, Canva, GeoGebra and Desmos open inside the lesson. Wordwall, Quizizz, Kahoot, Padlet and others show as big buttons. To name one: Name | https://link', 'يفتح داخل الدرس: يوتيوب وGoogle Drive وDocs وSlides وForms وCanva وGeoGebra وDesmos. وتظهر Wordwall وQuizizz وKahoot وPadlet وغيرها كأزرار كبيرة. للتسمية: الاسم | https://الرابط', 'YouTube, Drive, Docs, Slides, Forms, Canva, GeoGebra, Desmos s’ouvrent dans la leçon ; les autres en gros boutons.')}</span><textarea id="lLinks">${esc(l.links || '')}</textarea>${upBtn('lLinks')}</div>
   <div class="formgrid">${formInput(L('Order', 'الترتيب', 'Ordre'), 'lOrder', l.order ?? S_lessons.length + 1, 'number')}${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'lPub', ['yes', 'no'], l.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}</div>
   <div class="row"><button onclick="saveLesson('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
@@ -1279,7 +1279,7 @@ function studentAnswer(a) {
     ? q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${String(ans[i]) === String(j) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(o)}</label>`).join('')
     : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
   else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
-    + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<p class="hint">${L('To hand in a photo or file, put it in Google Drive or OneDrive, share it with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
+    + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 5 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ٥ ميجابايت)', 'Joindre un fichier (5 Mo max)')}</label>${sub && sub.file && sub.file.dbId ? `<p class="hint">📎 <a href="#" onclick="openDbFile('${esc(sub.file.dbId)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div><p class="hint">${L('Bigger files, like videos: put them in Google Drive or OneDrive, share with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
   return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.')}</div>` : ''}
   ${rv}${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
 }
@@ -1305,6 +1305,8 @@ async function submitWork(aid) {
       catch (e) { console.warn(e); return notify(L('The file could not be uploaded. Your school may not have file uploads switched on yet; you can paste a link instead.', 'تعذّر رفع الملف. ربما لم تُفعَّل خاصية رفع الملفات بعد؛ يمكنك وضع رابط بدلاً منه.', 'Envoi impossible. Collez un lien à la place.')); }
       d.file = { name: f.name.slice(0, 120), path, size: f.size };
     }
+    const de = !FILES && document.getElementById('sFile'), df = de && de.files && de.files[0];
+    if (df) { const r = await uploadDbFile(df, 'private'); if (!r) return; d.file = { name: r.name, dbId: r.id, size: r.size }; }
   }
   const ok = await guard(() => existing ? F.updateDoc(sdoc('submissions', id), d)
     : F.setDoc(sdoc('submissions', id), { ...d, dueKey: a.dueKey || dueKeyOf(a.due), assignmentId: aid, courseId: a.courseId, studentId: uid(), studentName: me.name || '', grade: me.grade, class: me.class, status: 'submitted', score: null, feedback: '' }));
@@ -1516,7 +1518,7 @@ async function sendMessage(to, fromModal) {
 
 /* ---------- progress (student) and children (parent) ---------- */
 /* ---------- simple school layout: Home, Stream, Classwork (units), People, Grades ---------- */
-const COURSE_COLORS = ['#1e365f', '#2f8f5b', '#e0705a', '#c9971c', '#2f73a8'];
+const COURSE_COLORS = ['#e06470', '#3a8a4e', '#2f5a37', '#d9b92a', '#d9667a'];
 const courseColor = c => COURSE_COLORS[[...String((c && c.id) || '')].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COURSE_COLORS.length];
 function unitField(id, v) {
   const c = S.courses.find(x => x.id === openCourse);
@@ -1562,7 +1564,7 @@ function todoList() {
     return items.map(a => { const c = S.courses.find(x => x.id === a.courseId) || {}; return `<div class="todo" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><span class="dot" style="background:${courseColor(c)}"></span><div class="grow"><strong>${esc(a.title)}</strong><div class="hint">${esc(c.title || '')} · ${fmtDate(a.due)}</div></div>${isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('To do', 'مطلوب', 'À faire')}</span>`}</div>`; }).join('');
   }
   if (isTeacher()) {
-    const by = {}; (S.toMark || []).forEach(x => { by[x.assignmentId] = (by[x.assignmentId] || 0) + 1; });
+    const by = {}; markable().forEach(x => { by[x.assignmentId] = (by[x.assignmentId] || 0) + 1; });
     return Object.entries(by).map(([aid, n]) => { const a = S.assignments.find(x => x.id === aid) || { title: '…', courseId: '' }, c = S.courses.find(x => x.id === a.courseId) || {}; return `<div class="todo" onclick="openWork('${esc(a.courseId)}','assign','${esc(aid)}')"><span class="dot" style="background:${courseColor(c)}"></span><div class="grow"><strong>${esc(a.title)}</strong><div class="hint">${esc(c.title || '')} · ${esc(c.grade || '')} ${esc(c.class || '')}</div></div><span class="pill red">${n} ${L('to mark', 'للتصحيح', 'à corriger')}</span></div>`; }).join('');
   }
   if (isParent()) return Object.values(S.kids).map(k => { const as = S.kidAssign[k.id] || [], subs = S.kidSubs[k.id] || []; const miss = as.filter(a => !subs.find(x => x.assignmentId === a.id) && isLate(a)).length, open = as.filter(a => !subs.find(x => x.assignmentId === a.id) && !isLate(a)).length;
@@ -1641,11 +1643,11 @@ function presentLesson(id) {
 *{box-sizing:border-box}body{margin:0;background:#0f1d33;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
 .s{width:100vw;height:100vh;display:none;align-items:center;justify-content:center;padding:3vh 3vw}.s.on{display:flex}
 .c{width:min(96vw,170vh);aspect-ratio:16/9;background:#fff;border-radius:18px;position:relative;overflow:hidden;padding:6% 7%;display:flex;flex-direction:column;justify-content:center}
-.c:before{content:'';position:absolute;inset:0 0 auto 0;height:12px;background:linear-gradient(90deg,#1e365f 0 50%,#f5c242 50% 70%,#2f8f5b 70% 85%,#e0705a 85%)}
+.c:before{content:'';position:absolute;inset:0 0 auto 0;height:12px;background:linear-gradient(90deg,#1e365f 0 50%,#f6d745 50% 70%,#2f8f5b 70% 85%,#e0705a 85%)}
 h1{color:#1e365f;font-size:clamp(28px,5vw,64px);margin:0 0 .3em}h2{color:#1e365f;font-size:clamp(22px,3.4vw,46px);margin:0 0 .5em}
 .sub{color:#2f8f5b;font-weight:700;font-size:clamp(14px,1.8vw,24px);margin-bottom:1em}.b{color:#1c2738;font-size:clamp(16px,2.4vw,34px);line-height:1.45}
-.n{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#1e365f;color:#f5c242;margin-inline-end:.4em}
-ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#1e365f}.title h1{color:#fff}.title .b{color:#e7eef8}.title .sub{color:#f5c242}
+.n{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#1e365f;color:#f6d745;margin-inline-end:.4em}
+ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#1e365f}.title h1{color:#fff}.title .b{color:#e7eef8}.title .sub{color:#f6d745}
 .f{position:absolute;bottom:3%;inset-inline:7%;display:flex;justify-content:space-between;color:#8a97ab;font-size:clamp(10px,1.1vw,15px)}.title .f{color:#b9c6da}
 .nav{position:fixed;bottom:14px;inset-inline-end:18px;color:#b9c6da;font:13px system-ui}
 @media print{@page{size:landscape;margin:0}body{background:#fff}.s{display:flex!important;height:100vh;page-break-after:always;padding:0}.c{width:100vw;border-radius:0}.nav{display:none}}
@@ -2101,25 +2103,28 @@ function recordingsPage() {
 /* ---------- school building: offices and rooms with who's in (an original Roots floor plan; video opens in Google Meet) ---------- */
 let S_rooms = [], S_pres = [], roomKey = '', myRoom = null, presTimer = null;
 const ROOM_KINDS = { office: '🚪', staff: '☕', classroom: '🏫', library: '📚', study: '🌱', help: '🙋', meeting: '🤝' };
-const ROOM_COLORS = ['#2f8f5b', '#1e365f', '#e0705a', '#c9971c', '#2f73a8', '#7a5ea8'];
+const ROOM_COLORS = ['#2f8f5b', '#1e365f', '#e0705a', '#d9b92a', '#2f73a8', '#7a5ea8'];
 const PRES_FRESH = 12 * 6e4; // someone counts as "in" for 12 minutes after their last check-in
 function ensureRoomSub() {
   if (roomKey === 'on') return; roomKey = 'on';
   viewSub(F.query(scol('rooms'), F.limit(60)), s => { S_rooms = list(s); });
   viewSub(F.query(scol('presence'), F.limit(300)), s => { S_pres = list(s); });
 }
-const canSeeRoom = r => r.audience === 'all' || canTeach();
+const canSeeRoom = r => r.audience === 'all' || canTeach() || (r.audience === 'students' && me && me.role === 'student');
 const peopleIn = id => S_pres.filter(p => p.room === id && p.at && (Date.now() - (p.at.toMillis ? p.at.toMillis() : 0)) < PRES_FRESH);
 const initials = n => String(n || '?').replace(/\(.*?\)/g, ' ').split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(w => w && !/^(ustadh|ustadha|mr|mrs|ms|dr|sheikh)$/i.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const statusPill = st => ({ open: `<span class="door open">● ${L('Open', 'مفتوح', 'Ouvert')}</span>`, busy: `<span class="door busy">● ${L('Busy', 'مشغول', 'Occupé')}</span>`, away: `<span class="door away">● ${L('Away', 'غير موجود', 'Absent')}</span>` }[st || 'open']);
+// Work to mark, leaving out hand-ins for assignments that were deleted.
+const markable = () => (S.toMark || []).filter(x => (S.assignments || []).some(a => a.id === x.assignmentId));
 function ownerTasks(r) {
   if (r.ownerId !== uid()) return '';
+  { const mine = S_rooms.filter(x => x.ownerId === uid()), home = mine.find(x => x.kind === 'office') || mine[0]; if (home && home.id !== r.id) return ''; }
   const d = localToday(), items = [];
   const waiting = peopleIn(r.id).filter(p => p.id !== uid());
   if (waiting.length) items.push(['👋', `${waiting.length} ${L('in your room', 'في غرفتك', 'dans votre salle')}: ${waiting.map(p => p.name).join(L(', ', '، ', ', '))}`, '']);
   const notes = (S_knocksIn || []).filter(x => x.status === 'message').length;
   if (notes) items.push(['✉', `${notes} ${notes === 1 ? L('message at your door', 'رسالة على بابك', 'message à votre porte') : L('messages at your door', 'رسائل على بابك', 'messages à votre porte')}`, 'doorNotes()']);
-  if (isTeacher() && (S.toMark || []).length) items.push(['📝', `${S.toMark.length} ${L('to mark', 'للتصحيح', 'à corriger')}`, "go('home')"]);
+  if (isTeacher() && markable().length) items.push(['📝', `${markable().length} ${L('to mark', 'للتصحيح', 'à corriger')}`, "go('home')"]);
   if (unreadCount()) items.push(['✉', `${unreadCount()} ${unreadCount() === 1 ? L('unread message', 'رسالة غير مقروءة', 'message non lu') : L('unread messages', 'رسائل غير مقروءة', 'messages non lus')}`, "go('inbox')"]);
   if (isAdmin()) { const w = (S.users || []).filter(u => !u.approved).length; if (w) items.push(['👤', `${w} ${L('waiting for approval', 'بانتظار الاعتماد', 'en attente')}`, "go('members')"]); }
   const mine = slotsOn(d).filter(x => x.teacherId === uid() || isAdmin());
@@ -2242,11 +2247,11 @@ function editRoom(id, kind) {
   modal(`<h2>${r ? L('Edit room', 'تعديل الغرفة', 'Modifier la salle') : mineOffice ? L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau') : L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</h2>
   ${formInput(L('Room name', 'اسم الغرفة', 'Nom'), 'rmName', r ? r.name : mineOffice ? `${me.name || ''} · ${L('Office', 'المكتب', 'Bureau')}` : '', 'text', 'maxlength="60"')}
   <div class="formgrid">${formSelect(L('Kind', 'النوع', 'Type'), 'rmKind', Object.keys(ROOM_KINDS), k, v => ROOM_KINDS[v] + ' ' + ({ office: L('Office', 'مكتب', 'Bureau'), staff: L('Staff room', 'غرفة المعلمين', 'Salle des profs'), classroom: L('Classroom', 'فصل', 'Classe'), library: L('Library', 'المكتبة', 'Bibliothèque'), study: L('Study hall', 'قاعة مذاكرة', 'Salle d’étude'), help: L('Help desk', 'مكتب المساعدة', 'Accueil'), meeting: L('Meeting room', 'غرفة اجتماعات', 'Réunion') }[v]))}
-  ${formSelect(L('Who can walk in', 'من يمكنه الدخول', 'Qui peut entrer'), 'rmAud', ['staff', 'all'], r ? r.audience : mineOffice ? 'all' : 'staff', v => v === 'all' ? L('Everyone: staff, students and parents', 'الجميع: المعلمون والطلاب والأهل', 'Tous') : L('Staff only', 'المعلمون والإدارة فقط', 'Personnel'))}</div>
+  ${formSelect(L('Who can walk in', 'من يمكنه الدخول', 'Qui peut entrer'), 'rmAud', ['all', 'students', 'staff'], r ? r.audience : mineOffice ? 'all' : 'staff', v => v === 'all' ? L('Everyone: staff, students and parents', 'الجميع: المعلمون والطلاب والأهل', 'Tous') : v === 'students' ? L('Students only (teachers can still look in)', 'الطلاب فقط (يمكن للمعلمين الاطلاع)', 'Élèves seulement') : L('Teachers and staff only', 'المعلمون والإدارة فقط', 'Enseignants et personnel'))}</div>
   ${formSelect(L('Coming in', 'الدخول', 'Entrée'), 'rmKnock', ['yes', 'no'], r ? (r.knock === false ? 'no' : 'yes') : 'yes', v => v === 'yes' ? L('Visitors knock and wait for my yes (offices)', 'الزوار يطرقون وينتظرون موافقتي (المكاتب)', 'Les visiteurs frappent et attendent') : L('Anyone allowed can walk straight in', 'يمكن لمن يُسمح له الدخول مباشرة', 'Entrée libre'))}
   ${formSelect(L('Door', 'الباب', 'Porte'), 'rmStatus', ['open', 'busy', 'away'], r ? r.status || 'open' : 'open', v => ({ open: L('Open: walk in', 'مفتوح: ادخل', 'Ouvert'), busy: L('Busy: knock first', 'مشغول: اطرق أولاً', 'Occupé'), away: L('Away', 'غير موجود', 'Absent') }[v]))}
   <div class="field"><label for="rmLink">${L('Google Meet link for this room', 'رابط Google Meet لهذه الغرفة', 'Lien Meet de la salle')}</label><div class="row"><input id="rmLink" value="${esc(r ? r.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div></div>
-  <div class="field"><label for="rmShelf">📚 ${L('Shelf: materials kept in this room, one link per line', 'الرف: المواد المحفوظة في هذه الغرفة، رابط في كل سطر', 'Étagère : supports de la salle, un lien par ligne')}</label><span class="hint">${L('Drive files, videos, worksheets, slides. To name one: Name | https://link', 'ملفات Drive وفيديوهات وأوراق عمل وشرائح. للتسمية: الاسم | https://الرابط', 'Fichiers Drive, vidéos, fiches. Nom | https://lien')}</span><textarea id="rmShelf" style="min-height:90px">${esc(r ? r.shelf || '' : '')}</textarea></div>
+  <div class="field"><label for="rmShelf">📚 ${L('Shelf: materials kept in this room, one link per line', 'الرف: المواد المحفوظة في هذه الغرفة، رابط في كل سطر', 'Étagère : supports de la salle, un lien par ligne')}</label><span class="hint">${L('Drive files, videos, worksheets, slides. To name one: Name | https://link', 'ملفات Drive وفيديوهات وأوراق عمل وشرائح. للتسمية: الاسم | https://الرابط', 'Fichiers Drive, vidéos, fiches. Nom | https://lien')}</span><textarea id="rmShelf" style="min-height:90px">${esc(r ? r.shelf || '' : '')}</textarea>${upBtn('rmShelf')}</div>
   ${formSelect(L('Also show this course’s materials on the shelf', 'اعرضي أيضاً مواد هذا المقرر على الرف', 'Afficher aussi les supports de ce cours'), 'rmCourse', ['', ...myCourses().map(c => c.id)], r ? r.courseId || '' : '', v => { if (!v) return '—'; const c = myCourses().find(x => x.id === v); return c ? `${c.title} — ${c.grade} ${c.class}` : v; })}
   <div class="field"><label>${L('Colour', 'اللون', 'Couleur')}</label><div class="swatches">${ROOM_COLORS.map((c, i) => `<label><input type="radio" name="rmColor" value="${c}" ${(r ? r.color : ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
   <div class="row"><button onclick="saveRoom()">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRoom('${esc(r.id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
@@ -2259,7 +2264,7 @@ async function saveRoom() {
   const shelfLines = val('rmShelf').split('\n').map(x => x.trim()).filter(Boolean), badShelf = shelfLines.findIndex(x => !appFor(x));
   if (badShelf >= 0) return notify(L(`Shelf line ${badShelf + 1} needs a link that starts with https://`, `سطر الرف ${badShelf + 1} يحتاج رابطاً يبدأ بـ https://`, `La ligne ${badShelf + 1} de l’étagère doit contenir un lien https://`));
   const course = myCourses().find(x => x.id === val('rmCourse'));
-  const d = { knock: val('rmKnock') !== 'no', shelf: shelfLines.join('\n').slice(0, 4000), courseId: course ? course.id : '', courseTitle: course ? `${course.title} · ${course.grade} ${course.class}`.slice(0, 120) : '', name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: val('rmAud') === 'all' ? 'all' : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], updatedAt: F.serverTimestamp() };
+  const d = { knock: val('rmKnock') !== 'no', shelf: shelfLines.join('\n').slice(0, 4000), courseId: course ? course.id : '', courseTitle: course ? `${course.title} · ${course.grade} ${course.class}`.slice(0, 120) : '', name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: ['all', 'students'].includes(val('rmAud')) ? val('rmAud') : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], updatedAt: F.serverTimestamp() };
   closeModal();
   if (editingRoom) await guard(() => F.updateDoc(sdoc('rooms', editingRoom), d));
   else await guard(() => F.addDoc(scol('rooms'), { ...d, ownerId: uid(), ownerName: me.name || '', order: S_rooms.length }));
@@ -2267,7 +2272,52 @@ async function saveRoom() {
 function deleteRoom(id) { closeModal(); ask(L('Delete this room?', 'حذف هذه الغرفة؟', 'Supprimer cette salle ?'), () => guard(() => F.deleteDoc(sdoc('rooms', id)))); }
 
 /* ---------- apps inside lessons (free embeds, no keys) ---------- */
+/* Files kept in the school's own database, in small pieces (free plan: no paid file storage). */
+const DBFILE_MAX = 5 * 1024 * 1024, DBFILE_PART = 700 * 1024;
+const fileIcon = (t, n) => /^image\//.test(t) ? '🖼' : /pdf/.test(t) || /\.pdf$/i.test(n) ? '📕' : /audio/.test(t) ? '🎧' : /video/.test(t) ? '🎬' : /sheet|excel|csv/.test(t) || /\.(xlsx?|csv)$/i.test(n) ? '▦' : /presentation|powerpoint/.test(t) || /\.pptx?$/i.test(n) ? '🖼' : '📄';
+async function uploadDbFile(f, scope) {
+  if (!f) return null;
+  if (f.size > DBFILE_MAX) { notify(L(`“${f.name}” is larger than 5 MB. For big files like videos, put them in Google Drive and paste the link.`, `الملف «${f.name}» أكبر من ٥ ميجابايت. للملفات الكبيرة كالفيديو، ضعيها في جوجل درايف والصقي الرابط.`, `« ${f.name} » dépasse 5 Mo. Utilisez un lien Drive.`)); return null; }
+  const buf = new Uint8Array(await f.arrayBuffer()), n = Math.max(1, Math.ceil(buf.length / DBFILE_PART));
+  const ref = F.doc(scol('files'));
+  const meta = { name: f.name.slice(0, 120), type: (f.type || 'application/octet-stream').slice(0, 100), size: f.size, n, scope, ownerId: uid(), ownerName: (me.name || '').slice(0, 100), createdAt: F.serverTimestamp() };
+  const ok = await guard(async () => {
+    await F.setDoc(ref, meta);
+    for (let i = 0; i < n; i++) {
+      const part = buf.subarray(i * DBFILE_PART, (i + 1) * DBFILE_PART); let bin = '';
+      for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000));
+      await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'files', ref.id, 'parts', String(i)), { d: btoa(bin) });
+    }
+  });
+  return ok === false ? null : { id: ref.id, name: meta.name, size: f.size };
+}
+async function openDbFile(id) {
+  try {
+    const m = await F.getDoc(sdoc('files', id)); if (!m.exists()) return notify(L('This file was removed.', 'تم حذف هذا الملف.', 'Fichier supprimé.'));
+    const x = m.data(), parts = [];
+    for (let i = 0; i < x.n; i++) { const p = await F.getDoc(F.doc(fb.fs, 'schools', sid(), 'files', id, 'parts', String(i))); const b = atob(p.data().d); const u = new Uint8Array(b.length); for (let j = 0; j < b.length; j++) u[j] = b.charCodeAt(j); parts.push(u); }
+    const url = URL.createObjectURL(new Blob(parts, { type: x.type }));
+    const viewable = /^(image\/|application\/pdf|audio\/|video\/|text\/plain)/.test(x.type);
+    const a = document.createElement('a'); a.href = url; if (viewable) a.target = '_blank'; else a.download = x.name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { console.warn(e); notify(L('This file could not be opened.', 'تعذّر فتح الملف.', 'Impossible d’ouvrir ce fichier.')); }
+}
+function uploadInto(taId) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true;
+  inp.onchange = async () => {
+    const ta = document.getElementById(taId), btn = document.getElementById(taId + 'Up'); if (!ta) return;
+    for (const f of inp.files) {
+      if (btn) btn.textContent = '⏳ ' + L('Uploading', 'جارٍ الرفع', 'Envoi') + ' ' + f.name;
+      const r = await uploadDbFile(f, 'school'); if (r) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + `${r.name.replace(/\|/g, ' ')} | file:${r.id}`;
+    }
+    if (btn) btn.textContent = '⇪ ' + L('Upload files', 'رفع ملفات', 'Téléverser');
+  };
+  inp.click();
+}
+const upBtn = id => `<button type="button" class="secondary tablebtn" id="${id}Up" onclick="uploadInto('${id}')">⇪ ${L('Upload files', 'رفع ملفات', 'Téléverser')}</button> <span class="hint">${L('Up to 5 MB each: PDF, Word, PowerPoint, pictures, audio. Free.', 'حتى ٥ ميجابايت للملف: PDF ووورد وباوربوينت وصور وصوت. مجاناً.', 'Jusqu’à 5 Mo chacun.')}</span>`;
 function appFor(raw) {
+  { const parts = String(raw || '').split('|'), ref = (parts.length > 1 ? parts[1] : parts[0]).trim(), fm = ref.match(/^file:([A-Za-z0-9]{10,40})$/);
+    if (fm) { const name = parts.length > 1 ? parts[0].trim() : L('File', 'ملف', 'Fichier'); return { app: L('File', 'ملف', 'Fichier'), icon: fileIcon('', name), url: '', file: fm[1], name, embed: '' }; } }
   const parts = String(raw || '').split('|'), url = safeUrl((parts.length > 1 ? parts[1] : parts[0]).trim()), name = parts.length > 1 ? parts[0].trim() : '';
   if (!url) return null;
   let u; try { u = new URL(url); } catch (e) { return null; }
@@ -2291,6 +2341,7 @@ function appsBlock(text) {
   const apps = String(text || '').split('\n').map(s => s.trim()).filter(Boolean).map(appFor).filter(Boolean);
   if (!apps.length) return '';
   return `<div class="apps">${apps.map(a => a.embed ? `<div class="appembed"><div class="apphead"><span>${a.icon} <b>${esc(a.name || a.app)}</b>${a.name ? ` <span class="hint">· ${esc(a.app)}</span>` : ''}</span><a href="${esc(a.url)}" target="_blank" rel="noopener" class="hint">${L('Open in a new tab', 'افتح في نافذة جديدة', 'Ouvrir dans un onglet')} ↗</a></div><div class="video"><iframe src="${esc(a.embed)}" title="${esc(a.app)}" loading="lazy" allow="autoplay; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`
+    : a.file ? `<button type="button" class="appcard filecard" onclick="openDbFile('${esc(a.file)}')"><span class="appicon">${a.icon}</span><span><b>${esc(a.name)}</b><span class="hint">${L('Open or download', 'افتح أو حمّل', 'Ouvrir ou télécharger')}</span></span></button>`
     : `<a class="appcard" href="${esc(a.url)}" target="_blank" rel="noopener"><span class="appicon">${a.icon}</span><span><b>${esc(a.name || a.app)}</b><span class="hint">${esc(a.app)} · ${L('opens in a new tab', 'يفتح في نافذة جديدة', 'nouvel onglet')}</span></span><span class="go">↗</span></a>`).join('')}</div>`;
 }
 const urlsIn = text => (String(text || '').match(/https?:\/\/[^\s<>"')]+/g) || []).join('\n');
@@ -2589,7 +2640,7 @@ async function exportRecords() {
 
 Object.assign(window, {
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
-  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
+  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
