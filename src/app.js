@@ -2058,13 +2058,29 @@ const canSeeRoom = r => r.audience === 'all' || canTeach();
 const peopleIn = id => S_pres.filter(p => p.room === id && p.at && (Date.now() - (p.at.toMillis ? p.at.toMillis() : 0)) < PRES_FRESH);
 const initials = n => String(n || '?').replace(/\(.*?\)/g, ' ').split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(w => w && !/^(ustadh|ustadha|mr|mrs|ms|dr|sheikh)$/i.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const statusPill = st => ({ open: `<span class="door open">● ${L('Open', 'مفتوح', 'Ouvert')}</span>`, busy: `<span class="door busy">● ${L('Busy', 'مشغول', 'Occupé')}</span>`, away: `<span class="door away">● ${L('Away', 'غير موجود', 'Absent')}</span>` }[st || 'open']);
+function ownerTasks(r) {
+  if (r.ownerId !== uid()) return '';
+  const d = localToday(), items = [];
+  const waiting = peopleIn(r.id).filter(p => p.id !== uid());
+  if (waiting.length) items.push(['👋', `${waiting.length} ${L('in your room', 'في غرفتك', 'dans votre salle')}: ${waiting.map(p => p.name).join(L(', ', '، ', ', '))}`, '']);
+  if (isTeacher() && (S.toMark || []).length) items.push(['📝', `${S.toMark.length} ${L('to mark', 'للتصحيح', 'à corriger')}`, "go('home')"]);
+  if (unreadCount()) items.push(['✉', `${unreadCount()} ${unreadCount() === 1 ? L('unread message', 'رسالة غير مقروءة', 'message non lu') : L('unread messages', 'رسائل غير مقروءة', 'messages non lus')}`, "go('inbox')"]);
+  if (isAdmin()) { const w = (S.users || []).filter(u => !u.approved).length; if (w) items.push(['👤', `${w} ${L('waiting for approval', 'بانتظار الاعتماد', 'en attente')}`, "go('members')"]); }
+  const mine = slotsOn(d).filter(x => x.teacherId === uid() || isAdmin());
+  const next = mine.find(x => slotState(x, d) !== 'over');
+  if (next) items.push(['🗓', `${L('Next class', 'الحصة القادمة', 'Prochain cours')}: ${fmtTime(next.start)} · ${ttTitle(next)}`, "go('timetable')"]);
+  const noRec = mine.filter(x => x.mode !== 'room' && slotState(x, d) === 'over' && !S_rec.find(q => q.id === `${x.id}_${d}`)).length;
+  if (noRec) items.push(['🎥', `${noRec} ${noRec === 1 ? L('class recording to add', 'تسجيل حصة لم يُضف', 'enregistrement à ajouter') : L('class recordings to add', 'تسجيلات حصص لم تُضف', 'enregistrements à ajouter')}`, "go('timetable')"]);
+  return `<div class="ownertasks"><div class="otitle">${L('Your tasks', 'مهامك', 'Vos tâches')} <span class="hint">· ${L('only you see this', 'تظهر لك وحدك', 'visible par vous seul')}</span></div>${items.map(([i, tx, go]) => `<div class="otask" ${go ? `onclick="${go}" role="button"` : ''}><span>${i}</span><span>${esc(tx)}</span></div>`).join('') || `<div class="hint">✓ ${L('Nothing waiting', 'لا شيء بانتظارك', 'Rien en attente')}</div>`}</div>`;
+}
 function officesPage() {
+  ensureRecSub();
   ensureRoomSub();
   const rooms = S_rooms.filter(canSeeRoom).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
   const here = myRoom ? rooms.find(r => r.id === myRoom) : null;
   const tile = r => { const ppl = peopleIn(r.id), mine = r.ownerId === uid() || isAdmin(), inHere = myRoom === r.id;
     return `<div class="room ${inHere ? 'here' : ''}" style="--rc:${esc(r.color || ROOM_COLORS[0])}"><div class="roomtop"><span class="roomicon">${ROOM_KINDS[r.kind] || '🚪'}</span><div><b>${esc(r.name)}</b><div class="hint">${r.audience === 'all' ? L('Everyone', 'الجميع', 'Tous') : L('Staff only', 'للمعلمين والإدارة', 'Personnel')}${r.ownerName ? ' · ' + esc(r.ownerName) : ''}</div></div>${statusPill(r.status)}</div>
-      <div class="people">${ppl.map(p => `<span class="avatar" title="${esc(p.name)}">${esc(initials(p.name))}</span>`).join('') || `<span class="hint">${L('Nobody in yet', 'لا أحد الآن', 'Personne')}</span>`}</div>
+      ${ownerTasks(r)}<div class="people">${ppl.map(p => `<span class="avatar" title="${esc(p.name)}">${esc(initials(p.name))}</span>`).join('') || `<span class="hint">${L('Nobody in yet', 'لا أحد الآن', 'Personne')}</span>`}</div>
       <div class="row">${inHere ? `<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button>${r.link ? `<a class="dlbtn" href="${esc(r.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}`
         : r.status === 'away' && !mine ? `<span class="hint">${L('Come back later', 'عُد لاحقاً', 'Revenez plus tard')}</span>`
         : `<button onclick="enterRoom('${esc(r.id)}')">${r.status === 'busy' && !mine ? '✊ ' + L('Knock', 'اطرق الباب', 'Frapper') : '→ ' + L('Walk in', 'ادخل', 'Entrer')}</button>`}
