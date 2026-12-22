@@ -24,7 +24,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Fredoka', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         display: ['Fredoka', 'Nunito', 'ui-sans-serif', 'sans-serif'],
       },
       boxShadow: {

@@ -87,7 +87,7 @@ export default function Home() {
       {/* Big Pathways LMS box: the school platform lives on its own subdomain, so this is a plain link. */}
       <section className="container-page roots-lms-box-wrap" aria-labelledby="roots-lms-box-title">
         <a href="https://app.pathwayslearn.com" className="roots-lms-box">
-          <span className="roots-lms-icon" aria-hidden="true"><img src={import.meta.env.BASE_URL + 'brand/roots-sprout.svg'} alt="" width="96" height="96" /></span>
+          <span className="roots-lms-icon" aria-hidden="true"><img src={import.meta.env.BASE_URL + 'brand/pathways-icon.svg'} alt="" width="96" height="96" /></span>
           <span className="roots-lms-text">
             <span className="roots-lms-kicker">For schools, teachers, students and parents</span>
             <span id="roots-lms-box-title" className="roots-lms-title">Pathways LMS</span>

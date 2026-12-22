@@ -12,9 +12,9 @@ function BeeMark() {
     <circle cx="125" cy="108" r="98" fill="#f8e7a3" />
     <ellipse cx="108" cy="60" rx="22" ry="33" transform="rotate(-34 108 60)" fill="#fffaf0" stroke="#194e59" strokeWidth="4" />
     <ellipse cx="148" cy="60" rx="22" ry="33" transform="rotate(34 148 60)" fill="#fffaf0" stroke="#194e59" strokeWidth="4" />
-    <ellipse cx="126" cy="107" rx="58" ry="43" fill="#f1cc52" stroke="#194e59" strokeWidth="4" />
+    <ellipse cx="126" cy="107" rx="58" ry="43" fill="#f6d745" stroke="#194e59" strokeWidth="4" />
     <path d="M112 67v80m29-79v77" stroke="#194e59" strokeWidth="15" />
-    <circle cx="77" cy="105" r="32" fill="#f1cc52" stroke="#194e59" strokeWidth="4" />
+    <circle cx="77" cy="105" r="32" fill="#f6d745" stroke="#194e59" strokeWidth="4" />
     <path d="M65 80 54 66m30 13 8-18M62 101h1m20 0h1m-17 14q9 9 17 0" stroke="#194e59" strokeWidth="5" strokeLinecap="round" fill="none" />
     <circle cx="58" cy="109" r="5" fill="#eead9e" />
     <rect x="100" y="138" width="87" height="58" rx="12" fill="#afd3a4" stroke="#194e59" strokeWidth="4" />
