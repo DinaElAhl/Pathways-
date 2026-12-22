@@ -1640,16 +1640,16 @@ function presentLesson(id) {
   const { slides } = lessonSlidesData(l);
   const h = x => esc(String(x || '')).replace(/\n/g, '<br>');
   const html = `<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(l.title)}</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0f1d33;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#1b2e20;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
 .s{width:100vw;height:100vh;display:none;align-items:center;justify-content:center;padding:3vh 3vw}.s.on{display:flex}
 .c{width:min(96vw,170vh);aspect-ratio:16/9;background:#fff;border-radius:18px;position:relative;overflow:hidden;padding:6% 7%;display:flex;flex-direction:column;justify-content:center}
-.c:before{content:'';position:absolute;inset:0 0 auto 0;height:12px;background:linear-gradient(90deg,#1e365f 0 50%,#f6d745 50% 70%,#2f8f5b 70% 85%,#e0705a 85%)}
-h1{color:#1e365f;font-size:clamp(28px,5vw,64px);margin:0 0 .3em}h2{color:#1e365f;font-size:clamp(22px,3.4vw,46px);margin:0 0 .5em}
-.sub{color:#2f8f5b;font-weight:700;font-size:clamp(14px,1.8vw,24px);margin-bottom:1em}.b{color:#1c2738;font-size:clamp(16px,2.4vw,34px);line-height:1.45}
-.n{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#1e365f;color:#f6d745;margin-inline-end:.4em}
-ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#1e365f}.title h1{color:#fff}.title .b{color:#e7eef8}.title .sub{color:#f6d745}
-.f{position:absolute;bottom:3%;inset-inline:7%;display:flex;justify-content:space-between;color:#8a97ab;font-size:clamp(10px,1.1vw,15px)}.title .f{color:#b9c6da}
-.nav{position:fixed;bottom:14px;inset-inline-end:18px;color:#b9c6da;font:13px system-ui}
+.c:before{content:'';position:absolute;inset:0 0 auto 0;height:12px;background:linear-gradient(90deg,#2f5a37 0 50%,#f6d745 50% 70%,#2f8f5b 70% 85%,#e0705a 85%)}
+h1{color:#2f5a37;font-size:clamp(28px,5vw,64px);margin:0 0 .3em}h2{color:#2f5a37;font-size:clamp(22px,3.4vw,46px);margin:0 0 .5em}
+.sub{color:#2f8f5b;font-weight:700;font-size:clamp(14px,1.8vw,24px);margin-bottom:1em}.b{color:#22382a;font-size:clamp(16px,2.4vw,34px);line-height:1.45}
+.n{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#2f5a37;color:#f6d745;margin-inline-end:.4em}
+ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#2f5a37}.title h1{color:#fff}.title .b{color:#eef5ef}.title .sub{color:#f6d745}
+.f{position:absolute;bottom:3%;inset-inline:7%;display:flex;justify-content:space-between;color:#7d9a83;font-size:clamp(10px,1.1vw,15px)}.title .f{color:#a9c9b1}
+.nav{position:fixed;bottom:14px;inset-inline-end:18px;color:#a9c9b1;font:13px system-ui}
 @media print{@page{size:landscape;margin:0}body{background:#fff}.s{display:flex!important;height:100vh;page-break-after:always;padding:0}.c{width:100vw;border-radius:0}.nav{display:none}}
 </style></head><body>${slides.map((sl, i) => `<section class="s${i ? '' : ' on'}"><div class="c${sl.kind === 'title' ? ' title' : ''}" dir="auto">
 ${sl.kind === 'title' ? `<h1>${h(sl.title)}</h1><div class="sub">${h(sl.sub)}</div><div class="b">${h(sl.body)}</div>`
@@ -2103,7 +2103,7 @@ function recordingsPage() {
 /* ---------- school building: offices and rooms with who's in (an original Roots floor plan; video opens in Google Meet) ---------- */
 let S_rooms = [], S_pres = [], roomKey = '', myRoom = null, presTimer = null;
 const ROOM_KINDS = { office: '🚪', staff: '☕', classroom: '🏫', library: '📚', study: '🌱', help: '🙋', meeting: '🤝' };
-const ROOM_COLORS = ['#2f8f5b', '#1e365f', '#e0705a', '#d9b92a', '#2f73a8', '#7a5ea8'];
+const ROOM_COLORS = ['#2f8f5b', '#2f5a37', '#e0705a', '#d9b92a', '#ef8fa0', '#2f5a37'];
 const PRES_FRESH = 12 * 6e4; // someone counts as "in" for 12 minutes after their last check-in
 function ensureRoomSub() {
   if (roomKey === 'on') return; roomKey = 'on';
