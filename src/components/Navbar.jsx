@@ -68,7 +68,7 @@ const moreGroups = [
 const LMS_URL = 'https://app.pathwayslearn.com';
 moreGroups.unshift({
   title: 'Roots platform',
-  links: [{ href: LMS_URL, label: 'Roots LMS · School login' }],
+  links: [{ href: LMS_URL, label: 'Pathways LMS · School login' }],
 });
 
 // Flattened for the mobile menu, which lists everything in one column.
@@ -285,7 +285,7 @@ export default function Navbar() {
           )}
           <div className="pt-2 border-t border-slate-100 space-y-1">
             <a href={LMS_URL} className="block mb-2 px-3 py-2 rounded-lg text-sm font-semibold border border-brand-600 text-brand-700 text-center">
-              School login · Roots LMS
+              School login · Pathways LMS
             </a>
             <Link to="/for-schools" className="block px-3 py-2 rounded-lg text-sm font-semibold bg-brand-600 text-white text-center">
               For schools
