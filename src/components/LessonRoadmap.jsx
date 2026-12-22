@@ -51,7 +51,7 @@ export default function LessonRoadmap() {
           ))}
         </ol>
       </details>
-      <p className="mx-auto mt-5 max-w-3xl text-center text-sm text-slate-600">All ES-C lessons are free. Watch the available videos here and check back as more lessons are released.</p>
+      <p className="mx-auto mt-5 max-w-3xl text-center text-sm text-slate-600">ES-C Lessons 0 to 13 are free to watch here. From Lesson 14, the lessons are for enrolled families in <a href="https://app.pathwayslearn.com" className="font-semibold text-brand-700 underline">Roots LMS</a>.</p>
     </section>
   )
 }

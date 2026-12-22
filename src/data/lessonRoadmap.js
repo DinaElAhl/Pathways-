@@ -2,7 +2,7 @@ import { videoPreviews } from './videoPreviews.js'
 
 // Recorded-course outline; availability is separate from school curriculum licenses.
 export const recordedLevels = [
-  { level: 'C', title: 'First sounds & first reading', arabic: 'الأصوات والقراءة الأولى', colour: 'bg-amber-100', description: 'For children starting with no Arabic. Listen and copy first, then discover letter shapes, dots and short vowels.', status: 'Free ES-C series', goals: ['Hear and recognise Arabic sounds', 'Find letters by their shapes and dots', 'Begin joining sounds into simple reading'] },
+  { level: 'C', title: 'First sounds & first reading', arabic: 'الأصوات والقراءة الأولى', colour: 'bg-amber-100', description: 'For children starting with no Arabic. Listen and copy first, then discover letter shapes, dots and short vowels.', status: 'Lessons 0 to 13 free · 14 onwards in Roots LMS', goals: ['Hear and recognise Arabic sounds', 'Find letters by their shapes and dots', 'Begin joining sounds into simple reading'] },
   { level: 'B', title: 'Building Arabic reading', arabic: 'بناء مهارات القراءة العربية', colour: 'bg-sky-100', description: 'The planned Arabic series builds on early reading with long vowels, word building and careful pronunciation. The existing Level B video is a Tajweed-focused preview.', status: 'Free introduction available', goals: ['Strengthen pronunciation', 'Read long vowels and joined words', 'Build everyday vocabulary'] },
   { level: 'A', title: 'Confident Arabic readers', arabic: 'القراءة العربية بثقة', colour: 'bg-rose-100', description: 'The planned later Arabic series: read short passages, understand everyday meanings and build confidence with words and sentences.', status: 'Free introduction available', goals: ['Read short Arabic passages', 'Understand useful words and sentences', 'Build thoughtful, consistent reading habits'] },
 ]
@@ -20,7 +20,7 @@ export const levelCLessons = [
   })),
   { title: 'Meet م and ن', example: 'Listen for mīm and nūn', video: 'video-previews/es-c-12.mp4', thumbnail: 'assets/lesson-thumbnails/es-c-12.webp' },
   { title: 'Meet ه و ي', example: 'Three more letter shapes and sounds', video: 'video-previews/es-c-13.mp4', thumbnail: 'assets/lesson-thumbnails/es-c-13.webp' },
-  { title: 'Family games & review', example: 'Hear a sound, find its letter', status: 'Planned' },
-  { title: 'Short vowels', example: 'Fatḥah, kasrah and ḍammah · say the sound', status: 'Planned' },
-  { title: 'Our first reading steps', example: 'Right to left · letter connections · simple reading', status: 'Planned' },
+  { title: 'Family games & review', example: 'Hear a sound, find its letter', status: 'For enrolled families · Roots LMS' },
+  { title: 'Short vowels', example: 'Fatḥah, kasrah and ḍammah · say the sound', status: 'For enrolled families · Roots LMS' },
+  { title: 'Our first reading steps', example: 'Right to left · letter connections · simple reading', status: 'For enrolled families · Roots LMS' },
 ]

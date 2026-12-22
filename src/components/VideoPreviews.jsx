@@ -25,6 +25,6 @@ export default function VideoPreviews() {
       <VideoActivity lessonId={v.id} />
       <FreeLessonMaterials lessonId={v.id} />
     </article>)}</div>
-    <p className="mt-6 text-sm text-slate-600">The ES-B and ES-A introductions are free. Continue with the full free ES-C series in the lesson plan below.</p>
+    <p className="mt-6 text-sm text-slate-600">The ES-B and ES-A introductions are free. Continue with the free ES-C Lessons 0 to 13 in the lesson plan below.</p>
   </section>
 }
