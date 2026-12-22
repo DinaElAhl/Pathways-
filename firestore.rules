@@ -235,6 +235,26 @@ service cloud.firestore {
           && validClass(schoolId, request.resource.data);
         allow delete: if courseOwner(resource.data.courseId);
       }
+      // School building: rooms (offices, staff room, help desk) and who is in them.
+      match /rooms/{roomId} {
+        allow read: if approvedIn(schoolId);
+        allow create: if canTeach(schoolId) && request.resource.data.ownerId == request.auth.uid
+          && str(request.resource.data.name, 60) && request.resource.data.name.size() > 0
+          && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
+          && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'));
+        allow update: if (isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid))
+          && !changed().hasAny(['ownerId']) && str(request.resource.data.name, 60)
+          && request.resource.data.audience in ['staff','all'] && request.resource.data.status in ['open','busy','away']
+          && str(request.resource.data.link, 500) && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'));
+        allow delete: if isAdmin(schoolId) || (canTeach(schoolId) && resource.data.ownerId == request.auth.uid);
+      }
+      match /presence/{personId} {
+        allow read: if approvedIn(schoolId);
+        allow create, update: if approvedIn(schoolId) && personId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['room','name','role','at']) && str(request.resource.data.room, 40)
+          && str(request.resource.data.name, 100) && request.resource.data.at == request.time;
+        allow delete: if personId == request.auth.uid || isAdmin(schoolId);
+      }
       // Class recordings: links to videos kept in the school's own Zoom or Google account.
       match /recordings/{recId} {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && inMyClass(resource.data));

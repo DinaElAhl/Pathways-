@@ -172,6 +172,20 @@ a.dlbtn.big{font-size:17px;min-height:50px;padding:12px 22px}
 .guide summary{cursor:pointer;font-weight:800;font-size:17px;color:var(--rnavy)}
 .guide ol{margin:12px 0 0;padding-inline-start:22px}.guide li{margin:10px 0}
 ol.steps{padding-inline-start:20px}ol.steps li{margin:6px 0}
+
+/* School building */
+.floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;padding:18px;border-radius:22px;background:repeating-linear-gradient(0deg,#f3efe6 0 38px,#efe9dc 38px 40px);border:3px solid #e4dccb}
+.room{background:#fff;border-radius:18px;border:3px solid var(--rc);box-shadow:0 6px 0 color-mix(in srgb,var(--rc) 35%,#fff);padding:14px;display:flex;flex-direction:column;gap:12px;min-height:170px;position:relative}
+.room::before{content:'';position:absolute;inset-inline-start:22px;top:-3px;width:46px;height:6px;background:#efe9dc;border-radius:0 0 6px 6px}
+.room.here{outline:4px solid var(--ryellow);outline-offset:3px}
+.roomtop{display:flex;gap:10px;align-items:flex-start}.roomtop>div{flex:1}
+.roomicon{font-size:26px;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--rc) 14%,#fff)}
+.door{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.door.open{background:#e3f5ec;color:#1f6b42}.door.busy{background:#fff1ec;color:#b5513d}.door.away{background:#eef1f6;color:#6b7a90}
+.people{display:flex;flex-wrap:wrap;gap:6px;min-height:40px;align-items:center}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:var(--rc);border:3px solid #fff;box-shadow:0 2px 6px #0002}
+.swatches{display:flex;gap:10px}.swatches input{display:none}.swatches span{display:block;width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--rline);cursor:pointer}
+.swatches input:checked+span{box-shadow:0 0 0 3px var(--rnavy)}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
