@@ -113,6 +113,31 @@ button.secondary,.tablebtn.secondary{background:#fff;color:var(--rnavy);border:1
 .qcard{border:1px solid var(--rline);border-radius:12px;padding:12px;margin-bottom:10px;background:#fbfcfe}.qcard .qq{font-weight:600}.qopts{margin:8px 0}.qopt{display:flex;gap:8px;align-items:center;margin:5px 0}.qopt input[type=radio]{width:auto;margin:0}.qcard .qa{margin-top:8px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}.vbox{border-radius:12px;padding:12px 14px;border:1px solid var(--rline)}.vbox b{display:block;margin-bottom:4px}.v-support{background:#fff3ee;color:#8a3a24}.v-core{background:#f5f7fb}.v-extension{background:#e8eef9;color:var(--rnavy)}.pill.v-support{background:#fde3dc;color:#9c3b26}.pill.v-extension{background:#dbe6f7;color:var(--rnavy)}
 .suggest{width:auto!important;max-width:100%;margin:4px 0 6px;padding:6px 10px!important;font-size:13px;border:1px dashed #b9c6da!important;background:#fbfcfe!important;color:var(--rnavy)}
+
+/* Big buttons in Roots colours */
+button{font-size:16px!important;font-weight:700;min-height:48px;padding:13px 22px;border-radius:14px!important;transition:transform .08s,background .15s,box-shadow .08s;line-height:1.2}
+button:focus-visible{outline:3px solid var(--ryellow);outline-offset:2px}
+button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){background:var(--rgreen)!important;border:2px solid var(--rgreen)!important;color:#fff!important;box-shadow:0 4px 0 #1f6b42}
+button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:#277a4d!important;border-color:#277a4d!important}
+button:active{transform:translateY(2px)}
+button.secondary,.tablebtn.secondary{background:#fff!important;color:var(--rnavy)!important;border:2px solid var(--rnavy)!important;box-shadow:0 4px 0 #c9d3e3}
+button.secondary:hover,.tablebtn.secondary:hover{background:var(--rmint)!important}
+button.warn{background:var(--rcoral)!important;border:2px solid var(--rcoral)!important;color:#fff!important;box-shadow:0 4px 0 #b5513d}
+.tablebtn{min-height:40px;padding:8px 14px;font-size:14px!important;border-radius:12px!important}
+button.tablebtn:not(.secondary):not(.warn){background:var(--rgreen)!important;border:2px solid var(--rgreen)!important;color:#fff!important}
+nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){font-size:16px!important;white-space:nowrap;flex:0 0 auto;min-height:54px;padding:14px 18px!important;border-radius:14px!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#fff!important}
+nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:#ffffff1f!important}
+nav button:active{transform:none}
+nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem).active{background:var(--ryellow)!important;color:var(--rnavy)!important;border-inline-start:0!important;box-shadow:0 4px 0 #c99a1e!important}
+.tabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem),.coursetabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){min-height:48px;padding:12px 24px!important;border-radius:999px!important;background:#fff!important;color:var(--rnavy)!important;border:2px solid var(--rline)!important;box-shadow:none!important;margin:4px}
+.tabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover,.coursetabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:var(--rmint)!important}
+.tabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem).active,.coursetabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem).active{background:var(--rnavy)!important;color:#fff!important;border:2px solid var(--rnavy)!important;box-shadow:0 4px 0 var(--ryellow)!important}
+button.chip,button.idea{min-height:42px;padding:9px 16px;font-size:15px!important;border-radius:999px!important;background:var(--rmint)!important;color:#1f6b42!important;border:2px solid #b9e3cc!important;box-shadow:none}
+button.sitem{background:#fff!important;color:var(--rnavy)!important;border:2px solid var(--rline)!important;box-shadow:none;text-align:start}
+select,input:not([type=checkbox]):not([type=radio]),textarea{font-size:16px;min-height:48px;border-radius:12px}
+@media (max-width:640px){main button:not(.chip):not(.idea):not(.tablebtn){min-height:52px}}
+@media (max-width:640px){nav{overflow-x:auto}}
+@media print{button{box-shadow:none!important}}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
