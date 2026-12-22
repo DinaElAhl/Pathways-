@@ -200,10 +200,20 @@ service cloud.firestore {
               && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file'])
               && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
           || (courseOwner(resource.data.courseId)
-              && changed().hasOnly(['score','feedback','status','markedBy','markedAt'])
+              && changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric'])
               && request.resource.data.status == 'marked' && request.resource.data.score is number
+              && (!('rubric' in request.resource.data) || (request.resource.data.rubric is map && request.resource.data.rubric.size() <= 8))
               && str(request.resource.data.feedback, 1000));
         allow delete: if isAdmin(schoolId);
+      }
+      // Daily-use counter for the free-plan guard: members can only add to it, a little at a time.
+      match /usage/{day} {
+        allow read: if approvedIn(schoolId);
+        allow create: if approvedIn(schoolId) && request.resource.data.keys().hasOnly(['reads'])
+          && request.resource.data.reads is int && request.resource.data.reads > 0 && request.resource.data.reads <= 5000;
+        allow update: if approvedIn(schoolId) && request.resource.data.keys().hasOnly(['reads'])
+          && request.resource.data.reads is int && request.resource.data.reads > resource.data.reads
+          && request.resource.data.reads - resource.data.reads <= 5000;
       }
       // Attendance: one record per student per course per day.
       match /attendance/{attId} {

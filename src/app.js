@@ -36,8 +36,8 @@ const more = {
     visParentHint: 'Private: only your class representative sees it. Representative and school: the school administration sees it too.',
     schoolSettings: 'School settings', inviteTitle: 'Invite people', inviteText: 'Share this code or link with representatives and parents. They choose their class when they sign up, then you or the class rep approve them.',
     joinLink: 'Join link', copy: 'Copy', copied: 'Copied ✓', gradesLabel: 'Grades (one per line)', classesLabel: 'Class sections (comma-separated)',
-    gradesHint: 'Changing names here does not move existing records.', schools: 'Schools', schoolsHint: 'Every school registered on Roots Parent Voice',
-    created: 'Created', tagline: 'Learning & Parent Voice · التعلّم وصوت الأهل'
+    gradesHint: 'Changing names here does not move existing records.', schools: 'Schools', schoolsHint: 'Every school registered on Roots LMS',
+    created: 'Created', tagline: 'Roots LMS'
   },
   ar: {
     signIn: 'تسجيل الدخول', signUp: 'إنشاء حساب', password: 'كلمة المرور', forgot: 'نسيتِ كلمة المرور؟',
@@ -65,8 +65,8 @@ const more = {
     visParentHint: 'خاصة: يراها ممثل الفصل فقط. ممثل الفصل والإدارة: تراها إدارة المدرسة أيضاً.',
     schoolSettings: 'إعدادات المدرسة', inviteTitle: 'دعوة الأعضاء', inviteText: 'شاركي هذا الكود أو الرابط مع الممثلين وأولياء الأمور. يختارون فصلهم عند التسجيل، ثم توافقين أنتِ أو ممثل الفصل عليهم.',
     joinLink: 'رابط الانضمام', copy: 'نسخ', copied: 'تم النسخ ✓', gradesLabel: 'الصفوف (صف في كل سطر)', classesLabel: 'الفصول (مفصولة بفواصل)',
-    gradesHint: 'تغيير الأسماء هنا لا ينقل السجلات الحالية.', schools: 'المدارس', schoolsHint: 'كل المدارس المسجلة في صوت أولياء الأمور من جذور',
-    created: 'تاريخ التسجيل', tagline: 'منصة التعلّم وصوت أولياء الأمور'
+    gradesHint: 'تغيير الأسماء هنا لا ينقل السجلات الحالية.', schools: 'المدارس', schoolsHint: 'كل المدارس المسجلة في Roots LMS',
+    created: 'تاريخ التسجيل', tagline: 'Roots LMS'
   },
   fr: {
     signIn: 'Se connecter', signUp: 'Créer un compte', password: 'Mot de passe', forgot: 'Mot de passe oublié ?',
@@ -94,8 +94,8 @@ const more = {
     visParentHint: 'Privé : seul le délégué le voit. Délégué et direction : la direction le voit aussi.',
     schoolSettings: "Paramètres de l'école", inviteTitle: 'Inviter', inviteText: "Partagez ce code ou ce lien avec les délégués et les parents. Ils choisissent leur classe à l'inscription, puis vous ou le délégué les approuvez.",
     joinLink: "Lien d'inscription", copy: 'Copier', copied: 'Copié ✓', gradesLabel: 'Niveaux (un par ligne)', classesLabel: 'Classes (séparées par des virgules)',
-    gradesHint: 'Renommer ici ne déplace pas les fiches existantes.', schools: 'Écoles', schoolsHint: 'Toutes les écoles inscrites sur Roots Parent Voice',
-    created: 'Créée le', tagline: 'Apprentissage & voix des parents'
+    gradesHint: 'Renommer ici ne déplace pas les fiches existantes.', schools: 'Écoles', schoolsHint: 'Toutes les écoles inscrites sur Roots LMS',
+    created: 'Créée le', tagline: 'Roots LMS'
   }
 };
 ['en', 'ar', 'fr'].forEach(l => Object.assign(words[l], more[l]));
@@ -134,8 +134,55 @@ const t = k => (words[lang] && words[lang][k]) || words.en[k] || k;
 const L = (en, ar, fr) => lang === 'ar' ? ar : lang === 'fr' ? fr : en;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => new Date().toISOString().slice(0, 10);
-// Students and parents see the last 60 days of attendance, so each sign-in reads a bounded number of records.
-const attSince = () => new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+// Free-plan friendly loading: by default everyone loads only work due in the last 30 days (and anything due later),
+// so each sign-in reads about the same number of records in June as in January. "Show the whole year" loads the rest.
+const WIN_DAYS = 30;
+let fullYear = false;
+const winSince = () => new Date(Date.now() - (fullYear ? 400 : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
+const attSince = () => new Date(Date.now() - (fullYear ? 400 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week by default
+const dueKeyOf = d => d || '9999-12-31';
+const win = () => fullYear ? [] : [F.where('dueKey', '>=', winSince())];
+function showWholeYear() { fullYear = true; subKey = ''; workKey = ''; if (me && me.approved) startData(); render(); }
+const histNote = () => fullYear ? '' : `<p class="hint no-print">${L('Showing work due in the last 30 days and later.', 'يظهر العمل المستحق خلال آخر ٣٠ يوماً وما بعده.', 'Travail des 30 derniers jours et à venir.')} <a href="#" onclick="showWholeYear();return false">${L('Show the whole year', 'عرض السنة كاملة', 'Toute l’année')}</a></p>`;
+// Files on homework need Cloud Storage, which needs Firebase's pay-as-you-go plan. config.js switches it on.
+const FILES = CFG.files === true;
+// Daily-use guard. Firebase's free plan allows 50,000 database reads a day, counted from midnight in California.
+// Each device counts the records it downloads and adds them to schools/{id}/usage/{day} every few minutes.
+// From 40,000, students, parents and teachers skip announcements and Parent Voice until the count resets.
+const FREE_READS = 50000, LITE_AT = 40000;
+let lite = false, usageNow = null, quotaHit = false, readsPending = 0;
+const quotaDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+function resetTime() {
+  const now = new Date(), la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  const next = new Date(now.getTime() + ((24 * 3600e3) - ((la.getHours() * 3600 + la.getMinutes() * 60 + la.getSeconds()) * 1e3)));
+  return next.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+const counted = fn => { let first = true; return s => {
+  if (!s.metadata.fromCache) { readsPending += typeof s.docChanges === 'function' ? (first ? Math.max(1, s.size) : s.docChanges().length) : 1; first = false; }
+  fn(s); }; };
+const snap = (q, fn, err) => F.onSnapshot(q, counted(fn), err);
+async function flushReads() {
+  if (!fb || !me || !me.approved || !sid() || readsPending < 1) return;
+  const raw = Math.min(readsPending, 4500); readsPending -= raw;
+  try { await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay()), { reads: F.increment(Math.round(raw * 1.1)) }, { merge: true }); } catch (e) {}
+}
+async function checkUsage() {
+  if (!fb || !me || !me.approved || !sid()) return;
+  try { const d = await F.getDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay())); usageNow = d.exists() ? Number(d.data().reads) || 0 : 0; } catch (e) { return; }
+  const want = usageNow >= LITE_AT && !isAdmin();
+  if (want !== lite) { lite = want; subKey = ''; startData(); }
+  softRender();
+}
+setInterval(flushReads, 5 * 60e3);
+setInterval(checkUsage, 15 * 60e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(); });
+function usageBanner() {
+  if (quotaHit) return `<div class="notice">${L('Roots has reached today’s free limit, so new information can’t load right now. It works again at', 'وصلت جذور إلى الحد المجاني لليوم، لذلك لا يمكن تحميل معلومات جديدة الآن. تعود للعمل الساعة', 'Roots a atteint la limite gratuite du jour. Retour à')} ${resetTime()}.</div>`;
+  if (lite) return `<div class="notice">${L('Roots is very busy today, so announcements and Parent Voice are paused until', 'جذور مزدحمة جداً اليوم، لذلك توقفت الإعلانات وصوت أولياء الأمور مؤقتاً حتى الساعة', 'Roots est très chargé : annonces et Voix des parents en pause jusqu’à')} ${resetTime()}.</div>`;
+  if (usageNow !== null && (isAdmin() || isTeacher())) { const p = Math.round(usageNow / FREE_READS * 100);
+    return `<div class="${p >= 70 ? 'notice' : 'hint'} no-print" style="margin-bottom:10px">${L('Database use today', 'استخدام قاعدة البيانات اليوم', 'Utilisation aujourd’hui')}: ${L('about', 'حوالي', 'environ')} ${usageNow.toLocaleString()} / ${FREE_READS.toLocaleString()} (${p}%) · ${L('resets at', 'يُصفَّر الساعة', 'remise à zéro à')} ${resetTime()}</div>`; }
+  return '';
+}
 const uid = () => authUser && authUser.uid;
 const sid = () => me && me.schoolId;
 const GR = () => (school && Array.isArray(school.grades) && school.grades.length ? school.grades : DEFAULT_GRADES);
@@ -200,14 +247,30 @@ function softRender() {
   render();
 }
 
+// Teachers and admins load submissions only for the course (or student report) on screen, not the whole school.
+let subsKey = '', subsUnsub = null;
+function stopTeacherSubs() { if (subsUnsub) { try { subsUnsub(); } catch (e) {} } subsUnsub = null; subsKey = ''; }
+function ensureTeacherSubs() {
+  if (authState !== 'ready' || !me || !canTeach()) return;
+  let key = '', q = null;
+  const cid = page === 'course' ? openCourse : page === 'gradebook' ? (() => { const cs = myCourses(); return gbCourse && cs.find(c => c.id === gbCourse) ? gbCourse : (cs[0] || {}).id; })() : null;
+  if (cid) { key = 'c:' + cid; q = F.query(scol('submissions'), F.where('courseId', '==', cid), ...win()); }
+  else if (page === 'report' && reportFor) { key = 's:' + reportFor; q = F.query(scol('submissions'), F.where('studentId', '==', reportFor), ...win()); }
+  if (!q) return;
+  key += '|' + fullYear;
+  if (key === subsKey) return;
+  stopTeacherSubs(); subsKey = key; S.subs = [];
+  subsUnsub = snap(q, s => { S.subs = list(s); softRender(); }, onErr);
+}
 function render() {
   pendingRender = false;
+  ensureTeacherSubs();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   const root = document.getElementById('root');
   const nextLang = lang === 'en' ? 'Français' : lang === 'fr' ? 'العربية' : 'English';
   if (authState !== 'ready') {
-    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots | جذور · Learning & Parent Voice · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Roots LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
     return;
   }
   if (page !== 'course' && !pagesFor().includes(page)) page = pagesFor()[0];
@@ -216,10 +279,10 @@ function render() {
   if (page === 'course' && !openCourse) page = pagesFor()[0];
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
-  const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
+  const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
   root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app">${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots | جذور · Learning & Parent Voice · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
+  <div><main id="app">${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -462,19 +525,19 @@ async function checkVerified() {
 async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {} }
 
 /* ---------- live data ---------- */
-function stopData() { stopCourseWork(); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; S.msgIn = []; S.msgOut = []; S.invites = []; stopView(); loadError = false; }
+function stopData() { stopTeacherSubs(); stopCourseWork(); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; S.msgIn = []; S.msgOut = []; S.invites = []; stopView(); loadError = false; }
 function stopAll() {
   stopData();
   [profileUnsub, schoolUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } });
   profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = [];
 }
-const onErr = e => { console.warn('Roots load error', e); loadError = true; softRender(); };
+const onErr = e => { console.warn('Roots load error', e); if (e && e.code === 'resource-exhausted') quotaHit = true; else loadError = true; softRender(); };
 const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
 function startProfile() {
   if (profileUnsub) { try { profileUnsub(); } catch (e) {} }
   authState = 'loading'; render();
-  profileUnsub = F.onSnapshot(F.doc(fb.fs, 'users', authUser.uid), snap => {
+  profileUnsub = snap(F.doc(fb.fs, 'users', authUser.uid), snap => {
     if (!snap.exists()) { me = null; stopData(); authState = 'noProfile'; return render(); }
     const prevSid = me && me.schoolId;
     me = { id: snap.id, ...snap.data() };
@@ -482,14 +545,14 @@ function startProfile() {
     if (!me.approved) { stopData(); authState = 'pending'; return render(); }
     const wasReady = authState === 'ready';
     authState = 'ready';
-    startData();
+    startData(); if (usageNow === null) checkUsage();
     wasReady ? softRender() : render();
   }, onErr);
   // Roots owner: the security rules only let the owner list every school.
   try {
-    const u = F.onSnapshot(F.collection(fb.fs, 'schools'), s => {
+    const u = snap(F.collection(fb.fs, 'schools'), s => {
       isOwner = true; allSchools = list(s);
-      if (!unsubsOwner.dir) { unsubsOwner.dir = true; unsubsOwner.push(F.onSnapshot(F.collection(fb.fs, 'directory'), d => { allDirectory = {}; d.docs.forEach(x => { allDirectory[x.id] = x.data(); }); softRender(); }, () => {})); }
+      if (!unsubsOwner.dir) { unsubsOwner.dir = true; unsubsOwner.push(snap(F.collection(fb.fs, 'directory'), d => { allDirectory = {}; d.docs.forEach(x => { allDirectory[x.id] = x.data(); }); softRender(); }, () => {})); }
       softRender();
     }, () => { isOwner = false; });
     unsubsOwner.push(u);
@@ -499,39 +562,38 @@ const unsubsOwner = [];
 function watchSchool() {
   if (schoolUnsub) { try { schoolUnsub(); } catch (e) {} schoolUnsub = null; }
   if (!sid()) return;
-  schoolUnsub = F.onSnapshot(F.doc(fb.fs, 'schools', sid()), s => { school = s.exists() ? { id: s.id, ...s.data() } : null; softRender(); }, onErr);
+  schoolUnsub = snap(F.doc(fb.fs, 'schools', sid()), s => { school = s.exists() ? { id: s.id, ...s.data() } : null; softRender(); }, onErr);
 }
 
 function startData() {
-  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(',')].join('|');
+  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite].join('|');
   if (key === subKey) return;
   stopData(); subKey = key;
   const inSchool = F.where('schoolId', '==', sid());
   const mine = [F.where('grade', '==', me.grade), F.where('class', '==', me.class)];
-  const sub = (q, fn) => unsubs.push(F.onSnapshot(q, s => { fn(s); softRender(); }, onErr));
+  const sub = (q, fn) => unsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
   const issueSet = (name, q) => sub(q, s => { S.issueSets[name] = list(s); });
   const users = F.collection(fb.fs, 'users');
   sub(F.query(users, inSchool, F.where('role', '==', 'rep')), s => { S.reps = list(s); });
-  sub(F.query(scol('news'), F.orderBy('createdAt', 'desc'), F.limit(20)), s => { S.news = list(s); }); // newest 20 only, so reads don't grow all year
+  if (!lite) sub(F.query(scol('news'), F.orderBy('createdAt', 'desc'), F.limit(5)), s => { S.news = list(s); }); // newest 5 only, so reads don't grow all year
   if (!isRep()) {
     const msgs = F.collection(fb.fs, 'schools', sid(), 'messages');
-    sub(F.query(msgs, F.where('to', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(150)), s => { S.msgIn = list(s); });
-    sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(150)), s => { S.msgOut = list(s); });
+    sub(F.query(msgs, F.where('to', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(40)), s => { S.msgIn = list(s); });
+    sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(40)), s => { S.msgOut = list(s); });
   }
   if (isAdmin()) sub(scol('invites'), s => { S.invites = list(s); });
   if (canTeach()) {
     sub(scol('courses'), s => { S.courses = list(s); if (isTeacher()) { watchCourseWork(); watchMyStudents(); } });
     if (isAdmin()) {
-      sub(scol('assignments'), s => { S.assignments = list(s); });
-      sub(scol('submissions'), s => { S.subs = list(s); });
+      sub(F.query(scol('assignments'), ...win()), s => { S.assignments = list(s); });
     }
     if (isTeacher()) watchMyStudents();
   }
   if (isStudent()) {
     const pub = [...mine, F.where('published', '==', true)];
     sub(F.query(scol('courses'), ...pub), s => { S.courses = list(s); });
-    sub(F.query(scol('assignments'), ...pub), s => { S.assignments = list(s); });
-    sub(F.query(scol('submissions'), F.where('studentId', '==', uid())), s => { S.subs = list(s); });
+    sub(F.query(scol('assignments'), ...pub, ...win()), s => { S.assignments = list(s); });
+    sub(F.query(scol('submissions'), F.where('studentId', '==', uid()), ...win()), s => { S.subs = list(s); });
     sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
   }
   if (isParent()) (me.children || []).slice(0, 6).forEach(cid => {
@@ -542,10 +604,10 @@ function startData() {
       if (!prev || prev.grade !== k.grade || prev.class !== k.class) {
         const pub = [F.where('grade', '==', k.grade), F.where('class', '==', k.class), F.where('published', '==', true)];
         sub(F.query(scol('courses'), ...pub), s => { S.kidCourses[cid] = list(s); });
-        sub(F.query(scol('assignments'), ...pub), s => { S.kidAssign[cid] = list(s); });
+        sub(F.query(scol('assignments'), ...pub, ...win()), s => { S.kidAssign[cid] = list(s); });
       }
     });
-    sub(F.query(scol('submissions'), F.where('studentId', '==', cid)), s => { S.kidSubs[cid] = list(s); });
+    sub(F.query(scol('submissions'), F.where('studentId', '==', cid), ...win()), s => { S.kidSubs[cid] = list(s); });
     sub(F.query(scol('attendance'), F.where('studentId', '==', cid), F.where('date', '>=', attSince())), s => { S.kidAtt[cid] = list(s); });
   });
   if (isAdmin()) {
@@ -559,7 +621,7 @@ function startData() {
     issueSet('class', F.query(scol('issues'), ...mine));
     sub(F.query(scol('meetings'), ...mine), s => { S.meetings = list(s); });
     sub(F.query(scol('checks'), ...mine), s => { S.checks = {}; s.docs.forEach(d => { S.checks[d.id] = d.data(); }); });
-  } else {
+  } else if (!lite) {
     issueSet('own', F.query(scol('issues'), F.where('createdBy', '==', uid())));
     issueSet('summary', F.query(scol('issues'), ...mine, F.where('visibility', '==', 'classSummary')));
     sub(F.query(scol('meetings'), ...mine), s => { S.meetings = list(s); });
@@ -575,7 +637,7 @@ function watchMyStudents() {
   studKey = key; S.students = []; S.users = [];
   const users = F.collection(fb.fs, 'users'), base = [F.where('schoolId', '==', sid()), F.where('role', '==', 'student')];
   // With no courses yet, show the whole school's students so new sign-ups can still be approved.
-  studUnsub = F.onSnapshot(F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : [])), s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
+  studUnsub = snap(F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : [])), s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
 }
 // A teacher loads assignments and submissions for their own courses only, so a 500-student school
 // doesn't make every teacher download every submission in the school (keeps database reads low).
@@ -583,15 +645,14 @@ let workKey = null, workUnsubs = [], workParts = { a: {}, s: {} };
 function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {} }; workKey = null; }
 function watchCourseWork() {
   const ids = S.courses.filter(c => c.teacherId === uid()).map(c => c.id).sort();
-  const key = ids.join(',');
+  const key = ids.join(',') + '|' + fullYear;
   if (key === workKey) return;
   stopCourseWork(); workKey = key;
-  S.assignments = []; S.subs = [];
-  const merge = () => { S.assignments = Object.values(workParts.a).flat(); S.subs = Object.values(workParts.s).flat(); softRender(); };
+  S.assignments = [];
+  const merge = () => { S.assignments = Object.values(workParts.a).flat(); softRender(); };
   for (let i = 0; i < ids.length; i += 30) {
     const chunk = ids.slice(i, i + 30), n = i / 30;
-    workUnsubs.push(F.onSnapshot(F.query(scol('assignments'), F.where('courseId', 'in', chunk)), s => { workParts.a[n] = list(s); merge(); }, onErr));
-    workUnsubs.push(F.onSnapshot(F.query(scol('submissions'), F.where('courseId', 'in', chunk)), s => { workParts.s[n] = list(s); merge(); }, onErr));
+    workUnsubs.push(snap(F.query(scol('assignments'), F.where('courseId', 'in', chunk), ...win()), s => { workParts.a[n] = list(s); merge(); }, onErr));
   }
 }
 
@@ -901,7 +962,7 @@ function navLabel(p) {
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
 function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; }
-const viewSub = (q, fn) => viewUnsubs.push(F.onSnapshot(q, s => { fn(s); softRender(); }, onErr));
+const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
 async function ensureStudentCode(schoolId, name, g, c) {
   let code = newCode();
   for (let i = 0; i < 5; i++) { let taken = false; try { taken = (await F.getDoc(F.doc(fb.fs, 'schools', schoolId, 'studentCodes', code))).exists(); } catch (e) {} if (!taken) break; code = newCode(); }
@@ -947,13 +1008,14 @@ function editCourse(id) {
   modal(`<h2>${id === 'new' ? L('New course', 'مقرر جديد', 'Nouveau cours') : L('Edit course', 'تعديل المقرر', 'Modifier le cours')}</h2>
   ${formInput(L('Course title', 'عنوان المقرر', 'Titre du cours'), 'cTitle', c.title, 'text', 'maxlength="120"')}
   ${formArea(t('description'), 'cDesc', c.description)}
+  <div class="field"><label for="cSkills">${L('Skills this course builds — one per line', 'المهارات التي يبنيها المقرر — مهارة في كل سطر', 'Compétences du cours — une par ligne')}</label><textarea id="cSkills" placeholder="${L('Reading fluency\nTajweed rules\nVocabulary', 'الطلاقة في القراءة\nأحكام التجويد\nالمفردات', 'Lecture fluide\nRègles de tajwid\nVocabulaire')}">${esc(courseSkills(c).join('\n'))}</textarea><span class="hint">${L('Tag quizzes and rubric rows with these skills to see each student’s progress per skill.', 'اربطي الاختبارات وبنود سلّم التقدير بهذه المهارات لتري تقدّم كل طالب في كل مهارة.', 'Liez quiz et grilles à ces compétences pour suivre chaque élève.')}</span></div>
   <div class="formgrid">${formSelect(t('grade'), 'cGrade', GR(), c.grade || (grade === 'All' ? GR()[0] : grade))}${formSelect(t('class'), 'cClass', CL(), c.class || (cls === 'All' ? CL()[0] : cls))}</div>
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'cPub', ['yes', 'no'], c.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveCourse('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
 async function saveCourse(id) {
   const title = val('cTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
   closeModal();
   await guard(async () => {
     if (id === 'new') { const ref = await F.addDoc(scol('courses'), { ...d, teacherId: uid(), teacherName: me.name || '', createdAt: F.serverTimestamp() }); openCourseView(ref.id); }
@@ -1001,6 +1063,9 @@ function lessonView(c, editable) {
   ${yt ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${yt}" title="video" allowfullscreen loading="lazy"></iframe></div>` : (safeUrl(l.video) ? `<p><a href="${esc(safeUrl(l.video))}" target="_blank" rel="noopener">▶ ${L('Watch video', 'مشاهدة الفيديو', 'Voir la vidéo')}</a></p>` : '')}
   ${l.objective ? `<div class="objective">🎯 <b>${L('Goal', 'الهدف', 'Objectif')}:</b> ${esc(l.objective)}</div>` : ''}
   ${E2_STEPS().filter(s => l.e2 && l.e2[s.k]).map((s, i) => `<div class="e2step e2-${s.k}"><span class="e2num">${i + 1}</span><div><b>${s.n}</b><div>${esc(l.e2[s.k]).replace(/\n/g, '<br>')}</div></div></div>`).join('')}
+  ${(l.criteria || []).length ? `<div class="criteria"><b>${L('Success criteria', 'معايير النجاح', 'Critères de réussite')}</b>${l.criteria.map((x, i) => `<label class="crit"><input type="checkbox" ${critDone(l.id, i) ? 'checked' : ''} onchange="critTick('${esc(l.id)}',${i},this.checked)"> ${esc(x)}</label>`).join('')}<span class="hint">${L('Tick what you can do now. Only you see these ticks.', 'ضعي علامة على ما تستطيعين فعله الآن. لا يرى هذه العلامات غيرك.', 'Cochez ce que vous savez faire. Vous seul voyez ces coches.')}</span></div>` : ''}
+  ${editable && l.diff && (l.diff.support || l.diff.extension) ? `<div class="formgrid teachernote">${l.diff.support ? `<div><b>${L('Support', 'الدعم', 'Soutien')}</b><div>${esc(l.diff.support).replace(/\n/g, '<br>')}</div></div>` : ''}${l.diff.extension ? `<div><b>${L('Extension', 'الإثراء', 'Approfondissement')}</b><div>${esc(l.diff.extension).replace(/\n/g, '<br>')}</div></div>` : ''}</div>` : ''}
+  ${editable && (l.levers || []).length ? `<p class="hint">${L('Engagement levers', 'روافع الانخراط', 'Leviers')}: ${LEVERS().filter(([k]) => l.levers.includes(k)).map(([, n]) => `<span class="pill">${n}</span>`).join(' ')}</p>` : ''}
   ${l.body ? `<div class="lessonbody">${esc(l.body).replace(/\n/g, '<br>')}</div>` : ''}
   ${links ? `<h3>${L('Resources', 'المصادر', 'Ressources')}</h3><ul>${links}</ul>` : ''}
   <p><button class="secondary" onclick="setCourseTab('lessons')">← ${L('All lessons', 'كل الدروس', 'Toutes les leçons')}</button></p></div>`;
@@ -1030,7 +1095,12 @@ function editLesson(id, preset) {
   ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}
   ${formInput(L('Video link (YouTube or any link)', 'رابط الفيديو (يوتيوب أو أي رابط)', 'Lien vidéo (YouTube ou autre)'), 'lVideo', l.video || '', 'url')}
   <div class="e2edit"><div class="e2title">E² · ${L('Engaging & Effective lesson flow', 'تسلسل الدرس الجاذب والفعّال', 'Déroulé de leçon engageant et efficace')}</div>
-  ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea></div>`).join('')}</div>
+  ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea></div>`).join('')}
+  <div class="field"><label for="lCrit">${L('Success criteria — “I can…”, one per line', 'معايير النجاح — «أستطيع…»، معيار في كل سطر', 'Critères de réussite — « Je peux… », un par ligne')}</label><textarea id="lCrit" placeholder="${L('I can name the three letters by their dots', 'أستطيع تسمية الحروف الثلاثة من نقاطها', 'Je peux nommer les trois lettres')}">${esc((l.criteria || []).join('\n'))}</textarea></div>
+  <div class="e2title">${L('Differentiation (Pillar 2)', 'التمايز (الركيزة ٢)', 'Différenciation (pilier 2)')}</div>
+  <div class="formgrid"><div class="field"><label for="lSupport">${L('Support for struggling learners', 'دعم المتعثرين', 'Soutien aux élèves en difficulté')}</label><textarea id="lSupport">${esc((l.diff || {}).support || '')}</textarea></div><div class="field"><label for="lExtend">${L('Extension for advanced learners', 'إثراء للمتقدمين', 'Approfondissement')}</label><textarea id="lExtend">${esc((l.diff || {}).extension || '')}</textarea></div></div>
+  <div class="e2title">${L('Engagement levers (Pillar 3)', 'روافع الانخراط (الركيزة ٣)', 'Leviers d’engagement (pilier 3)')}</div>
+  <div class="row wrap">${LEVERS().map(([k, n]) => `<label class="chip"><input type="checkbox" id="lev_${k}" ${(l.levers || []).includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
   ${formArea(L('Extra notes for students (optional)', 'ملاحظات إضافية للطلاب (اختياري)', 'Notes supplémentaires (facultatif)'), 'lBody', l.body)}
   <div class="field"><label for="lLinks">${L('Resources — one per line: Name | https://link (slides, PDF, Drive…)', 'المصادر — سطر لكل مصدر: الاسم | https://الرابط', 'Ressources — une par ligne : Nom | https://lien')}</label><textarea id="lLinks">${esc(l.links || '')}</textarea></div>
   <div class="formgrid">${formInput(L('Order', 'الترتيب', 'Ordre'), 'lOrder', l.order ?? S_lessons.length + 1, 'number')}${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'lPub', ['yes', 'no'], l.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}</div>
@@ -1040,7 +1110,7 @@ async function saveLesson(id) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('lTitle').trim(); if (!title) return notify(t('titleReq'));
   const e2 = {}; E2_STEPS().forEach(s => { e2[s.k] = val('e2_' + s.k).slice(0, 4000); });
-  const d = { courseId: c.id, grade: c.grade, class: c.class, title: title.slice(0, 160), objective: val('lObj').slice(0, 300), e2, video: val('lVideo').trim().slice(0, 500), body: val('lBody').slice(0, 20000), links: val('lLinks').slice(0, 4000), order: Number(val('lOrder')) || 0, published: val('lPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { courseId: c.id, grade: c.grade, class: c.class, title: title.slice(0, 160), objective: val('lObj').slice(0, 300), e2, criteria: lines(val('lCrit'), 8, 200), diff: { support: val('lSupport').slice(0, 2000), extension: val('lExtend').slice(0, 2000) }, levers: LEVERS().map(([k]) => k).filter(k => document.getElementById('lev_' + k) && document.getElementById('lev_' + k).checked), video: val('lVideo').trim().slice(0, 500), body: val('lBody').slice(0, 20000), links: val('lLinks').slice(0, 4000), order: Number(val('lOrder')) || 0, published: val('lPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
   closeModal();
   await guard(() => id === 'new' ? F.addDoc(scol('lessons'), d) : F.updateDoc(sdoc('lessons', id), d));
 }
@@ -1052,7 +1122,7 @@ function assignList(c, editable) {
   return `<div class="panel">${editable ? `<div class="row space"><h2>${L('Assignments & quizzes', 'التكليفات والاختبارات', 'Devoirs et quiz')}</h2><div class="row"><button onclick="editAssign('new','task')">+ ${L('Assignment', 'تكليف', 'Devoir')}</button><button onclick="editAssign('new','quiz')">+ ${L('Quiz', 'اختبار', 'Quiz')}</button></div></div>` : ''}
   ${items.map(a => { const sub = isStudent() ? subFor(a.id, uid()) : null; const n = S.subs.filter(x => x.assignmentId === a.id).length;
     return `<div class="item lessonrow" onclick="showAssign('${esc(a.id)}')"><div class="row space"><strong>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</strong>${a.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}</div>
-    <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}${isStudent() ? ' · ' + subStatus(a, sub) : canTeach() ? ` · ${n} ${L('submitted', 'تم التسليم', 'rendus')}` : ''}</div></div>`; }).join('') || `<div class="empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`}</div>`;
+    <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}${isStudent() ? ' · ' + subStatus(a, sub) : canTeach() ? ` · ${n} ${L('submitted', 'تم التسليم', 'rendus')}` : ''}</div></div>`; }).join('') || `<div class="empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`}${histNote()}</div>`;
 }
 function subStatus(a, sub) {
   if (!sub) return isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('To do', 'مطلوب', 'À faire')}</span>`;
@@ -1094,13 +1164,14 @@ function editAssign(id, type) {
   <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}</div>
   ${quiz ? `<div class="field"><label for="aQuiz">${L('Questions', 'الأسئلة', 'Questions')}</label><textarea id="aQuiz" style="min-height:200px;font-family:ui-monospace,monospace" placeholder="Q: 2 + 2 = ?\n- 3\n* 4\n- 5\n\nQ: Capital of Egypt?\nA: Cairo">${esc(quizToText(a.questions, S_key && S_key.answers))}</textarea>
   <span class="hint">${L('Start each question with “Q:”. Options start with “-”; mark the right one with “*”. For a written answer use “A: answer”. Marking is automatic.', 'ابدئي كل سؤال بـ «Q:». الخيارات تبدأ بـ «-» وضعي «*» قبل الإجابة الصحيحة. للإجابة القصيرة اكتبي «A: الإجابة». التصحيح تلقائي.', 'Commencez chaque question par « Q: ». Options avec « - », la bonne avec « * ». Réponse courte : « A: réponse ». Correction automatique.')}</span></div>` : ''}
+  ${assignSkillFields(a, quiz)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'aPub', ['yes', 'no'], a.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveAssign('${esc(id)}','${quiz ? 'quiz' : 'task'}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button>${id !== 'new' ? `<button class="warn" onclick="deleteAssign('${esc(id)}')">${t('del')}</button>` : ''}</div>`);
 }
 async function saveAssign(id, type) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('aTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), published: val('aPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), updatedBy: uid(), updatedAt: F.serverTimestamp() };
   let key = null;
   if (type === 'quiz') {
     const pq = parseQuiz(val('aQuiz'));
@@ -1128,6 +1199,7 @@ function assignView(c, editable) {
 }
 function studentAnswer(a) {
   const sub = subFor(a.id, uid());
+  const rv = rubricView(a, sub);
   const locked = sub && sub.status === 'marked';
   const ans = (sub && sub.answers) || {};
   let form = '';
@@ -1135,9 +1207,9 @@ function studentAnswer(a) {
     ? q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${String(ans[i]) === String(j) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(o)}</label>`).join('')
     : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
   else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
-    + `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>`;
+    + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<p class="hint">${L('To hand in a photo or file, put it in Google Drive or OneDrive, share it with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
   return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.')}</div>` : ''}
-  ${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
+  ${rv}${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
 }
 async function openFile(path) {
   try { window.open(await F.getDownloadURL(F.sref(fb.st, path)), '_blank', 'noopener'); }
@@ -1153,7 +1225,7 @@ async function submitWork(aid) {
   });
   else {
     d.text = val('sText').slice(0, 8000); const l = val('sLink').trim(); d.link = safeUrl(l) ? l.slice(0, 500) : '';
-    const fe = document.getElementById('sFile'), f = fe && fe.files && fe.files[0];
+    const fe = FILES && document.getElementById('sFile'), f = fe && fe.files && fe.files[0];
     if (f) {
       if (f.size > 10 * 1024 * 1024) return notify(L('This file is larger than 10 MB.', 'الملف أكبر من ١٠ ميجابايت.', 'Fichier de plus de 10 Mo.'));
       const path = `schools/${sid()}/submissions/${aid}/${uid()}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
@@ -1163,7 +1235,7 @@ async function submitWork(aid) {
     }
   }
   const ok = await guard(() => existing ? F.updateDoc(sdoc('submissions', id), d)
-    : F.setDoc(sdoc('submissions', id), { ...d, assignmentId: aid, courseId: a.courseId, studentId: uid(), studentName: me.name || '', grade: me.grade, class: me.class, status: 'submitted', score: null, feedback: '' }));
+    : F.setDoc(sdoc('submissions', id), { ...d, dueKey: a.dueKey || dueKeyOf(a.due), assignmentId: aid, courseId: a.courseId, studentId: uid(), studentName: me.name || '', grade: me.grade, class: me.class, status: 'submitted', score: null, feedback: '' }));
   if (ok) notify(L('Submitted ✓', 'تم التسليم ✓', 'Rendu ✓'));
 }
 function autoScore(a, sub, key) {
@@ -1182,7 +1254,7 @@ function markingView(c, a, editable) {
     const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key) : null;
     return `<tr><td><strong>${esc(s.name)}</strong></td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
     <td>${sub ? (a.type === 'quiz' ? `${L('Auto', 'تلقائي', 'Auto')}: <b>${suggested ?? '—'}</b>` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
-    <td>${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
+    <td>${sub && editable && (a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
     <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
     <td>${sub && editable ? `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${esc(s.id)}')">${sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>` : ''}</td></tr>`;
   }).join('');
@@ -1193,7 +1265,9 @@ function markingView(c, a, editable) {
 async function markOne(aid, studentId) {
   const a = S.assignments.find(x => x.id === aid);
   const score = Math.max(0, Math.min(a.points || 0, Number(val('sc_' + studentId)) || 0));
-  await guard(() => F.updateDoc(sdoc('submissions', aid + '_' + studentId), { score, feedback: val('fb_' + studentId).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }));
+  const d = { score, feedback: val('fb_' + studentId).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() };
+  if ((a.rubric || []).length) d.rubric = Object.fromEntries(a.rubric.map((r, i) => [i, Number(val(`rb_${studentId}_${i}`)) || 0]).filter(([, v]) => v >= 1 && v <= 4));
+  await guard(() => F.updateDoc(sdoc('submissions', aid + '_' + studentId), d));
 }
 async function markAllQuiz(aid) {
   const a = S.assignments.find(x => x.id === aid);
@@ -1219,9 +1293,9 @@ function gradebookPage() {
     return `<tr><td><strong>${esc(s.name)}</strong></td>${cells}<td><b>${pct(got, total)}%</b></td></tr>`;
   }).join('');
   return viewTitle(navLabel('gradebook'), `${esc(c.title)} · ${esc(c.grade)} ${esc(c.class)}`, `<button class="secondary no-print" onclick="exportGradebook()">${t('export')}</button>`)
-    + `<div class="panel no-print">${pick}</div><div style="height:12px"></div>
+    + `<div class="panel no-print">${pick}<div class="row" style="margin-top:8px"><button class="${gbView === 'marks' ? '' : 'secondary'}" onclick="setGbView('marks')">${L('Marks', 'الدرجات', 'Notes')}</button><button class="${gbView === 'skills' ? '' : 'secondary'}" onclick="setGbView('skills')">🌱 ${L('Skills', 'المهارات', 'Compétences')}</button></div>${histNote()}</div><div style="height:12px"></div>` + (gbView === 'skills' ? gradebookSkills(c) : `
   <div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${as.map(a => `<th title="${esc(a.title)}">${esc(a.title.slice(0, 18))}<br><span class="hint">/${a.points || 0}</span></th>`).join('')}<th>%</th></tr></thead><tbody>${rows || `<tr><td colspan="${as.length + 2}" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</td></tr>`}</tbody></table>
-  <p class="hint">✎ ${L('submitted, not marked', 'مُسلَّم ولم يُصحَّح', 'rendu, non corrigé')} · ✗ ${L('missing (past due)', 'لم يُسلَّم (فات الموعد)', 'manquant')} · · ${L('not due yet', 'لم يحن الموعد', 'pas encore dû')}</p></div>`;
+  <p class="hint">✎ ${L('submitted, not marked', 'مُسلَّم ولم يُصحَّح', 'rendu, non corrigé')} · ✗ ${L('missing (past due)', 'لم يُسلَّم (فات الموعد)', 'manquant')} · · ${L('not due yet', 'لم يحن الموعد', 'pas encore dû')}</p></div>`);
 }
 function setGb(v) { gbCourse = v; render(); }
 function exportGradebook() {
@@ -1367,6 +1441,92 @@ async function sendMessage(to, fromModal) {
 }
 
 /* ---------- progress (student) and children (parent) ---------- */
+/* ---------- E² teaching depth: skills, rubrics, success criteria, reports ---------- */
+const lines = (v, n, len) => String(v || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, n).map(x => x.slice(0, len));
+const courseSkills = c => (c && Array.isArray(c.skills)) ? c.skills : [];
+const LEVERS = () => [['curiosity', L('Curiosity', 'الفضول', 'Curiosité')], ['participation', L('Active participation', 'المشاركة النشطة', 'Participation active')], ['purpose', L('Purpose', 'الغاية', 'Sens')], ['feedback', L('Feedback', 'التغذية الراجعة', 'Rétroaction')], ['gamification', L('Gamification', 'التلعيب', 'Ludification')], ['routine', L('Routine & novelty', 'الروتين والتجديد', 'Routine et nouveauté')]];
+// Four rubric and skill levels. The names can be changed here in one place.
+const LEVELS = () => [L('Starting', 'بداية', 'Débutant'), L('Developing', 'في تقدّم', 'En progrès'), L('Secure', 'متمكّن', 'Acquis'), L('Excelling', 'متميّز', 'Expert')];
+const lvPill = n => `<span class="lv lv${n}">${n} · ${LEVELS()[n - 1]}</span>`;
+const critKey = (lid, i) => `roots-crit-${uid()}-${lid}-${i}`;
+function critDone(lid, i) { try { return localStorage.getItem(critKey(lid, i)) === '1'; } catch (e) { return false; } }
+function critTick(lid, i, on) { try { on ? localStorage.setItem(critKey(lid, i), '1') : localStorage.removeItem(critKey(lid, i)); } catch (e) {} }
+function assignSkillFields(a, quiz) {
+  const c = S.courses.find(x => x.id === openCourse), skills = courseSkills(c);
+  const pick = skills.length ? formSelect(L('Skill this work shows (optional)', 'المهارة التي يظهرها هذا العمل (اختياري)', 'Compétence évaluée (facultatif)'), 'aSkill', ['', ...skills], a.skill || '', v => v || '—')
+    : `<input type="hidden" id="aSkill" value="${esc(a.skill || '')}"><p class="hint">${L('Add skills to the course to track progress per skill.', 'أضيفي مهارات للمقرر لمتابعة التقدّم في كل مهارة.', 'Ajoutez des compétences au cours pour les suivre.')}</p>`;
+  if (quiz) return pick;
+  return pick + `<div class="field"><label for="aRubric">${L('Rubric — one row per line: what you look for | skill (optional)', 'سلّم التقدير — بند في كل سطر: ما الذي تبحثين عنه | المهارة (اختياري)', 'Grille — une ligne par critère : critère | compétence')}</label><textarea id="aRubric" placeholder="${L('Reads every letter from its correct place | Tajweed rules\nExplains the meaning in own words', 'ينطق كل حرف من مخرجه | أحكام التجويد\nيشرح المعنى بكلماته', 'Prononce chaque lettre correctement | Tajwid\nExplique le sens')}">${esc((a.rubric || []).map(r => r.c + (r.skill ? ' | ' + r.skill : '')).join('\n'))}</textarea><span class="hint">${L('Each row is marked on 4 levels', 'يُقيَّم كل بند على ٤ مستويات', 'Chaque critère sur 4 niveaux')}: ${LEVELS().join(' · ')}. ${L('The mark is worked out from the levels.', 'تُحسب الدرجة من المستويات.', 'La note est calculée.')}</span></div>`;
+}
+function parseRubric(v) { return lines(v, 8, 240).map(x => { const [c, sk] = x.split('|'); return { c: c.trim().slice(0, 200), skill: (sk || '').trim().slice(0, 80) }; }).filter(r => r.c); }
+function rubricPicker(a, sidu, sub) {
+  const cur = (sub && sub.rubric) || {};
+  return `<div class="rubricpick">${a.rubric.map((r, i) => `<label>${esc(r.c)}<select id="rb_${esc(sidu)}_${i}" onchange="rubricScore('${esc(a.id)}','${esc(sidu)}')"><option value="">—</option>${[1, 2, 3, 4].map(n => `<option value="${n}" ${Number(cur[i]) === n ? 'selected' : ''}>${n} · ${LEVELS()[n - 1]}</option>`).join('')}</select></label>`).join('')}</div>`;
+}
+function rubricScore(aid, sidu) {
+  const a = S.assignments.find(x => x.id === aid); if (!a) return;
+  const lv = a.rubric.map((r, i) => Number(val(`rb_${sidu}_${i}`)) || 0);
+  if (lv.some(x => !x)) return;
+  const el = document.getElementById('sc_' + sidu); if (el) el.value = Math.round(lv.reduce((x, y) => x + y, 0) / (4 * lv.length) * (a.points || 0));
+}
+function rubricView(a, sub) {
+  if (!(a.rubric || []).length) return '';
+  const got = (sub && sub.status === 'marked' && sub.rubric) || {};
+  return `<div class="panel" style="margin:10px 0"><h3>${L('How this work is marked', 'كيف يُقيَّم هذا العمل', 'Comment ce travail est noté')}</h3><div class="scroll"><table><tbody>${a.rubric.map((r, i) => `<tr><td>${esc(r.c)}${r.skill ? `<div class="hint">${esc(r.skill)}</div>` : ''}</td><td>${got[i] ? lvPill(Number(got[i])) : `<span class="hint">${LEVELS().join(' · ')}</span>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+// Each skill's level is the average of the levels from rubric rows and tagged quizzes and tasks.
+function skillLevels(assigns, subs) {
+  const out = {}, add = (k, lv) => { if (!k) return; (out[k] = out[k] || { sum: 0, n: 0, list: [] }); out[k].sum += lv; out[k].n++; out[k].list.push(lv); };
+  subs.filter(x => x.status === 'marked').forEach(x => {
+    const a = assigns.find(y => y.id === x.assignmentId); if (!a) return;
+    if ((a.rubric || []).length && x.rubric) a.rubric.forEach((r, i) => { const lv = Number(x.rubric[i]); if (lv >= 1 && lv <= 4) add(r.skill || a.skill, lv); });
+    else if (a.skill && a.points) { const p = (Number(x.score) || 0) / a.points; add(a.skill, p >= 0.85 ? 4 : p >= 0.65 ? 3 : p >= 0.4 ? 2 : 1); }
+  });
+  Object.values(out).forEach(v => { v.level = Math.max(1, Math.min(4, Math.round(v.sum / v.n))); const l = v.list.slice(-3); v.trend = l.length > 1 ? Math.sign(l[l.length - 1] - l[0]) : 0; });
+  return out;
+}
+function skillsPanel(assigns, subs, courses) {
+  const sk = skillLevels(assigns, subs), names = Object.keys(sk);
+  if (!names.length) return '';
+  return `<div class="panel" style="margin-bottom:14px"><h2>🌱 ${L('Skills', 'المهارات', 'Compétences')}</h2>${names.map(k => `<div class="skillrow"><span>${esc(k)}</span><span class="skillbar"><i class="lv${sk[k].level}" style="width:${sk[k].level * 25}%"></i></span>${lvPill(sk[k].level)}<span class="hint">${sk[k].trend > 0 ? '↗' : sk[k].trend < 0 ? '↘' : ''} ${sk[k].n} ${L('pieces of work', 'أعمال', 'travaux')}</span></div>`).join('')}</div>`;
+}
+let reportFor = null;
+function openReport(id) { reportFor = id; page = 'report'; render(); window.scrollTo(0, 0); }
+function reportData(id) {
+  if (isParent()) return { k: S.kids[id], as: S.kidAssign[id] || [], subs: S.kidSubs[id] || [], att: S.kidAtt[id] || [], cs: S.kidCourses[id] || [] };
+  if (isStudent()) return { k: me, as: S.assignments, subs: S.subs, att: S.attendance, cs: S.courses };
+  const k = (S.students || []).find(x => x.id === id) || (S.users || []).find(x => x.id === id);
+  const cs = S.courses.filter(c => k && c.grade === k.grade && c.class === k.class && (isAdmin() || c.teacherId === uid()));
+  return { k, as: S.assignments.filter(a => cs.find(c => c.id === a.courseId)), subs: S.subs.filter(x => x.studentId === id), att: null, cs };
+}
+function reportPage() {
+  const r = reportData(reportFor); if (!r.k) return `<div class="panel empty">—</div>`;
+  const sk = skillLevels(r.as, r.subs), names = Object.keys(sk);
+  const strong = names.filter(k => sk[k].level >= 3), next = names.filter(k => sk[k].level <= 2);
+  const perCourse = r.cs.map(c => { const as = r.as.filter(a => a.courseId === c.id), m = r.subs.filter(x => x.status === 'marked' && as.find(a => a.id === x.assignmentId));
+    const got = m.reduce((x, y) => x + (Number(y.score) || 0), 0), poss = m.reduce((x, y) => x + ((as.find(a => a.id === y.assignmentId) || {}).points || 0), 0);
+    return `<tr><td>${esc(c.title)}</td><td>${m.length}/${as.length}</td><td><b>${poss ? pct(got, poss) + '%' : '—'}</b></td></tr>`; }).join('');
+  const present = r.att ? r.att.filter(a => a.status === 'present' || a.status === 'late').length : 0;
+  return `<div class="report"><div class="row space no-print"><button class="secondary" onclick="go('${isParent() ? 'children' : isStudent() ? 'progress' : 'gradebook'}')">← ${L('Back', 'رجوع', 'Retour')}</button><button onclick="window.print()">🖨 ${L('Print or save as PDF', 'طباعة أو حفظ PDF', 'Imprimer ou PDF')}</button></div>
+  <div class="reporthead"><img src="icons/roots-sprout.svg" width="44" height="44" alt=""><div><h1>${L('Progress report', 'تقرير التقدّم', 'Bulletin de progrès')}</h1><div>${esc(r.k.name || '')} · ${esc(r.k.grade || '')} ${esc(r.k.class || '')} · ${esc(school ? school.name : '')}</div><div class="hint">${fmtDate(today())} · ${fullYear ? L('Whole year', 'السنة كاملة', 'Année entière') : L('Last 30 days', 'آخر ٣٠ يوماً', '30 derniers jours')}</div></div></div>
+  ${histNote()}
+  <div class="cards">${r.att ? `<div class="card"><div class="metric">${r.att.length ? pct(present, r.att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')}</div></div>` : ''}<div class="card"><div class="metric">${r.subs.length}/${r.as.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div></div>
+  <div class="panel"><h2>${navLabel('courses')}</h2><table><thead><tr><th>${navLabel('courses')}</th><th>${L('Marked', 'مُصحَّح', 'Corrigés')}</th><th>${L('Average', 'المتوسط', 'Moyenne')}</th></tr></thead><tbody>${perCourse || '<tr><td colspan="3">—</td></tr>'}</tbody></table></div>
+  ${names.length ? `<div class="panel"><h2>🌱 ${L('Skills', 'المهارات', 'Compétences')}</h2>${names.map(k => `<div class="skillrow"><span>${esc(k)}</span><span class="skillbar"><i class="lv${sk[k].level}" style="width:${sk[k].level * 25}%"></i></span>${lvPill(sk[k].level)}</div>`).join('')}</div>
+  <div class="formgrid"><div class="panel"><h3>${L('Going well', 'ما يسير جيداً', 'Points forts')}</h3>${strong.map(k => `<div>✓ ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div><div class="panel"><h3>${L('Next steps', 'الخطوات القادمة', 'Prochaines étapes')}</h3>${next.map(k => `<div>→ ${L('Keep practising', 'مواصلة التدريب على', 'Continuer à pratiquer')}: ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div></div>` : ''}
+  <p class="hint">${L('Every student has the right to understand. Struggle is a signal, not a verdict.', 'لكل طالب الحق في أن يفهم. التعثّر إشارة وليس حُكماً.', 'Chaque élève a le droit de comprendre. La difficulté est un signal, pas un verdict.')} · Roots LMS · E²</p></div>`;
+}
+let gbView = 'marks';
+function setGbView(v) { gbView = v; render(); }
+function gradebookSkills(c) {
+  const roster = rosterFor(c.grade, c.class), skills = courseSkills(c);
+  const as = S.assignments.filter(a => a.courseId === c.id);
+  if (!skills.length) return `<div class="panel empty">${L('Add skills to this course (Edit course) and tag quizzes or rubric rows with them.', 'أضيفي مهارات لهذا المقرر (تعديل المقرر) واربطي بها الاختبارات أو بنود سلّم التقدير.', 'Ajoutez des compétences au cours (Modifier) et liez-les aux quiz ou grilles.')}</div>`;
+  const per = Object.fromEntries(roster.map(st => [st.id, skillLevels(as, S.subs.filter(x => x.studentId === st.id))]));
+  const support = skills.map(k => ({ k, who: roster.filter(st => per[st.id][k] && per[st.id][k].level <= 2) })).filter(x => x.who.length);
+  return `<div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${skills.map(k => `<th>${esc(k)}</th>`).join('')}<th class="no-print"></th></tr></thead><tbody>${roster.map(st => `<tr><td><strong>${esc(st.name)}</strong></td>${skills.map(k => `<td>${per[st.id][k] ? lvPill(per[st.id][k].level) : '·'}</td>`).join('')}<td class="no-print"><button class="tablebtn secondary" onclick="openReport('${esc(st.id)}')">${L('Report', 'تقرير', 'Bulletin')}</button></td></tr>`).join('')}</tbody></table></div>
+  <div class="panel" style="margin-top:12px"><h2>${L('Who needs support (Pillar 2)', 'من يحتاج دعماً (الركيزة ٢)', 'Qui a besoin de soutien (pilier 2)')}</h2><p class="hint">${L('Struggle is a signal, not a verdict. Students at Starting or Developing on a skill, so you can group them for support.', 'التعثّر إشارة وليس حُكماً. الطلاب في مستوى «بداية» أو «في تقدّم» في مهارة، لتجمعيهم للدعم.', 'La difficulté est un signal, pas un verdict.')}</p>${support.map(x => `<div class="item"><strong>${esc(x.k)}</strong><div class="hint">${x.who.map(st => esc(st.name)).join(', ')}</div></div>`).join('') || `<div class="hint">${L('Nobody below Secure yet.', 'لا أحد دون مستوى «متمكّن» حتى الآن.', 'Personne sous Acquis.')}</div>`}</div>`;
+}
 function progressTable(assigns, subs, courses) {
   const rows = assigns.slice().sort((a, b) => String(b.due || '').localeCompare(String(a.due || ''))).map(a => {
     const sub = subs.find(x => x.assignmentId === a.id), c = courses.find(x => x.id === a.courseId) || {};
@@ -1383,7 +1543,7 @@ function summaryCards(assigns, subs, att) {
   return `<div class="cards"><div class="card"><div class="metric">${poss ? pct(got, poss) + "%" : "—"}</div><div class="muted">${L('Average mark', 'متوسط الدرجات', 'Moyenne')}</div></div>
   <div class="card"><div class="metric">${subs.length}/${assigns.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div>
   <div class="card"><div class="metric">${missing}</div><div class="muted">${L('Missing', 'لم يُسلَّم', 'Manquants')}</div></div>
-  <div class="card"><div class="metric">${att.length ? pct(present, att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')} · ${L('last 60 days', 'آخر ٦٠ يوماً', '60 derniers jours')}</div></div></div>`;
+  <div class="card"><div class="metric">${att.length ? pct(present, att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')} · ${fullYear ? L('this year', 'هذا العام', 'cette année') : L('last 7 days', 'آخر ٧ أيام', '7 derniers jours')}</div></div></div>`;
 }
 function comingUp(assigns, subs, courses) {
   const now = today();
@@ -1393,7 +1553,8 @@ function comingUp(assigns, subs, courses) {
 }
 function progressPage() {
   return viewTitle(navLabel('progress'), `${esc(me.grade)} · ${esc(me.class)}`)
-    + summaryCards(S.assignments, S.subs, S.attendance) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
+    + histNote() + summaryCards(S.assignments, S.subs, S.attendance) + skillsPanel(S.assignments, S.subs, S.courses) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
+    + `<p class="no-print"><button class="secondary" onclick="openReport('${esc(uid())}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></p>`
     + (me.studentCode ? `<div class="notice">${L('Your parent can follow your progress with this code', 'يمكن لولي أمرك متابعة تقدّمك بهذا الكود', 'Votre parent peut suivre vos progrès avec ce code')}: <b class="code">${esc(me.studentCode)}</b></div>` : '');
 }
 function childrenPage() {
@@ -1401,9 +1562,9 @@ function childrenPage() {
   const linkBox = `<div class="panel"><h2>${L('Link my child', 'ربط حساب طفلي', 'Lier mon enfant')}</h2><p class="hint">${L('Your child finds their code under “My progress” in their own account.', 'يجد طفلك الكود في صفحة «تقدّمي» في حسابه.', 'Votre enfant trouve son code dans « Mes progrès ».')}</p>
   <div class="row"><input id="kidCode" placeholder="${L('Student code', 'كود الطالب', "Code de l'élève")}" maxlength="8" style="max-width:200px;text-transform:uppercase;letter-spacing:3px"><button onclick="linkChild()">${L('Link', 'ربط', 'Lier')}</button></div></div>`;
   return viewTitle(navLabel('children'), esc(school ? school.name : ''))
-    + kids.map(k => {
+    + (kids.length ? histNote() : '') + kids.map(k => {
       const as = S.kidAssign[k.id] || [], subs = S.kidSubs[k.id] || [], att = S.kidAtt[k.id] || [], cs = S.kidCourses[k.id] || [];
-      return `<div class="panel" style="margin-bottom:16px"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2>${summaryCards(as, subs, att)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
+      return `<div class="panel" style="margin-bottom:16px"><div class="row space"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2><button class="secondary no-print" onclick="openReport('${esc(k.id)}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></div>${summaryCards(as, subs, att)}${skillsPanel(as, subs, cs)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
     }).join('') + linkBox;
 }
 async function linkChild() {
@@ -1424,7 +1585,7 @@ Object.assign(window, {
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
-  submitWork, markOne, markAllQuiz, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
+  submitWork, markOne, markAllQuiz, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
 render();
