@@ -1062,7 +1062,7 @@ function lessonView(c, editable) {
   const l = S_lessons.find(x => x.id === openLesson); if (!l) return '';
   const yt = youtubeId(l.video);
   const links = String(l.links || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const parts = s.split('|'); const url = safeUrl(parts.length > 1 ? parts[1] : parts[0]); return url ? `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(parts.length > 1 ? parts[0] : url)}</a></li>` : ''; }).join('');
-  return `<div class="panel lesson"><div class="row space"><h2>${esc(l.title)}</h2>${editable ? `<div class="row"><button class="secondary" onclick="editLesson('${esc(l.id)}')">${t('edit')}</button><button class="warn" onclick="deleteLesson('${esc(l.id)}')">${t('del')}</button></div>` : ''}</div>
+  return `<div class="panel lesson"><div class="row space"><h2>${esc(l.title)}</h2>${editable ? `<div class="row"><button onclick="presentLesson('${esc(l.id)}')">▶ ${L('Present as slides', 'عرض كشرائح', 'Présenter')}</button><button class="secondary" onclick="downloadLessonPptx('${esc(l.id)}')">⬇ PowerPoint</button><button class="secondary" onclick="editLesson('${esc(l.id)}')">${t('edit')}</button><button class="warn" onclick="deleteLesson('${esc(l.id)}')">${t('del')}</button></div>` : ''}</div>
   ${yt ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${yt}" title="video" allowfullscreen loading="lazy"></iframe></div>` : (safeUrl(l.video) ? `<p><a href="${esc(safeUrl(l.video))}" target="_blank" rel="noopener">▶ ${L('Watch video', 'مشاهدة الفيديو', 'Voir la vidéo')}</a></p>` : '')}
   ${l.objective ? `<div class="objective">🎯 <b>${L('Goal', 'الهدف', 'Objectif')}:</b> ${esc(l.objective)}</div>` : ''}
   ${E2_STEPS().filter(s => l.e2 && l.e2[s.k]).map((s, i) => `<div class="e2step e2-${s.k}"><span class="e2num">${i + 1}</span><div><b>${s.n}</b><div>${esc(l.e2[s.k]).replace(/\n/g, '<br>')}</div></div></div>`).join('')}
@@ -1105,13 +1105,13 @@ function editLesson(id, preset) {
   ${formInput(t('title'), 'lTitle', l.title, 'text', 'maxlength="160"')}
   ${id === 'new' && !preset ? formSelect(L('Start from an E² example (optional)', 'ابدئي من نموذج E² (اختياري)', 'Partir d’un exemple E² (facultatif)'), 'lStarter', ['', ...E2_STARTERS.map(s => s.id)], '', v => v ? E2_STARTERS.find(s => s.id === v).t : '—', 'onchange="applyStarter(this.value)"') : ''}
   ${unitField('lUnit', l.unit)}
-  ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}
+  ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}${idea('lObj', 'objective', 'replace')}
   ${formInput(L('Video link (YouTube or any link)', 'رابط الفيديو (يوتيوب أو أي رابط)', 'Lien vidéo (YouTube ou autre)'), 'lVideo', l.video || '', 'url')}
   <div class="e2edit"><div class="e2title">E² · ${L('Engaging & Effective lesson flow', 'تسلسل الدرس الجاذب والفعّال', 'Déroulé de leçon engageant et efficace')}</div>
   ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea><div class="ideas">${(E2_IDEAS[s.k] || []).map((x, i) => `<button type="button" class="idea" onclick="useIdea('${s.k}',${i})">+ ${esc(x)}</button>`).join('')}</div></div>`).join('')}
-  <div class="field"><label for="lCrit">${L('Success criteria — “I can…”, one per line', 'معايير النجاح — «أستطيع…»، معيار في كل سطر', 'Critères de réussite — « Je peux… », un par ligne')}</label><textarea id="lCrit" placeholder="${L('I can name the three letters by their dots', 'أستطيع تسمية الحروف الثلاثة من نقاطها', 'Je peux nommer les trois lettres')}">${esc((l.criteria || []).join('\n'))}</textarea></div>
+  <div class="field"><label for="lCrit">${L('Success criteria — “I can…”, one per line', 'معايير النجاح — «أستطيع…»، معيار في كل سطر', 'Critères de réussite — « Je peux… », un par ligne')}</label>${idea('lCrit', 'criteria')}<textarea id="lCrit" placeholder="${L('I can name the three letters by their dots', 'أستطيع تسمية الحروف الثلاثة من نقاطها', 'Je peux nommer les trois lettres')}">${esc((l.criteria || []).join('\n'))}</textarea></div>
   <div class="e2title">${L('Differentiation (Pillar 2)', 'التمايز (الركيزة ٢)', 'Différenciation (pilier 2)')}</div>
-  <div class="formgrid"><div class="field"><label for="lSupport">${L('Support for struggling learners', 'دعم المتعثرين', 'Soutien aux élèves en difficulté')}</label><textarea id="lSupport">${esc((l.diff || {}).support || '')}</textarea></div><div class="field"><label for="lExtend">${L('Extension for advanced learners', 'إثراء للمتقدمين', 'Approfondissement')}</label><textarea id="lExtend">${esc((l.diff || {}).extension || '')}</textarea></div></div>
+  <div class="formgrid"><div class="field"><label for="lSupport">${L('Support for struggling learners', 'دعم المتعثرين', 'Soutien aux élèves en difficulté')}</label>${idea('lSupport', 'support')}<textarea id="lSupport">${esc((l.diff || {}).support || '')}</textarea></div><div class="field"><label for="lExtend">${L('Extension for advanced learners', 'إثراء للمتقدمين', 'Approfondissement')}</label>${idea('lExtend', 'extension')}<textarea id="lExtend">${esc((l.diff || {}).extension || '')}</textarea></div></div>
   <div class="e2title">${L('Engagement levers (Pillar 3)', 'روافع الانخراط (الركيزة ٣)', 'Leviers d’engagement (pilier 3)')}</div>
   <div class="row wrap">${LEVERS().map(([k, n]) => `<label class="chip"><input type="checkbox" id="lev_${k}" ${(l.levers || []).includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div></div>
   ${formArea(L('Extra notes for students (optional)', 'ملاحظات إضافية للطلاب (اختياري)', 'Notes supplémentaires (facultatif)'), 'lBody', l.body)}
@@ -1174,6 +1174,7 @@ function editAssign(id, type) {
   modal(`<h2>${quiz ? L('Quiz', 'اختبار', 'Quiz') : L('Assignment', 'تكليف', 'Devoir')}</h2>
   ${formInput(t('title'), 'aTitle', a.title, 'text', 'maxlength="160"')}
   ${unitField('aUnit', a.unit)}
+  ${quiz ? '' : `<div class="field"><label>${L('Activity type (fills in the instructions)', 'نوع النشاط (يملأ التعليمات)', 'Type d’activité')}</label>${idea('aInstr', 'activity', 'replace')}</div>`}
   ${formArea(L('Instructions', 'التعليمات', 'Consignes'), 'aInstr', a.instructions)}
   <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}</div>
   ${quiz ? quizBuilder(a) : tailoredFields(a)}
@@ -1525,6 +1526,99 @@ function homePage() {
     <div class="panel"><h2>${navLabel('news')}</h2>${news.map(newsCard).join('') || `<div class="hint">—</div>`}</div>
   </div></div>`;
 }
+/* ---------- suggestion dropdowns (phrases from the E² Teaching Framework where noted) ---------- */
+const IDEAS = {
+  // E² Teaching Framework: Lesson Information · Learning Objectives
+  objective: ['SWBAT explain the concept in their own words and give one real-life example.', 'SWBAT solve 5 problems independently and check their reasoning.', 'SWBAT recite the passage with correct tajwīd and name one adab from it.', 'SWBAT design a small experiment and predict its outcome.', 'SWBAT name where this knowledge points back to its Source.'],
+  // E² Teaching Framework: Assessment · Success Criteria
+  criteria: ['I can explain the concept in my own words with one example.', 'I can solve 4 of 5 problems correctly without help.', 'I can recite/read with no major errors and explain one meaning.', 'I can teach this idea to a younger student in 3 sentences.', 'I can name one of Allah’s Names that this points to.'],
+  // E² Teaching Framework: Differentiation (Pillar 2)
+  support: ['Provide a worked example next to the practice problems.', 'Reduce the number of items but keep the cognitive level the same.', 'Sentence stems for written responses: "This works because…"', 'Pair with a thoughtful peer who explains, not just tells the answer.', 'Confer 1:1 for two minutes during independent practice.'],
+  extension: ['A challenge problem that requires applying the idea in a new domain.', '"Teach back" task: write a 4-step explanation a younger student could follow.', 'Open-ended investigation with multiple valid answers.', 'Connect today’s topic to a historical Muslim scholar who worked on it.'],
+  rubric: ['Reads every letter from its correct place | Tajweed rules', 'Applies this week’s tajweed rule correctly | Tajweed rules', 'Recites smoothly without long pauses | Fluent recitation', 'Explains the meaning in own words | Understanding meaning', 'Writes complete sentences with correct spelling | Writing', 'Uses the new words correctly | Vocabulary', 'Gives one real-life example | Understanding', 'Work is complete and handed in on time | Organisation']
+};
+const ACTIVITIES = () => [
+  [L('Recitation recording', 'تسجيل تلاوة', 'Enregistrement de récitation'), L('Record yourself reciting [passage] slowly and clearly. Share the recording link here.', 'سجّل تلاوتك لـ [المقطع] بتأنٍّ ووضوح، وضع رابط التسجيل هنا.', 'Enregistrez votre récitation de [passage] et collez le lien ici.')],
+  [L('Find and sort', 'ابحث وصنّف', 'Trouver et classer'), L('Find [number] examples of [rule or idea] in [text] and sort them into groups. Explain one of them.', 'ابحث عن [عدد] أمثلة على [القاعدة أو الفكرة] في [النص] وصنّفها في مجموعات، واشرح مثالاً واحداً.', 'Trouvez [nombre] exemples de [règle] dans [texte] et classez-les.')],
+  [L('Write and explain', 'اكتب واشرح', 'Écrire et expliquer'), L('Write [number] sentences explaining [topic] in your own words, with one example.', 'اكتب [عدد] جمل تشرح فيها [الموضوع] بكلماتك مع مثال واحد.', 'Écrivez [nombre] phrases pour expliquer [sujet] avec un exemple.')],
+  [L('Worksheet', 'ورقة عمل', 'Fiche d’exercices'), L('Complete the worksheet, then check your answers against today’s success criteria.', 'أكمل ورقة العمل، ثم راجع إجاباتك بمعايير النجاح لدرس اليوم.', 'Complétez la fiche puis vérifiez avec les critères de réussite.')],
+  [L('Teach back', 'علّم غيرك', 'Expliquer à un autre'), L('Teach back: write a 4-step explanation a younger student could follow.', 'اكتب شرحاً من ٤ خطوات يستطيع طالب أصغر منك أن يتبعه.', 'Écrivez une explication en 4 étapes pour un plus jeune.')],
+  [L('Real-life connection', 'ربط بالحياة', 'Lien avec la vie'), L('Find where [topic] appears at home, in the masjid or in the market. Describe what you saw in 3 sentences.', 'ابحث أين يظهر [الموضوع] في البيت أو المسجد أو السوق، وصف ما رأيته في ٣ جمل.', 'Trouvez [sujet] à la maison, à la mosquée ou au marché.')],
+  [L('Reflection 3-2-1', 'تأمّل ٣-٢-١', 'Réflexion 3-2-1'), L('3-2-1: 3 things I learned, 2 questions I have, 1 thing I’ll try.', '٣-٢-١: ٣ أشياء تعلّمتها، سؤالان لديّ، شيء واحد سأجرّبه.', '3-2-1 : 3 choses apprises, 2 questions, 1 chose à essayer.')],
+  [L('Creative project', 'مشروع إبداعي', 'Projet créatif'), L('Make a poster, drawing or short video that shows [topic]. Add one sentence that explains it.', 'اصنع ملصقاً أو رسماً أو فيديو قصيراً يوضّح [الموضوع]، وأضف جملة تشرحه.', 'Faites une affiche, un dessin ou une courte vidéo sur [sujet].')]
+];
+function ideaSelect(target, list, mode) {
+  return `<select class="suggest" onchange="pickIdea(this,'${target}','${mode || 'line'}')"><option value="">💡 ${L('Ideas…', 'أفكار…', 'Idées…')}</option>${list.map((x, i) => `<option value="${i}">${esc(Array.isArray(x) ? x[0] : x)}</option>`).join('')}</select>`;
+}
+const IDEA_LISTS = () => ({ objective: IDEAS.objective, criteria: IDEAS.criteria, support: IDEAS.support, extension: IDEAS.extension, rubric: IDEAS.rubric, activity: ACTIVITIES() });
+let ideaListFor = {};
+function pickIdea(sel, target, mode) {
+  const el = document.getElementById(target), key = sel.dataset.list || ideaListFor[target], list = IDEA_LISTS()[key] || [], x = list[Number(sel.value)];
+  sel.value = ''; if (!el || x == null) return;
+  const v = Array.isArray(x) ? x[1] : x;
+  if (mode === 'replace' || !el.value.trim()) el.value = v; else el.value = el.value.replace(/\s+$/, '') + '\n' + v;
+  el.focus();
+}
+const idea = (target, key, mode) => { ideaListFor[target] = key; return ideaSelect(target, IDEA_LISTS()[key], mode); };
+
+/* ---------- lesson to slides (present in the browser, print to PDF, or download PowerPoint) ---------- */
+function lessonSlidesData(l) {
+  const c = S.courses.find(x => x.id === l.courseId) || {};
+  const steps = E2_STEPS().filter(s => l.e2 && l.e2[s.k]).map((s, i) => ({ kind: 'step', n: i + 1, title: s.n, body: l.e2[s.k] }));
+  const notes = [l.diff && l.diff.support ? L('Support', 'الدعم', 'Soutien') + ': ' + l.diff.support : '', l.diff && l.diff.extension ? L('Extension', 'الإثراء', 'Approfondissement') + ': ' + l.diff.extension : ''].filter(Boolean).join('\n');
+  const slides = [{ kind: 'title', title: l.title, sub: [c.title, l.unit].filter(Boolean).join(' · '), body: l.objective ? L('Today’s goal', 'هدف اليوم', 'Objectif du jour') + ': ' + l.objective : '' }];
+  if ((l.criteria || []).length) slides.push({ kind: 'list', title: L('Success criteria', 'معايير النجاح', 'Critères de réussite'), items: l.criteria });
+  steps.forEach(st => slides.push({ ...st, notes: st.title === L('Practice', 'التطبيق', 'Pratiquer') ? notes : '' }));
+  const links = String(l.links || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => { const p = x.split('|'); return p.length > 1 ? `${p[0].trim()}: ${p[1].trim()}` : x; });
+  if (l.video) links.unshift(L('Video', 'فيديو', 'Vidéo') + ': ' + l.video);
+  if (links.length) slides.push({ kind: 'list', title: L('Resources', 'المصادر', 'Ressources'), items: links });
+  return { slides, course: c.title || '', teacher: c.teacherName || '' };
+}
+function presentLesson(id) {
+  const l = S_lessons.find(x => x.id === id); if (!l) return;
+  const { slides } = lessonSlidesData(l);
+  const h = x => esc(String(x || '')).replace(/\n/g, '<br>');
+  const html = `<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(l.title)}</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0f1d33;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
+.s{width:100vw;height:100vh;display:none;align-items:center;justify-content:center;padding:3vh 3vw}.s.on{display:flex}
+.c{width:min(96vw,170vh);aspect-ratio:16/9;background:#fff;border-radius:18px;position:relative;overflow:hidden;padding:6% 7%;display:flex;flex-direction:column;justify-content:center}
+.c:before{content:'';position:absolute;inset:0 0 auto 0;height:12px;background:linear-gradient(90deg,#1e365f 0 50%,#f5c242 50% 70%,#2f8f5b 70% 85%,#e0705a 85%)}
+h1{color:#1e365f;font-size:clamp(28px,5vw,64px);margin:0 0 .3em}h2{color:#1e365f;font-size:clamp(22px,3.4vw,46px);margin:0 0 .5em}
+.sub{color:#2f8f5b;font-weight:700;font-size:clamp(14px,1.8vw,24px);margin-bottom:1em}.b{color:#1c2738;font-size:clamp(16px,2.4vw,34px);line-height:1.45}
+.n{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#1e365f;color:#f5c242;margin-inline-end:.4em}
+ul{margin:0;padding-inline-start:1.2em}li{margin:.35em 0}.title{background:#1e365f}.title h1{color:#fff}.title .b{color:#e7eef8}.title .sub{color:#f5c242}
+.f{position:absolute;bottom:3%;inset-inline:7%;display:flex;justify-content:space-between;color:#8a97ab;font-size:clamp(10px,1.1vw,15px)}.title .f{color:#b9c6da}
+.nav{position:fixed;bottom:14px;inset-inline-end:18px;color:#b9c6da;font:13px system-ui}
+@media print{@page{size:landscape;margin:0}body{background:#fff}.s{display:flex!important;height:100vh;page-break-after:always;padding:0}.c{width:100vw;border-radius:0}.nav{display:none}}
+</style></head><body>${slides.map((sl, i) => `<section class="s${i ? '' : ' on'}"><div class="c${sl.kind === 'title' ? ' title' : ''}" dir="auto">
+${sl.kind === 'title' ? `<h1>${h(sl.title)}</h1><div class="sub">${h(sl.sub)}</div><div class="b">${h(sl.body)}</div>`
+  : sl.kind === 'step' ? `<h2><span class="n">${sl.n}</span>${h(sl.title)}</h2><div class="b">${h(sl.body)}</div>`
+  : `<h2>${h(sl.title)}</h2><ul class="b">${sl.items.map(x => `<li>${h(x)}</li>`).join('')}</ul>`}
+<div class="f"><span>Roots LMS · E²</span><span>${i + 1} / ${slides.length}</span></div></div></section>`).join('')}
+<div class="nav">← → ${L('to move · P to print or save as PDF', 'للتنقل · P للطباعة أو الحفظ PDF', 'pour naviguer · P pour imprimer')}</div>
+<script>let i=0;const s=[...document.querySelectorAll('.s')];const go=d=>{s[i].classList.remove('on');i=Math.max(0,Math.min(s.length-1,i+d));s[i].classList.add('on')};
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key))go(document.dir==='rtl'?-1:1);if(['ArrowLeft','PageUp'].includes(e.key))go(document.dir==='rtl'?1:-1);if(e.key==='p'||e.key==='P')print();if(e.key==='f')document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()});
+addEventListener('click',e=>go(e.clientX<innerWidth/3?-1:1));<\/script></body></html>`;
+  const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
+  if (!w) notify(L('Allow pop-ups for this site to open the slides.', 'اسمحي بالنوافذ المنبثقة لهذا الموقع لفتح الشرائح.', 'Autorisez les fenêtres pour ouvrir les diapositives.'));
+}
+async function downloadLessonPptx(id) {
+  const l = S_lessons.find(x => x.id === id); if (!l) return;
+  notify(L('Preparing your slides…', 'جارٍ تجهيز الشرائح…', 'Préparation des diapositives…'));
+  let Pptx; try { Pptx = (await import(new URL('./pptx.js', location.href).href)).default; } catch (e) { console.warn(e); return notify(L('The slides could not be prepared. Try again in a moment.', 'تعذّر تجهيز الشرائح. حاولي مرة أخرى.', 'Impossible de préparer les diapositives.')); }
+  const { slides } = lessonSlidesData(l), p = new Pptx(); p.layout = 'LAYOUT_WIDE'; p.title = l.title;
+  const rtl = lang === 'ar', bar = sl => { sl.addShape(p.ShapeType.rect, { x: 0, y: 0, w: 6.67, h: 0.12, fill: { color: '1E365F' } }); sl.addShape(p.ShapeType.rect, { x: 6.67, y: 0, w: 2.67, h: 0.12, fill: { color: 'F5C242' } }); sl.addShape(p.ShapeType.rect, { x: 9.33, y: 0, w: 2, h: 0.12, fill: { color: '2F8F5B' } }); sl.addShape(p.ShapeType.rect, { x: 11.33, y: 0, w: 2, h: 0.12, fill: { color: 'E0705A' } }); };
+  slides.forEach((d, i) => {
+    const sl = p.addSlide(); bar(sl);
+    const foot = { x: 0.6, y: 7.0, w: 12.1, h: 0.3, fontSize: 11, color: '8A97AB' };
+    if (d.kind === 'title') { sl.background = { color: '1E365F' }; sl.addText(d.title, { x: 0.8, y: 2.0, w: 11.7, h: 1.4, fontSize: 44, bold: true, color: 'FFFFFF', rtlMode: rtl }); sl.addText(d.sub || '', { x: 0.8, y: 3.4, w: 11.7, h: 0.6, fontSize: 20, bold: true, color: 'F5C242', rtlMode: rtl }); sl.addText(d.body || '', { x: 0.8, y: 4.2, w: 11.7, h: 1.6, fontSize: 24, color: 'E7EEF8', rtlMode: rtl, valign: 'top' }); }
+    else if (d.kind === 'step') { sl.addText(`${d.n}  ${d.title}`, { x: 0.8, y: 0.6, w: 11.7, h: 1, fontSize: 36, bold: true, color: '1E365F', rtlMode: rtl }); sl.addText(d.body, { x: 0.8, y: 1.8, w: 11.7, h: 4.8, fontSize: 26, color: '1C2738', valign: 'top', rtlMode: rtl }); }
+    else { sl.addText(d.title, { x: 0.8, y: 0.6, w: 11.7, h: 1, fontSize: 36, bold: true, color: '1E365F', rtlMode: rtl }); sl.addText(d.items.map(x => ({ text: x, options: { bullet: true, breakLine: true } })), { x: 0.8, y: 1.8, w: 11.7, h: 4.8, fontSize: 24, color: '1C2738', valign: 'top', rtlMode: rtl }); }
+    sl.addText(`Roots LMS · E²    ${i + 1} / ${slides.length}`, d.kind === 'title' ? { ...foot, color: 'B9C6DA' } : foot);
+    if (d.notes) sl.addNotes(d.notes);
+  });
+  await p.writeFile({ fileName: (l.title || 'lesson').replace(/[\\/:*?"<>|]+/g, '').slice(0, 80) + '.pptx' });
+}
 /* ---------- quiz builder and tailored versions (E² Pillar 2) ---------- */
 function quizBuilder(a) {
   const key = (a.id && S_key && S_key.answers) || [];
@@ -1557,9 +1651,9 @@ function readQuizBuilder() {
 function tailoredFields(a) {
   const v = a.versions || {};
   return `<div class="e2edit"><div class="e2title">${L('Tailored versions (E² Pillar 2, optional)', 'نسخ مُكيَّفة (الركيزة ٢ في E²، اختياري)', 'Versions adaptées (pilier 2, facultatif)')}</div>
-  <p class="hint">${L('Pick a skill above. Students at Starting or Developing on it see the support version, students at Excelling see the extension, and everyone else sees the main instructions. Students only see their own version.', 'اختاري مهارة في الأعلى. يرى الطلاب في مستوى «بداية» أو «في تقدّم» نسخة الدعم، ويرى المتميزون نسخة الإثراء، ويرى الباقون التعليمات الأساسية. لا يرى الطالب إلا نسخته.', 'Choisissez une compétence. Chaque élève ne voit que sa version.')}</p>
-  <div class="formgrid"><div class="field"><label for="aSupport">${L('Support version', 'نسخة الدعم', 'Version soutien')}</label><textarea id="aSupport" placeholder="${L('e.g. Recite the first verse only, with the colour chart', 'مثال: اقرأ الآية الأولى فقط مع لوحة الألوان', 'ex. Le premier verset seulement')}">${esc(v.support || '')}</textarea></div>
-  <div class="field"><label for="aExtend">${L('Extension version', 'نسخة الإثراء', 'Version approfondissement')}</label><textarea id="aExtend" placeholder="${L('e.g. Find two more examples in Juz Amma and explain them', 'مثال: ابحث عن مثالين آخرين في جزء عمّ واشرحهما', 'ex. Trouvez deux autres exemples')}">${esc(v.extension || '')}</textarea></div></div></div>`;
+  <p class="hint">${L('Pick a skill above. Students at Starting or Developing on it see the support version, students at Excelling see the extension, and everyone else sees the main instructions. Students only see their own version. Every version is marked out of the same points and rubric, so each student’s percentage counts the same in the gradebook.', 'اختاري مهارة في الأعلى. يرى الطلاب في مستوى «بداية» أو «في تقدّم» نسخة الدعم، ويرى المتميزون نسخة الإثراء، ويرى الباقون التعليمات الأساسية. لا يرى الطالب إلا نسخته. تُقيَّم كل النسخ من الدرجة نفسها وبسلّم التقدير نفسه، فتتساوى نسب الطلاب في سجل الدرجات.', 'Choisissez une compétence. Chaque élève ne voit que sa version.')}</p>
+  <div class="formgrid"><div class="field"><label for="aSupport">${L('Support version', 'نسخة الدعم', 'Version soutien')}</label>${idea('aSupport', 'support')}<textarea id="aSupport" placeholder="${L('e.g. Recite the first verse only, with the colour chart', 'مثال: اقرأ الآية الأولى فقط مع لوحة الألوان', 'ex. Le premier verset seulement')}">${esc(v.support || '')}</textarea></div>
+  <div class="field"><label for="aExtend">${L('Extension version', 'نسخة الإثراء', 'Version approfondissement')}</label>${idea('aExtend', 'extension')}<textarea id="aExtend" placeholder="${L('e.g. Find two more examples in Juz Amma and explain them', 'مثال: ابحث عن مثالين آخرين في جزء عمّ واشرحهما', 'ex. Trouvez deux autres exemples')}">${esc(v.extension || '')}</textarea></div></div></div>`;
 }
 // Which version a student gets, from their own level on the assignment's skill.
 function versionFor(a, assigns, subs) {
@@ -1589,7 +1683,7 @@ function assignSkillFields(a, quiz) {
   const pick = skills.length ? formSelect(L('Skill this work shows (optional)', 'المهارة التي يظهرها هذا العمل (اختياري)', 'Compétence évaluée (facultatif)'), 'aSkill', ['', ...skills], a.skill || '', v => v || '—')
     : `<input type="hidden" id="aSkill" value="${esc(a.skill || '')}"><p class="hint">${L('Add skills to the course to track progress per skill.', 'أضيفي مهارات للمقرر لمتابعة التقدّم في كل مهارة.', 'Ajoutez des compétences au cours pour les suivre.')}</p>`;
   if (quiz) return pick;
-  return pick + `<div class="field"><label for="aRubric">${L('Rubric — one row per line: what you look for | skill (optional)', 'سلّم التقدير — بند في كل سطر: ما الذي تبحثين عنه | المهارة (اختياري)', 'Grille — une ligne par critère : critère | compétence')}</label><textarea id="aRubric" placeholder="${L('Reads every letter from its correct place | Tajweed rules\nExplains the meaning in own words', 'ينطق كل حرف من مخرجه | أحكام التجويد\nيشرح المعنى بكلماته', 'Prononce chaque lettre correctement | Tajwid\nExplique le sens')}">${esc((a.rubric || []).map(r => r.c + (r.skill ? ' | ' + r.skill : '')).join('\n'))}</textarea><span class="hint">${L('Each row is marked on 4 levels', 'يُقيَّم كل بند على ٤ مستويات', 'Chaque critère sur 4 niveaux')}: ${LEVELS().join(' · ')}. ${L('The mark is worked out from the levels.', 'تُحسب الدرجة من المستويات.', 'La note est calculée.')}</span></div>`;
+  return pick + `<div class="field"><label for="aRubric">${L('Rubric — one row per line: what you look for | skill (optional)', 'سلّم التقدير — بند في كل سطر: ما الذي تبحثين عنه | المهارة (اختياري)', 'Grille — une ligne par critère : critère | compétence')}</label>${idea('aRubric', 'rubric')}<textarea id="aRubric" placeholder="${L('Reads every letter from its correct place | Tajweed rules\nExplains the meaning in own words', 'ينطق كل حرف من مخرجه | أحكام التجويد\nيشرح المعنى بكلماته', 'Prononce chaque lettre correctement | Tajwid\nExplique le sens')}">${esc((a.rubric || []).map(r => r.c + (r.skill ? ' | ' + r.skill : '')).join('\n'))}</textarea><span class="hint">${L('Each row is marked on 4 levels', 'يُقيَّم كل بند على ٤ مستويات', 'Chaque critère sur 4 niveaux')}: ${LEVELS().join(' · ')}. ${L('The mark is worked out from the levels.', 'تُحسب الدرجة من المستويات.', 'La note est calculée.')}</span></div>`;
 }
 function parseRubric(v) { return lines(v, 8, 240).map(x => { const [c, sk] = x.split('|'); return { c: c.trim().slice(0, 200), skill: (sk || '').trim().slice(0, 80) }; }).filter(r => r.c); }
 function rubricPicker(a, sidu, sub) {
@@ -1718,7 +1812,7 @@ Object.assign(window, {
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
-  submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
+  submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
 render();
