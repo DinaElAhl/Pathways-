@@ -208,16 +208,16 @@ const sdoc = (name, id) => F.doc(fb.fs, 'schools', sid(), name, id);
 const joinUrl = code => location.origin + location.pathname + '?join=' + code;
 function pagesFor() {
   let p;
-  if (isAdmin()) p = ['home', 'dashboard', 'courses', 'gradebook', 'attendance', 'timetable', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
-  else if (isTeacher()) p = ['home', 'courses', 'timetable', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'members'];
-  else if (isStudent()) p = ['home', 'timetable', 'courses', 'progress', 'calendar', 'inbox', 'news'];
+  if (isAdmin()) p = ['home', 'dashboard', 'courses', 'gradebook', 'attendance', 'timetable', 'recordings', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
+  else if (isTeacher()) p = ['home', 'courses', 'timetable', 'recordings', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'members'];
+  else if (isStudent()) p = ['home', 'timetable', 'recordings', 'courses', 'progress', 'calendar', 'inbox', 'news'];
   else if (isRep()) p = ['dashboard', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports'];
-  else p = ['home', 'children', 'timetable', 'calendar', 'inbox', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
+  else p = ['home', 'children', 'timetable', 'recordings', 'calendar', 'inbox', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
   p.push('account');
   if (isOwner) p.push('schools');
   return p;
 }
-const ICONS = { timetable: '🎥', home: '⌂', report: '▤', calendar: '📅', inbox: '✉', courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
+const ICONS = { timetable: '🗓', recordings: '🎥', home: '⌂', report: '▤', calendar: '📅', inbox: '✉', courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
 
 /* ---------- dialogs ---------- */
 function modal(html) { const m = document.getElementById('cvModal'); m.innerHTML = '<div class="cvbox">' + html + '</div>'; m.style.display = 'flex'; }
@@ -279,7 +279,7 @@ function render() {
   if (page === 'course' && !openCourse) page = pagesFor()[0];
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
-  const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
+  const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
   root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
   <div><main id="app">${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Roots LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
@@ -961,12 +961,12 @@ function navLabel(p) {
     home: L('Home', 'الرئيسية', 'Accueil'), calendar: L('Calendar', 'التقويم', 'Calendrier'), inbox: L('Messages', 'الرسائل', 'Messages') + (unreadCount() ? ` (${unreadCount()})` : ''),
     courses: L('Courses', 'المقررات', 'Cours'), gradebook: L('Gradebook', 'سجل الدرجات', 'Carnet de notes'),
     attendance: L('Attendance', 'الحضور', 'Présences'), news: L('Announcements', 'الإعلانات', 'Annonces'),
-    progress: L('My progress', 'تقدّمي', 'Mes progrès'), children: L('My children', 'أبنائي', 'Mes enfants'), timetable: ttLabel() + (liveNow().length ? ' 🔴' : '')
+    progress: L('My progress', 'تقدّمي', 'Mes progrès'), children: L('My children', 'أبنائي', 'Mes enfants'), timetable: ttLabel() + (liveNow().length ? ' 🔴' : ''), recordings: L('Recordings', 'التسجيلات', 'Enregistrements')
   };
   return n[p] || t(p);
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
-function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; }
+function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; }
 const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
 async function ensureStudentCode(schoolId, name, g, c) {
   let code = newCode();
@@ -1863,6 +1863,7 @@ async function joinLive(id, d) {
 }
 function weekDates() { const b = new Date(); b.setHours(12, 0, 0, 0); b.setDate(b.getDate() + ttWeek * 7); return DAY_KEYS.map(i => { const d = new Date(b); d.setDate(b.getDate() + i); return ymd(d); }); }
 function timetablePage() {
+  ensureRecSub();
   const dates = weekDates(), now = localToday();
   const head = viewTitle(ttLabel(), L('Live classes and your weekly timetable', 'الحصص المباشرة وجدولك الأسبوعي', 'Cours en direct et emploi du temps'),
     `<div class="row">${canTeach() ? `<button onclick="scheduleClass()">＋ ${L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</button>` : ''}<button class="secondary" onclick="downloadIcs()">⤓ ${L('Add to my phone calendar', 'إضافة إلى تقويم هاتفي', 'Ajouter à mon agenda')}</button><button class="secondary" onclick="enableReminders()">🔔 ${L('Turn on reminders', 'تفعيل التنبيهات', 'Activer les rappels')}</button></div>`);
@@ -1871,7 +1872,7 @@ function timetablePage() {
     return `<div class="panel ttday"><h3>${d === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
       ${sl.map(x => { const st = slotState(x, d), c = ttCourse(x); return `<div class="ttslot"><span class="tttime" style="border-color:${courseColor(c.id ? c : { id: x.courseId })}">${fmtTime(x.start)}<small>${Number(x.minutes) || 45} ${L('min', 'د', 'min')}</small></span>
         <div class="ttbody"><b>${x.mode === 'room' ? '🏫' : '🎥'} ${esc(ttTitle(x))}</b><div class="hint">${esc(x.grade)} ${esc(x.class)} · ${esc(x.teacherName || '')}${x.mode === 'room' && x.room ? ' · ' + esc(x.room) : ''}${x.repeat === 'once' ? '' : ' · ' + L('every week', 'كل أسبوع', 'chaque semaine')}</div></div>
-        <div class="row">${joinButton(x, d, st)}${canTeach() ? `${x.mode !== 'room' ? `<button class="tablebtn secondary" onclick="whoJoined('${esc(x.id)}','${d}')">${L('Who joined', 'من حضر', 'Présents')}</button>` : ''}<button class="tablebtn secondary" onclick="scheduleClass('${esc(x.id)}')">${t('edit')}</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('');
+        <div class="row">${joinButton(x, d, st)}${slotRecording(x, d, st)}${canTeach() ? `${x.mode !== 'room' ? `<button class="tablebtn secondary" onclick="whoJoined('${esc(x.id)}','${d}')">${L('Who joined', 'من حضر', 'Présents')}</button>` : ''}<button class="tablebtn secondary" onclick="scheduleClass('${esc(x.id)}')">${t('edit')}</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('');
   return head + liveBanner() + nav + (days || `<div class="panel empty">${canTeach() ? L('No classes scheduled yet. Tap “Schedule a class” to add your first one.', 'لا توجد حصص مجدولة بعد. اضغطي «جدولة حصة» لإضافة أول حصة.', 'Aucun cours planifié. Touchez « Planifier un cours ».') : L('No classes scheduled for these days.', 'لا توجد حصص في هذه الأيام.', 'Aucun cours ces jours-ci.')}</div>`)
     + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Roots LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Roots LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Roots LMS est ouvert.')}</p>`;
 }
@@ -1981,6 +1982,57 @@ function todayClasses() {
   return `<div class="panel"><h2>${L('Today’s classes', 'حصص اليوم', 'Cours du jour')}</h2>${sl.map(x => { const st = slotState(x, d); return `<div class="mini row space"><span><b>${fmtTime(x.start)}</b> ${x.mode === 'room' ? '🏫' : '🎥'} ${esc(ttTitle(x))}</span>${st === 'live' || st === 'soon' ? joinButton(x, d, st) : st === 'over' ? `<span class="hint">✓</span>` : ''}</div>`; }).join('')}<p><a href="#" onclick="go('timetable');return false">${ttLabel()} →</a></p></div>`;
 }
 
+/* ---------- class recordings (the school owns the video account; Roots LMS keeps the links) ---------- */
+let S_rec = [], recKey = '';
+function ensureRecSub() {
+  const k = [me.role, me.grade, me.class].join('|'); if (k === recKey) return; recKey = k;
+  const q = canTeach() ? F.query(scol('recordings'), F.orderBy('date', 'desc'), F.limit(100))
+    : F.query(scol('recordings'), F.where('grade', '==', me.grade), F.where('class', '==', me.class), F.orderBy('date', 'desc'), F.limit(60));
+  viewSub(q, s => { S_rec = list(s); });
+}
+const myRecs = () => isTeacher() ? S_rec.filter(r => r.teacherId === uid() || myCourses().some(c => c.id === r.courseId)) : canTeach() ? filtered(S_rec) : S_rec;
+const recFor = (ttId, d) => S_rec.find(r => r.id === `${ttId}_${d}`);
+const driveId = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{20,})/); return m ? m[1] : ''; };
+function recButtons(r) {
+  const did = driveId(r.link);
+  return `<button class="tablebtn" onclick="watchRec('${esc(r.id)}')">▶ ${L('Watch recording', 'شاهد التسجيل', 'Voir l’enregistrement')}</button><a class="dlbtn" href="${esc(did ? `https://drive.google.com/uc?export=download&id=${did}` : r.link)}" target="_blank" rel="noopener">⤓ ${L('Download', 'تحميل', 'Télécharger')}</a>`;
+}
+function slotRecording(x, d, st) {
+  if (x.mode === 'room') return '';
+  const r = recFor(x.id, d);
+  if (r) return recButtons(r);
+  if (canTeach() && (st === 'over' || st === 'live')) return `<button class="tablebtn secondary" onclick="addRec('${esc(x.id)}','${d}')">＋ ${L('Recording', 'التسجيل', 'Enregistrement')}</button>`;
+  return '';
+}
+function addRec(ttId, d) {
+  const x = (S.timetable || []).find(y => y.id === ttId); if (!x) return; const r = recFor(ttId, d);
+  modal(`<h2>${L('Class recording', 'تسجيل الحصة', 'Enregistrement du cours')}</h2><p class="hint">${esc(ttTitle(x))} · ${fmtDate(d)} · ${esc(x.grade)} ${esc(x.class)}</p>
+  ${formInput(L('Recording link', 'رابط التسجيل', 'Lien de l’enregistrement'), 'recLink', r ? r.link : '', 'url', 'placeholder="https://"')}
+  <p class="hint">${L('Paste the share link from the school’s Zoom or Google Drive. Turn on viewing and downloading for the class in that share setting, so students and parents can watch and download it. The school’s account keeps the file.', 'الصقي رابط المشاركة من حساب Zoom أو Google Drive الخاص بالمدرسة، وفعّلي المشاهدة والتحميل للفصل في إعداد المشاركة ليتمكن الطلاب والأهل من المشاهدة والتحميل. يبقى الملف في حساب المدرسة.', 'Collez le lien de partage du Zoom ou Google Drive de l’école, avec lecture et téléchargement activés. Le fichier reste sur le compte de l’école.')}</p>
+  <div class="row"><button onclick="saveRec('${esc(ttId)}','${d}')">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRec('${esc(r.id)}')">${L('Remove', 'إزالة', 'Retirer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+async function saveRec(ttId, d) {
+  const x = (S.timetable || []).find(y => y.id === ttId); if (!x) return;
+  const link = val('recLink').trim();
+  if (!/^https:\/\/[^\s]+$/.test(link)) return notify(L('Paste a link that starts with https://', 'الصقي رابطاً يبدأ بـ https://', 'Collez un lien https://'));
+  closeModal();
+  if (await guard(() => F.setDoc(sdoc('recordings', `${ttId}_${d}`), { ttId, courseId: x.courseId, grade: x.grade, class: x.class, date: d, title: ttTitle(x).slice(0, 160), link: link.slice(0, 500), teacherId: x.teacherId || uid(), teacherName: x.teacherName || '', addedBy: uid(), updatedAt: F.serverTimestamp() }))) notify(L('Saved. Students and parents in this class can now watch and download it.', 'تم الحفظ. يمكن لطلاب الفصل وأهلهم الآن المشاهدة والتحميل.', 'Enregistré. La classe peut le voir et le télécharger.'));
+}
+function deleteRec(id) { closeModal(); ask(L('Remove this recording link from Roots LMS? The video stays in the school’s account.', 'إزالة رابط التسجيل من Roots LMS؟ يبقى الفيديو في حساب المدرسة.', 'Retirer ce lien ? La vidéo reste sur le compte de l’école.'), () => guard(() => F.deleteDoc(sdoc('recordings', id)))); }
+function watchRec(id) {
+  const r = S_rec.find(y => y.id === id); if (!r) return; const did = driveId(r.link);
+  modal(`<h2>${esc(r.title || '')}</h2><p class="hint">${fmtDate(r.date)} · ${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</p>
+  ${did ? `<div class="vidwrap"><iframe src="https://drive.google.com/file/d/${did}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div>` : `<p>${L('This recording opens on the school’s video account.', 'يفتح هذا التسجيل على حساب الفيديو الخاص بالمدرسة.', 'Cet enregistrement s’ouvre sur le compte vidéo de l’école.')}</p><p><a class="dlbtn big" href="${esc(r.link)}" target="_blank" rel="noopener">▶ ${L('Open recording', 'افتح التسجيل', 'Ouvrir')}</a></p>`}
+  <div class="row">${recButtons(r).replace(/<button[^>]*watchRec[^>]*>.*?<\/button>/, '')}<button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
+}
+function recordingsPage() {
+  ensureRecSub();
+  const rs = myRecs();
+  return viewTitle(L('Recordings', 'التسجيلات', 'Enregistrements'), canTeach() ? L('Every recorded class. The school’s video account owns the files; teachers, students and parents can watch and download their own classes.', 'كل الحصص المسجّلة. الملفات ملك حساب الفيديو الخاص بالمدرسة، ويمكن للمعلمين والطلاب والأهل مشاهدة وتحميل حصصهم.', 'Tous les cours enregistrés. Les fichiers appartiennent au compte de l’école.') : L('Recorded classes to watch again or download', 'الحصص المسجّلة للمشاهدة أو التحميل', 'Cours enregistrés à revoir ou télécharger'))
+    + (rs.length ? `<div class="panel">${rs.map(r => `<div class="ttslot"><span class="tttime">${esc(new Date(r.date + 'T12:00:00').toLocaleDateString(lang, { day: 'numeric', month: 'short' }))}</span><div class="ttbody"><b>🎥 ${esc(r.title || '')}</b><div class="hint">${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</div></div><div class="row">${recButtons(r)}</div></div>`).join('')}</div>`
+      : `<div class="panel empty">${canTeach() ? L('No recordings yet. After a live class, open Timetable and tap “＋ Recording” on that class to add its link.', 'لا توجد تسجيلات بعد. بعد الحصة المباشرة افتحي «الجدول» واضغطي «＋ التسجيل» على الحصة لإضافة رابطها.', 'Aucun enregistrement. Après un cours, ouvrez l’emploi du temps et touchez « ＋ Enregistrement ».') : L('No recordings yet.', 'لا توجد تسجيلات بعد.', 'Aucun enregistrement.')}</div>`);
+}
+
 /* ---------- report cards (term, all courses, teacher comments, attendance) ---------- */
 let rcClass = null, rcTerm = '', rcFrom = '', rcTo = '', rcData = null, rcLoading = false;
 const termSlug = s => String(s || 'term').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'term';
@@ -2056,6 +2108,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
+  addRec, saveRec, deleteRec, watchRec,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,

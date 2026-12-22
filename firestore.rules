@@ -235,6 +235,16 @@ service cloud.firestore {
           && validClass(schoolId, request.resource.data);
         allow delete: if courseOwner(resource.data.courseId);
       }
+      // Class recordings: links to videos kept in the school's own Zoom or Google account.
+      match /recordings/{recId} {
+        allow read: if canTeach(schoolId) || (approvedIn(schoolId) && inMyClass(resource.data));
+        allow create, update: if courseOwner(request.resource.data.courseId)
+          && recId == request.resource.data.ttId + '_' + request.resource.data.date
+          && str(request.resource.data.title, 160) && str(request.resource.data.date, 10)
+          && str(request.resource.data.link, 500) && request.resource.data.link.matches('https://[^ ]+')
+          && validClass(schoolId, request.resource.data);
+        allow delete: if courseOwner(resource.data.courseId);
+      }
       // A student records that they joined a live class (staff turn these into attendance).
       match /joins/{joinId} {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid);
