@@ -164,7 +164,8 @@ service cloud.firestore {
           && validClass(schoolId, request.resource.data) && request.resource.data.published is bool;
         allow update: if (isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid))
           && !changed().hasAny(['teacherId','createdAt'])
-          && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data);
+          && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data)
+          && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'));
         allow delete: if isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid);
       }
       function courseOwner(courseId) {

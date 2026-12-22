@@ -1045,12 +1045,14 @@ function editCourse(id) {
   ${formArea(t('description'), 'cDesc', c.description)}
   <div class="field"><label for="cSkills">${L('Skills this course builds — one per line', 'المهارات التي يبنيها المقرر — مهارة في كل سطر', 'Compétences du cours — une par ligne')}</label><textarea id="cSkills" placeholder="${L('Reading fluency\nTajweed rules\nVocabulary', 'الطلاقة في القراءة\nأحكام التجويد\nالمفردات', 'Lecture fluide\nRègles de tajwid\nVocabulaire')}">${esc(courseSkills(c).join('\n'))}</textarea><span class="hint">${L('Tag quizzes and rubric rows with these skills to see each student’s progress per skill.', 'اربطي الاختبارات وبنود سلّم التقدير بهذه المهارات لتري تقدّم كل طالب في كل مهارة.', 'Liez quiz et grilles à ces compétences pour suivre chaque élève.')}</span></div>
   <div class="formgrid">${formSelect(t('grade'), 'cGrade', GR(), c.grade || (grade === 'All' ? GR()[0] : grade))}${formSelect(t('class'), 'cClass', CL(), c.class || (cls === 'All' ? CL()[0] : cls))}</div>
+  <div class="field"><label>${L('Class colour', 'لون الفصل', 'Couleur de la classe')}</label><div class="swatches">${COURSE_PALETTE.map(col => `<label><input type="radio" name="cColor" value="${col}" ${courseColor(c.id ? c : { id: 'x' }) === col && (c.color || c.id) ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'cPub', ['yes', 'no'], c.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveCourse('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
 async function saveCourse(id) {
   const title = val('cTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const pick = (document.querySelector('input[name=cColor]:checked') || {}).value;
+  const d = { ...(COURSE_PALETTE.includes(pick) ? { color: pick } : {}), title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
   closeModal();
   await guard(async () => {
     if (id === 'new') { const ref = await F.addDoc(scol('courses'), { ...d, teacherId: uid(), teacherName: me.name || '', createdAt: F.serverTimestamp() }); openCourseView(ref.id); }
@@ -1081,7 +1083,7 @@ function coursePage() {
   else if (courseTab === 'grades') body = courseGrades(c);
   else body = classwork(c, editable);
   return `<p class="no-print"><a href="#" onclick="go('courses');return false">← ${navLabel('courses')}</a></p>`
-    + `<div class="coursebanner" style="--cc:${courseColor(c)}"><div><h1>${esc(c.title)}</h1><div>${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}</div>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>${editable ? `<button class="secondary" onclick="editCourse('${esc(c.id)}')">${t('edit')}</button>` : ''}</div>`
+    + `<div class="coursebanner" style="--cc:${courseColor(c)};--ci:${courseInk(c)}"><div><h1>${esc(c.title)}</h1><div>${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}</div>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>${editable ? `<button class="secondary" onclick="editCourse('${esc(c.id)}')">${t('edit')}</button>` : ''}</div>`
     + `<div class="tabs coursetabs">${tabs.map(k => `<button class="${courseTab === k && !openLesson && !openAssign ? 'active' : ''}" onclick="setCourseTab('${k}')">${tabName(k)}</button>`).join('')}</div>` + body;
 }
 function setCourseTab(k) { courseTab = k; openLesson = null; openAssign = null; editing = null; S_key = null; render(); }
@@ -1519,7 +1521,11 @@ async function sendMessage(to, fromModal) {
 /* ---------- progress (student) and children (parent) ---------- */
 /* ---------- simple school layout: Home, Stream, Classwork (units), People, Grades ---------- */
 const COURSE_COLORS = ['#e06470', '#3a8a4e', '#2f5a37', '#5a9f68', '#d9667a'];
-const courseColor = c => COURSE_COLORS[[...String((c && c.id) || '')].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COURSE_COLORS.length];
+// Colours a teacher can pick for a class (Pathways and Roots palette). Light ones get dark text.
+const COURSE_PALETTE = ['#e06470', '#d9667a', '#e0705a', '#3a8a4e', '#2f5a37', '#5a9f68', '#fde047', '#9fd29a'];
+const LIGHT_COLORS = ['#fde047', '#9fd29a'];
+const courseInk = c => LIGHT_COLORS.includes(courseColor(c)) ? '#22382a' : '#fff';
+const courseColor = c => (c && COURSE_PALETTE.includes(c.color)) ? c.color : COURSE_COLORS[[...String((c && c.id) || '')].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COURSE_COLORS.length];
 function unitField(id, v) {
   const c = S.courses.find(x => x.id === openCourse);
   const units = [...new Set([...S_lessons, ...S.assignments].filter(x => !c || x.courseId === c.id).map(x => x.unit).filter(Boolean))];
@@ -1577,7 +1583,7 @@ function homePage() {
   const todo = todoList();
   const news = (S.news || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 3);
   const up = calendarItems().filter(a => a.due >= today()).slice(0, 6);
-  const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
+  const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
   return `<div class="hello"><h1>${L('Welcome', 'أهلاً', 'Bienvenue')}, ${esc(/^(ustadh|ustadha|ustaz|ustaza|mr|mrs|ms|dr|sheikh)\.?$/i.test(String(me.name || '').split(' ')[0]) ? me.name : String(me.name || '').split(' ')[0])}</h1><div class="sub">${esc(school ? school.name : '')} · ${new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
   ${liveBanner()}<div class="homegrid"><div>
     ${todayClasses()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
