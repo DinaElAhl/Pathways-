@@ -1080,6 +1080,15 @@ const E2_STEPS = () => [
   { k: 'connect', n: L('Connect', 'الربط', 'Relier'), tip: L('Find one use for this learning outside the lesson.', 'اربطي التعلّم باستخدام واحد خارج الدرس.', 'Trouvez un usage hors de la leçon.') },
   { k: 'reflect', n: L('Reflect', 'التأمل', 'Réfléchir'), tip: L('Ask what is clearer now and what still needs practice.', 'اسألي: ما الذي اتضح الآن؟ وما الذي يحتاج تدريباً؟', 'Qu’est-ce qui est plus clair ? Que faut-il encore pratiquer ?') }
 ];
+// Phrase ideas from the E² Teaching Framework (5-Part Blueprint, Pillar 1). A tap adds one to the step.
+const E2_IDEAS = {
+  hook: ['Show one image and ask: "What do you notice? What do you wonder?"', 'Start with a story from the sīrah or a scholar’s life that opens the topic.', 'Pose a question they cannot yet answer, and promise we’ll answer it together.'],
+  teach: ['I model first, thinking aloud step by step. Then we do one together. Then they try.', 'Chunk into three parts; check understanding after each chunk before moving on.', 'Anchor the new idea to a known idea: "This is like… except…"'],
+  practice: ['Guided practice (3 together), then partner practice (3), then independent (3).', 'Pair-share: each student explains the idea in their own words to a partner.', 'Worked example with one mistake: students find and correct it.'],
+  connect: ['Where do you see this at home, in the masjid, in the market?', 'Which of Allah’s Names does this knowledge point to?', 'Ask a parent tonight where this comes up in their work.'],
+  reflect: ['Exit ticket: "Today I learned… and I’m still wondering…"', '3-2-1: 3 things I learned, 2 questions I have, 1 thing I’ll try.', 'Self-rate 1 to 5 on the objective and write what you’d need to reach 5.']
+};
+function useIdea(k, i) { const el = document.getElementById('e2_' + k), x = (E2_IDEAS[k] || [])[i]; if (!el || !x) return; el.value = el.value.trim() ? el.value.trim() + '\n' + x : x; el.focus(); }
 const E2_STARTERS = [
   { id: 'letters', t: 'Arabic: notice the dots', o: 'Distinguish ب ت ث by their dot patterns.', hook: 'Look at ب ت ث. What stays the same? What changes?', teach: 'Point to each letter and name its dots: one below, two above, three above.', practice: 'Find the letter with one dot below, then the letter with two dots above. Draw your own examples.', connect: 'Find these letters in your name or in a word around you.', reflect: 'Which letter is easiest to remember? Which still confuses you?' },
   { id: 'science', t: 'Science: observe a plant', o: 'Separate an observation from a question about a plant.', hook: 'Look carefully at a plant or a picture of one.', teach: 'An observation is something you can see; a question is something you want to find out.', practice: 'Describe two things you can actually see. Then write one question you would like to investigate.', connect: 'Which plants do you see at home or on the way to school?', reflect: 'Did you treat any guess as an observation?' },
@@ -1099,7 +1108,7 @@ function editLesson(id, preset) {
   ${formInput(L('Learning objective', 'هدف التعلّم', 'Objectif d’apprentissage'), 'lObj', l.objective || '', 'text', 'maxlength="300"')}
   ${formInput(L('Video link (YouTube or any link)', 'رابط الفيديو (يوتيوب أو أي رابط)', 'Lien vidéo (YouTube ou autre)'), 'lVideo', l.video || '', 'url')}
   <div class="e2edit"><div class="e2title">E² · ${L('Engaging & Effective lesson flow', 'تسلسل الدرس الجاذب والفعّال', 'Déroulé de leçon engageant et efficace')}</div>
-  ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea></div>`).join('')}
+  ${E2_STEPS().map(s => `<div class="field"><label for="e2_${s.k}">${s.n}</label><textarea id="e2_${s.k}" placeholder="${esc(s.tip)}">${esc((l.e2 || {})[s.k] || '')}</textarea><div class="ideas">${(E2_IDEAS[s.k] || []).map((x, i) => `<button type="button" class="idea" onclick="useIdea('${s.k}',${i})">+ ${esc(x)}</button>`).join('')}</div></div>`).join('')}
   <div class="field"><label for="lCrit">${L('Success criteria — “I can…”, one per line', 'معايير النجاح — «أستطيع…»، معيار في كل سطر', 'Critères de réussite — « Je peux… », un par ligne')}</label><textarea id="lCrit" placeholder="${L('I can name the three letters by their dots', 'أستطيع تسمية الحروف الثلاثة من نقاطها', 'Je peux nommer les trois lettres')}">${esc((l.criteria || []).join('\n'))}</textarea></div>
   <div class="e2title">${L('Differentiation (Pillar 2)', 'التمايز (الركيزة ٢)', 'Différenciation (pilier 2)')}</div>
   <div class="formgrid"><div class="field"><label for="lSupport">${L('Support for struggling learners', 'دعم المتعثرين', 'Soutien aux élèves en difficulté')}</label><textarea id="lSupport">${esc((l.diff || {}).support || '')}</textarea></div><div class="field"><label for="lExtend">${L('Extension for advanced learners', 'إثراء للمتقدمين', 'Approfondissement')}</label><textarea id="lExtend">${esc((l.diff || {}).extension || '')}</textarea></div></div>
@@ -1167,8 +1176,7 @@ function editAssign(id, type) {
   ${unitField('aUnit', a.unit)}
   ${formArea(L('Instructions', 'التعليمات', 'Consignes'), 'aInstr', a.instructions)}
   <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}</div>
-  ${quiz ? `<div class="field"><label for="aQuiz">${L('Questions', 'الأسئلة', 'Questions')}</label><textarea id="aQuiz" style="min-height:200px;font-family:ui-monospace,monospace" placeholder="Q: 2 + 2 = ?\n- 3\n* 4\n- 5\n\nQ: Capital of Egypt?\nA: Cairo">${esc(quizToText(a.questions, S_key && S_key.answers))}</textarea>
-  <span class="hint">${L('Start each question with “Q:”. Options start with “-”; mark the right one with “*”. For a written answer use “A: answer”. Marking is automatic.', 'ابدئي كل سؤال بـ «Q:». الخيارات تبدأ بـ «-» وضعي «*» قبل الإجابة الصحيحة. للإجابة القصيرة اكتبي «A: الإجابة». التصحيح تلقائي.', 'Commencez chaque question par « Q: ». Options avec « - », la bonne avec « * ». Réponse courte : « A: réponse ». Correction automatique.')}</span></div>` : ''}
+  ${quiz ? quizBuilder(a) : tailoredFields(a)}
   ${assignSkillFields(a, quiz)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'aPub', ['yes', 'no'], a.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveAssign('${esc(id)}','${quiz ? 'quiz' : 'task'}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button>${id !== 'new' ? `<button class="warn" onclick="deleteAssign('${esc(id)}')">${t('del')}</button>` : ''}</div>`);
@@ -1176,10 +1184,10 @@ function editAssign(id, type) {
 async function saveAssign(id, type) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('aTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
   let key = null;
   if (type === 'quiz') {
-    const pq = parseQuiz(val('aQuiz'));
+    const pq = readQuizBuilder();
     if (!pq.questions.length) return notify(L('Add at least one question starting with “Q:”.', 'أضيفي سؤالاً واحداً على الأقل يبدأ بـ «Q:».', 'Ajoutez au moins une question « Q: ».'));
     if (pq.key.some(k => k === null || k === undefined || k === '')) return notify(L('Every question needs a correct answer (* or A:).', 'كل سؤال يحتاج إجابة صحيحة (* أو A:).', 'Chaque question doit avoir une bonne réponse (* ou A:).'));
     d.questions = pq.questions; key = pq.key;
@@ -1197,7 +1205,7 @@ function assignView(c, editable) {
   const a = S.assignments.find(x => x.id === openAssign); if (!a) return '';
   const head = `<div class="panel"><div class="row space"><h2>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</h2>${editable ? `<button class="secondary" onclick="editAssign('${esc(a.id)}','${a.type}')">${t('edit')}</button>` : ''}</div>
     <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}</div>
-    ${a.instructions ? `<p>${esc(a.instructions).replace(/\n/g, '<br>')}</p>` : ''}</div><div style="height:14px"></div>`;
+    ${isStudent() ? (myInstructions(a) ? `<p>${esc(myInstructions(a)).replace(/\n/g, '<br>')}</p>` : '') : versionsView(a)}</div><div style="height:14px"></div>`;
   if (isStudent()) return head + studentAnswer(a);
   if (canTeach()) return head + markingView(c, a, editable);
   return head;
@@ -1257,7 +1265,8 @@ function markingView(c, a, editable) {
   const rows = roster.map(s => {
     const sub = subFor(a.id, s.id);
     const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key) : null;
-    return `<tr><td><strong>${esc(s.name)}</strong></td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
+    const ver = versionFor(a, S.assignments.filter(x => x.courseId === a.courseId), S.subs.filter(x => x.studentId === s.id));
+    return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${ver === 'support' ? L('Support', 'دعم', 'Soutien') : L('Extension', 'إثراء', 'Approfondissement')}</span></div>` : ''}</td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
     <td>${sub ? (a.type === 'quiz' ? `${L('Auto', 'تلقائي', 'Auto')}: <b>${suggested ?? '—'}</b>` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
     <td>${sub && editable && (a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
     <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
@@ -1516,6 +1525,55 @@ function homePage() {
     <div class="panel"><h2>${navLabel('news')}</h2>${news.map(newsCard).join('') || `<div class="hint">—</div>`}</div>
   </div></div>`;
 }
+/* ---------- quiz builder and tailored versions (E² Pillar 2) ---------- */
+function quizBuilder(a) {
+  const key = (a.id && S_key && S_key.answers) || [];
+  const qs = (a.questions || []).length ? a.questions : [{ q: '', options: ['', ''] }];
+  return `<div class="field"><label>${L('Questions', 'الأسئلة', 'Questions')}</label><div id="qb">${qs.map((q, i) => qCard(q, key[i])).join('')}</div>
+  <div class="row"><button type="button" class="secondary" onclick="qbAdd('mc')">+ ${L('Multiple choice', 'اختيار من متعدد', 'QCM')}</button><button type="button" class="secondary" onclick="qbAdd('short')">+ ${L('Short answer', 'إجابة قصيرة', 'Réponse courte')}</button></div>
+  <span class="hint">${L('Tick the right answer. Marking is automatic.', 'اختاري الإجابة الصحيحة. التصحيح تلقائي.', 'Cochez la bonne réponse. Correction automatique.')}</span></div>`;
+}
+let qbN = 0;
+function qCard(q, k) {
+  const n = ++qbN, short = q.options && !q.options.length;
+  const opts = short ? [] : (q.options && q.options.length ? q.options : ['', '']);
+  return `<div class="qcard" data-n="${n}" data-kind="${short ? 'short' : 'mc'}"><div class="row"><input class="qq grow" placeholder="${L('Question', 'السؤال', 'Question')}" value="${esc(q.q || '')}" maxlength="500"><button type="button" class="tablebtn secondary" onclick="this.closest('.qcard').remove()">✕</button></div>
+  ${short ? `<input class="qa" placeholder="${L('Correct answer', 'الإجابة الصحيحة', 'Bonne réponse')}" value="${esc(k == null ? '' : String(k))}" maxlength="200">`
+    : `<div class="qopts">${opts.map((o, j) => qOpt(n, o, k === j)).join('')}</div><button type="button" class="tablebtn secondary" onclick="qbOpt(this)">+ ${L('Option', 'خيار', 'Option')}</button>`}</div>`;
+}
+const qOpt = (n, o, on) => `<label class="qopt"><input type="radio" name="qc${n}" ${on ? 'checked' : ''}><input class="qo" value="${esc(o || '')}" maxlength="200" placeholder="${L('Option', 'خيار', 'Option')}"></label>`;
+function qbAdd(kind) { const el = document.getElementById('qb'); if (el) el.insertAdjacentHTML('beforeend', qCard(kind === 'short' ? { q: '', options: [] } : { q: '', options: ['', '', ''] })); }
+function qbOpt(btn) { const card = btn.closest('.qcard'), box = card.querySelector('.qopts'); if (box.children.length < 8) box.insertAdjacentHTML('beforeend', qOpt(card.dataset.n, '', false)); }
+function readQuizBuilder() {
+  const questions = [], key = [];
+  document.querySelectorAll('#qb .qcard').forEach(card => {
+    const q = card.querySelector('.qq').value.trim(); if (!q) return;
+    if (card.dataset.kind === 'short') { questions.push({ q: q.slice(0, 500), options: [] }); key.push(card.querySelector('.qa').value.trim().slice(0, 200)); return; }
+    const rows = [...card.querySelectorAll('.qopt')].map(r => ({ o: r.querySelector('.qo').value.trim(), on: r.querySelector('input[type=radio]').checked })).filter(r => r.o);
+    questions.push({ q: q.slice(0, 500), options: rows.map(r => r.o.slice(0, 200)) }); const k = rows.findIndex(r => r.on); key.push(k < 0 ? null : k);
+  });
+  return { questions, key };
+}
+function tailoredFields(a) {
+  const v = a.versions || {};
+  return `<div class="e2edit"><div class="e2title">${L('Tailored versions (E² Pillar 2, optional)', 'نسخ مُكيَّفة (الركيزة ٢ في E²، اختياري)', 'Versions adaptées (pilier 2, facultatif)')}</div>
+  <p class="hint">${L('Pick a skill above. Students at Starting or Developing on it see the support version, students at Excelling see the extension, and everyone else sees the main instructions. Students only see their own version.', 'اختاري مهارة في الأعلى. يرى الطلاب في مستوى «بداية» أو «في تقدّم» نسخة الدعم، ويرى المتميزون نسخة الإثراء، ويرى الباقون التعليمات الأساسية. لا يرى الطالب إلا نسخته.', 'Choisissez une compétence. Chaque élève ne voit que sa version.')}</p>
+  <div class="formgrid"><div class="field"><label for="aSupport">${L('Support version', 'نسخة الدعم', 'Version soutien')}</label><textarea id="aSupport" placeholder="${L('e.g. Recite the first verse only, with the colour chart', 'مثال: اقرأ الآية الأولى فقط مع لوحة الألوان', 'ex. Le premier verset seulement')}">${esc(v.support || '')}</textarea></div>
+  <div class="field"><label for="aExtend">${L('Extension version', 'نسخة الإثراء', 'Version approfondissement')}</label><textarea id="aExtend" placeholder="${L('e.g. Find two more examples in Juz Amma and explain them', 'مثال: ابحث عن مثالين آخرين في جزء عمّ واشرحهما', 'ex. Trouvez deux autres exemples')}">${esc(v.extension || '')}</textarea></div></div></div>`;
+}
+// Which version a student gets, from their own level on the assignment's skill.
+function versionFor(a, assigns, subs) {
+  const v = a.versions || {}; if (!a.skill || (!v.support && !v.extension)) return 'core';
+  const sk = skillLevels(assigns, subs)[a.skill]; if (!sk) return 'core';
+  return sk.level <= 2 && v.support ? 'support' : sk.level >= 4 && v.extension ? 'extension' : 'core';
+}
+function myInstructions(a) { const k = versionFor(a, S.assignments, S.subs), v = a.versions || {}; return k === 'core' ? a.instructions : v[k]; }
+function versionsView(a) {
+  const v = a.versions || {};
+  if (!v.support && !v.extension) return a.instructions ? `<p>${esc(a.instructions).replace(/\n/g, '<br>')}</p>` : '';
+  const box = (k, n, txt) => txt ? `<div class="vbox v-${k}"><b>${n}</b><div>${esc(txt).replace(/\n/g, '<br>')}</div></div>` : '';
+  return `<div class="vgrid">${box('support', L('Support', 'الدعم', 'Soutien'), v.support)}${box('core', L('Main', 'الأساسية', 'Principale'), a.instructions)}${box('extension', L('Extension', 'الإثراء', 'Approfondissement'), v.extension)}</div>`;
+}
 /* ---------- E² teaching depth: skills, rubrics, success criteria, reports ---------- */
 const lines = (v, n, len) => String(v || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, n).map(x => x.slice(0, len));
 const courseSkills = c => (c && Array.isArray(c.skills)) ? c.skills : [];
@@ -1660,7 +1718,7 @@ Object.assign(window, {
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
-  submitWork, markOne, markAllQuiz, openWork, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
+  submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
 render();
