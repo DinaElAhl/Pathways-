@@ -59,6 +59,15 @@ table.grid td,table.grid th{text-align:center}table.grid td:first-child,table.gr
 button.sitem:hover{background:#e3f4e8;border-color:#9fd4b2}.sitem.off{cursor:default;opacity:.75}.stag{display:inline-block;margin-inline-start:8px;font-size:11px;font-weight:700;background:#e3f4e8;color:#226c43;border-radius:100px;padding:2px 8px}.stag.grey{background:#f1e7d8;color:#7b6a55}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{background:#fffdf9;border:1px solid var(--line);color:#22423a;border-radius:100px;padding:6px 12px;font-weight:600;font-size:13px;cursor:pointer;width:auto}.chip:hover{background:#e3f4e8;border-color:#9fd4b2}
 .attrib{font-size:11px;color:#9a8a73;margin:4px 2px}
+.skillrow{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr auto auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f2}.skillrow:last-child{border-bottom:0}.skillbar{height:10px;background:#eef2f4;border-radius:20px;overflow:hidden;display:block}.skillbar i{display:block;height:100%;border-radius:20px}
+.lv{display:inline-block;padding:4px 10px;border-radius:100px;font-size:12px;font-weight:700;white-space:nowrap}.lv1,.skillbar i.lv1{background:#fde3dc;color:#9c3b26}.lv2,.skillbar i.lv2{background:#fff1c7;color:#7a5a00}.lv3,.skillbar i.lv3{background:#d9f2e4;color:#1d6b45}.lv4,.skillbar i.lv4{background:#dbe6f7;color:#1e365f}.skillbar i.lv1{background:#f08a6c}.skillbar i.lv2{background:#f5c242}.skillbar i.lv3{background:#3fae74}.skillbar i.lv4{background:#1e365f}
+.criteria{background:#f3faf6;border:1px solid #cfe9db;border-radius:14px;padding:14px 16px;margin:14px 0}.criteria b{display:block;margin-bottom:6px}.crit{display:flex;gap:10px;align-items:center;padding:6px 0;font-weight:500}.crit input{width:auto;margin:0}
+.rubricpick{display:grid;gap:6px;margin-bottom:6px;min-width:220px}.rubricpick label{font-size:12px;color:#455}.rubricpick select{padding:6px 8px;margin-top:2px}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid #d6e2e2;border-radius:100px;padding:6px 12px;background:#fff;font-size:13px}.chip input{width:auto;margin:0}.wrap{flex-wrap:wrap}
+.teachernote{background:#fffaf0;border:1px dashed #e9c97a;border-radius:14px;padding:12px 14px;margin:12px 0}
+.reporthead{display:flex;gap:14px;align-items:center;margin:16px 0}.reporthead h1{margin:0}.report .panel{margin-bottom:12px}
+header .headercontrols select{width:auto;min-width:130px;padding:8px 10px}
+@media print{aside,header,footer,.no-print{display:none!important}.shell{display:block}main{padding:0}}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
