@@ -9,6 +9,6 @@
 <rect x="46" y="106" width="48" height="11" rx="5" fill="#ed9290"/>
 <path d="M50 117 H90 L86 131 H54 Z" fill="#e77c79"/>
 </g>
-<path d="M120 30 Q121.6 39.4 131 41 Q121.6 42.6 120 52 Q118.4 42.6 109 41 Q118.4 39.4 120 30 Z" fill="#f6d745"/>
-<circle cx="124" cy="104" r="3.2" fill="#f6d745"/><circle cx="35" cy="94" r="2.6" fill="#f6d745"/>
+<path d="M120 30 Q121.6 39.4 131 41 Q121.6 42.6 120 52 Q118.4 42.6 109 41 Q118.4 39.4 120 30 Z" fill="#fde047"/>
+<circle cx="124" cy="104" r="3.2" fill="#fde047"/><circle cx="35" cy="94" r="2.6" fill="#fde047"/>
 </svg>
