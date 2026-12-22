@@ -138,6 +138,29 @@ select,input:not([type=checkbox]):not([type=radio]),textarea{font-size:16px;min-
 @media (max-width:640px){main button:not(.chip):not(.idea):not(.tablebtn){min-height:52px}}
 @media (max-width:640px){nav{overflow-x:auto}}
 @media print{button{box-shadow:none!important}}
+
+/* Timetable, live classes, report cards */
+.livebar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-radius:18px;padding:16px 20px;margin:0 0 16px;background:var(--rmint);border:2px solid #b9e3cc}
+.livebar.live{background:#fff1ec;border-color:var(--rcoral)}
+.livebar b{font-size:18px;color:var(--rnavy)}
+button.joinbtn:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){background:var(--rcoral)!important;border-color:var(--rcoral)!important;box-shadow:0 4px 0 #b5513d!important;font-size:18px!important;min-height:56px;padding:14px 28px}
+.ttday h3{margin-top:0}
+.ttslot{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--rline);flex-wrap:wrap}
+.ttslot:first-of-type{border-top:0}
+.tttime{display:flex;flex-direction:column;align-items:center;min-width:84px;font-weight:800;color:var(--rnavy);border-inline-start:5px solid var(--rgreen);padding-inline-start:10px}
+.tttime small{font-weight:500;color:#6b7a90}
+.ttbody{flex:1;min-width:180px}
+.daypick{display:flex;flex-wrap:wrap;gap:8px}
+.daypick label{display:flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--rline);border-radius:999px;padding:8px 14px;font-weight:600;cursor:pointer}
+.daypick input,.checkline input{width:20px;height:20px;min-height:0}
+.checkline{display:flex;align-items:center;gap:8px;margin:10px 0;font-weight:600}
+.reportcard{background:#fff;border:1px solid var(--rline);border-radius:16px;padding:20px;margin-bottom:18px}
+.reportcard table{width:100%}
+.rcmark{font-weight:800;font-size:18px;color:var(--rnavy);white-space:nowrap}
+.rccomment{width:100%;min-height:64px}
+.rcsign{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:18px;color:#4a5a70}
+.print-only{display:none}
+@media print{.reportcard{break-after:page;border:0}.rccomment{display:none}.print-only{display:block}.livebar{display:none}}
 </style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>

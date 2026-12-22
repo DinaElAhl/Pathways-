@@ -223,6 +223,41 @@ service cloud.firestore {
         allow write: if courseOwner(request.resource.data.courseId)
           && request.resource.data.status in ['present','absent','late','excused'];
       }
+      // Timetable and live classes: everyone in the school can see when classes are; course owners schedule them.
+      match /timetable/{ttId} {
+        allow read: if approvedIn(schoolId);
+        allow create, update: if courseOwner(request.resource.data.courseId)
+          && request.resource.data.repeat in ['weekly','once'] && request.resource.data.mode in ['online','room']
+          && request.resource.data.days is list && request.resource.data.days.size() <= 7
+          && str(request.resource.data.start, 5) && request.resource.data.minutes is number && request.resource.data.minutes <= 240
+          && str(request.resource.data.title, 120) && str(request.resource.data.link, 500) && str(request.resource.data.room, 40)
+          && (request.resource.data.link == '' || request.resource.data.link.matches('https://[^ ]+'))
+          && validClass(schoolId, request.resource.data);
+        allow delete: if courseOwner(resource.data.courseId);
+      }
+      // A student records that they joined a live class (staff turn these into attendance).
+      match /joins/{joinId} {
+        allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid);
+        allow create, update: if isStudent(schoolId) && request.resource.data.studentId == request.auth.uid
+          && joinId == request.resource.data.ttId + '_' + request.resource.data.date + '_' + request.auth.uid
+          && request.resource.data.keys().hasOnly(['ttId','courseId','date','studentId','studentName','at'])
+          && str(request.resource.data.date, 10) && str(request.resource.data.studentName, 100);
+        allow delete: if isAdmin(schoolId);
+      }
+      // Report card comments: the course teacher writes; staff, the student and their parents read.
+      match /comments/{commentId} {
+        allow read: if canTeach(schoolId)
+          || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid)
+          || (isParent(schoolId) && myChild(resource.data.studentId));
+        allow create, update: if courseOwner(request.resource.data.courseId)
+          && commentId == request.resource.data.term + '_' + request.resource.data.studentId + '_' + request.resource.data.courseId
+          && str(request.resource.data.text, 600) && str(request.resource.data.term, 40) && str(request.resource.data.termName, 40);
+        allow delete: if courseOwner(resource.data.courseId);
+      }
+      // Student records (the office file): the school admin only.
+      match /records/{studentId} {
+        allow read, write: if isAdmin(schoolId);
+      }
       // Announcements: everyone in the school reads; admin (whole school), teachers and reps (a class) post.
       match /news/{newsId} {
         allow read: if approvedIn(schoolId);
