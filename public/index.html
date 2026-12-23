@@ -243,6 +243,66 @@ div.calcell:hover{border-color:#9fd29a}div.calcell.today{background:#fffbe0;bord
 @media(max-width:700px){.calgrid{gap:3px}.calgrid div.calcell{min-height:56px!important;padding:3px!important;border-radius:8px!important}.calcell.empty{min-height:56px}.calbar{flex-wrap:wrap}.calbar h2{min-width:0;font-size:18px}.calwrap{padding:10px}}
 .callinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}.bigopt{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:2px solid var(--rline);border-radius:14px;text-decoration:none;color:var(--rnavy);background:#fff}.bigopt:hover{border-color:#3a8a4e;background:#f3faf2}.bigopt b{font-size:17px}.bigopt span{font-size:13px;color:var(--rmuted)}
 .gpa{font-size:16px;margin:10px 0;padding:10px 14px;background:#f3faf2;border-radius:10px;border-inline-start:4px solid #3a8a4e}
-</style></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
+
+/* ===== Personal themes: each person picks one in My account (saved on their own account) ===== */
+html[data-theme=ocean]{--rnavy:#14365c;--rgreen:#1d63a6;--ryellow:#7dd3fc;--rmint:#e6f1fb;--rcoral:#c43f3b;--rline:#dbe6f0;--rmuted:#52687f;--tbg:#f4f8fc;--ttext:#14263a;--tnav:#d3e3f3;--thover:#174f86;--tshadow:#123f6b;--tsoft:#164e85;--tsoftb:#b5d3ee;--tline2:#c9d9ea;--tsel:#1d63a6;--tlink:#1d63a6;--ttoday:#e4f5fe}
+html[data-theme=sunset]{--rnavy:#4a1f2e;--rgreen:#b8400e;--ryellow:#fdba74;--rmint:#fff0e5;--rcoral:#be123c;--rline:#f1e2d8;--rmuted:#7a5a52;--tbg:#fffaf5;--ttext:#3a1b24;--tnav:#f3d9d6;--thover:#963409;--tshadow:#7c2c08;--tsoft:#8f320b;--tsoftb:#f6c9a8;--tline2:#ecd3c3;--tsel:#b8400e;--tlink:#b8400e;--ttoday:#fff1e2}
+html[data-theme=lavender]{--rnavy:#33245a;--rgreen:#6a45bd;--ryellow:#e9d5ff;--rmint:#f2ecfd;--rcoral:#c2416b;--rline:#e6e0f3;--rmuted:#685c80;--tbg:#faf8fe;--ttext:#2a1f45;--tnav:#ddd3f2;--thover:#5735a3;--tshadow:#45298a;--tsoft:#53349c;--tsoftb:#d3c3f3;--tline2:#ddd2f0;--tsel:#6a45bd;--tlink:#6a45bd;--ttoday:#f5eeff}
+html[data-theme=calm]{--rnavy:#34403b;--rgreen:#4c6e60;--ryellow:#e7dcc2;--rmint:#edf1ee;--rcoral:#a24f3d;--rline:#e4e7e4;--rmuted:#5f6964;--tbg:#f6f6f2;--ttext:#2b332f;--tnav:#d9e0dc;--thover:#3e5b4f;--tshadow:#34493f;--tsoft:#3d5a4e;--tsoftb:#cdd8d1;--tline2:#d6ddd8;--tsel:#4c6e60;--tlink:#4c6e60;--ttoday:#f6f1e4}
+html[data-theme=contrast]{--rnavy:#000000;--rgreen:#0b5a1f;--ryellow:#ffd60a;--rmint:#e9f3ea;--rcoral:#b00020;--rline:#8a8a8a;--rmuted:#2b2b2b;--tbg:#ffffff;--ttext:#000000;--tnav:#ffffff;--thover:#063d14;--tshadow:#000000;--tsoft:#06380f;--tsoftb:#6f8f73;--tline2:#555555;--tsel:#000000;--tlink:#0647a6;--ttoday:#fff6c2}
+html.themed body{background:var(--tbg)!important;color:var(--ttext)!important}
+html.themed aside .small{color:var(--ryellow)!important}
+html.themed nav button{color:var(--tnav)!important}
+html.themed nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){color:var(--tnav)!important}
+html.themed nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem).active{background:var(--ryellow)!important;color:var(--rnavy)!important;box-shadow:0 4px 0 color-mix(in srgb,var(--ryellow) 70%,#000)!important}
+html.themed button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){box-shadow:0 4px 0 var(--tshadow)}
+html.themed button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover,html.themed button.tablebtn:not(.secondary):not(.warn):hover{background:var(--thover)!important;border-color:var(--thover)!important}
+html.themed nav button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):not(.active):hover{background:#ffffff1f!important}
+html.themed .tabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):not(.active):hover,html.themed .coursetabs button:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):not(.active):hover{background:var(--rmint)!important;border-color:var(--rline)!important}
+html.themed button.secondary,html.themed .tablebtn.secondary,html.themed a.dlbtn{box-shadow:0 4px 0 var(--tline2)}
+html.themed button.chip,html.themed button.idea{color:var(--tsoft)!important;border-color:var(--tsoftb)!important}
+html.themed .idea,html.themed .suggest{border-color:var(--tsoftb)!important}
+html.themed .qcard,html.themed .suggest,html.themed .v-core,html.themed .knockbar.wait{background:var(--tbg)!important}
+html.themed .pill,html.themed .stag,html.themed .schoolfound{background:var(--rmint);color:var(--tsoft)}
+html.themed .pill.e2{background:var(--rnavy);color:var(--ryellow)}
+html.themed .pill.v-extension,html.themed .userchip,html.themed .bigcode{background:var(--rmint)}
+html.themed .userchip{color:var(--ttext)}
+html.themed .notice{background:color-mix(in srgb,var(--ryellow) 16%,#fff);border-color:color-mix(in srgb,var(--ryellow) 55%,#fff);border-inline-start-color:var(--ryellow);color:var(--ttext)}
+html.themed .objective{background:color-mix(in srgb,var(--ryellow) 22%,#fff)}
+html.themed .todo,html.themed .mini,html.themed .person{border-bottom-color:var(--rline)}
+html.themed .livebar,html.themed .aibox{border-color:var(--tsoftb)}
+html.themed .aibox{background:var(--tbg)}
+html.themed .door.open,html.themed .knockbar.go{background:var(--rmint);color:var(--tsoft)}
+html.themed main a:not(.appcard):not(.dlbtn),html.themed .authcard a,html.themed footer a{color:var(--tlink)}
+html.themed input:focus,html.themed textarea:focus,html.themed select:focus{outline-color:var(--tsel)}
+html.themed .progress>div,html.themed .barline span{background:linear-gradient(90deg,var(--rgreen),var(--rcoral))}
+html.themed .coursecard:hover,html.themed .chip:hover,html.themed button.sitem:hover{border-color:var(--tsoftb)}
+html.themed .chip:hover,html.themed button.sitem:hover,html.themed .lessonrow:hover{background:var(--rmint)}
+html.themed .e2edit{border-color:var(--tsoftb);background:var(--tbg)}
+html.themed .e2title,html.themed .panel h2{color:var(--rnavy)}
+html.themed .e2step{border-inline-start-color:var(--rgreen)}
+html.themed .criteria,html.themed .gpa{background:var(--rmint);border-color:var(--tsoftb)}
+html.themed .gpa{border-inline-start-color:var(--tsel)}
+html.themed .calchip{color:var(--ttext)}
+html.themed .calgrid div.calcell:hover{border-color:var(--tsoftb)!important}
+html.themed .calgrid div.calcell.today{background:var(--ttoday)!important;border-color:var(--tsel)!important}
+html.themed .calgrid div.calcell.sel{outline-color:var(--tsel)!important}
+html.themed .bigopt:hover{border-color:var(--tsel);background:var(--rmint)}
+html.themed .authwrap{background:var(--tbg)}
+html.themed button:focus-visible{outline-color:var(--tsel)}
+html[data-theme=contrast] .panel,html[data-theme=contrast] .card,html[data-theme=contrast] .ccard,html[data-theme=contrast] .workrow,html[data-theme=contrast] .post,html[data-theme=contrast] .reportcard{border:2px solid #000!important}
+html[data-theme=contrast] .hint,html[data-theme=contrast] .muted,html[data-theme=contrast] small{color:#1f1f1f!important}
+html[data-theme=contrast] main a:not(.appcard):not(.dlbtn){text-decoration:underline}
+html[data-theme=contrast] button:focus-visible{outline:4px solid #000!important}
+/* Theme picker */
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:8px 0 4px}
+button.themecard,button.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:start;background:#fff!important;color:#1f2a24!important;border:2px solid #dfe5e1!important;border-radius:16px!important;padding:10px!important;box-shadow:none!important;min-height:0;font-weight:700}
+button.themecard:hover,button.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:#fafafa!important;border-color:#9aa8a0!important}
+button.themecard.on,button.themecard.on:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){border-color:#111!important;box-shadow:0 0 0 3px var(--ryellow)!important}
+.tprev{display:grid;grid-template-columns:28% 1fr;height:64px;border-radius:10px;overflow:hidden;border:1px solid #0001}
+.tprev .ts{background:var(--pn)}.tprev .ts i{display:block;height:8px;margin:10px 6px 0;border-radius:4px;background:var(--pa)}
+.tprev .tm{background:var(--pb);padding:8px;display:flex;flex-direction:column;gap:6px}.tprev .tm i{display:block;height:8px;width:70%;border-radius:4px;background:var(--pn);opacity:.85}.tprev .tm b{display:block;height:16px;width:55%;border-radius:6px;background:var(--pg)}
+.tname{font-size:15px;display:flex;justify-content:space-between;gap:6px;align-items:center}.tname em{font-style:normal;font-size:12px;font-weight:600;color:#55605a}
+</style><script>try{var t=localStorage.getItem("roots-theme");if(/^(ocean|sunset|lavender|calm|contrast)$/.test(t)){document.documentElement.dataset.theme=t;document.documentElement.classList.add("themed")}}catch(e){}</script></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
