@@ -184,7 +184,7 @@ ol.steps{padding-inline-start:20px}ol.steps li{margin:6px 0}
 .door.open{background:#e3f5ec;color:#1f6b42}.door.busy{background:#fff1ec;color:#b5513d}.door.away{background:#eef5ef;color:#6b7a90}
 .people{display:flex;flex-wrap:wrap;gap:6px;min-height:40px;align-items:center}
 .avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:var(--rc);border:3px solid #fff;box-shadow:0 2px 6px #0002}
-.swatches{display:flex;gap:10px}.swatches input{display:none}.swatches span{display:block;width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--rline);cursor:pointer}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}.swatches label{position:relative;min-width:0}.swatches input{position:absolute;opacity:0;width:34px;height:34px;margin:0;cursor:pointer}.swatches input:focus-visible+span{outline:3px solid #1f6f45;outline-offset:3px}.field .flabel{display:block;font-size:13px;font-weight:650}.swatches span{display:block;width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--rline);cursor:pointer}
 .swatches input:checked+span{box-shadow:0 0 0 3px var(--rnavy)}
 
 .ownertasks{background:color-mix(in srgb,var(--rc) 8%,#fff);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -299,6 +299,9 @@ html[data-theme=contrast] button:focus-visible{outline:4px solid #000!important}
 button.themecard,button.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:start;background:#fff!important;color:#1f2a24!important;border:2px solid #dfe5e1!important;border-radius:16px!important;padding:10px!important;box-shadow:none!important;min-height:0;font-weight:700}
 button.themecard:hover,button.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:#fafafa!important;border-color:#9aa8a0!important}
 button.themecard.on,button.themecard.on:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){border-color:#111!important;box-shadow:0 0 0 3px var(--ryellow)!important}
+html button.themecard.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover,html button.themecard.themecard:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):focus-visible{background:#f4f6f5!important;border-color:#9aa8a0!important;color:#1f2a24!important}
+html button.themecard.themecard.on:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){background:#fff!important;color:#1f2a24!important;border-color:#111!important}
+.authcard .tabs{flex-wrap:nowrap}.authcard .tabs button{flex:1 1 0;min-width:0;white-space:normal;line-height:1.25}
 .tprev{display:grid;grid-template-columns:28% 1fr;height:64px;border-radius:10px;overflow:hidden;border:1px solid #0001}
 .tprev .ts{background:var(--pn)}.tprev .ts i{display:block;height:8px;margin:10px 6px 0;border-radius:4px;background:var(--pa)}
 .tprev .tm{background:var(--pb);padding:8px;display:flex;flex-direction:column;gap:6px}.tprev .tm i{display:block;height:8px;width:70%;border-radius:4px;background:var(--pn);opacity:.85}.tprev .tm b{display:block;height:16px;width:55%;border-radius:6px;background:var(--pg)}

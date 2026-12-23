@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
-  doc, collection, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp, increment
+  doc, collection, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp, increment, terminate, clearIndexedDbPersistence
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-storage.js';
@@ -18,6 +18,9 @@ export function init(config) {
   catch (e) { fs = getFirestore(app); }
   return { auth: getAuth(app), fs, st: getStorage(app) };
 }
+
+// Forget this browser's saved copy of the database (used at sign-out on shared devices).
+export async function clearCache(fs) { await terminate(fs); await clearIndexedDbPersistence(fs); }
 
 export {
   onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,

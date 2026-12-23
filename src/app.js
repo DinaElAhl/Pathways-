@@ -166,6 +166,7 @@ const GPA_SCALE = [[93, 'A', 4], [90, 'A-', 3.7], [87, 'B+', 3.3], [83, 'B', 3],
 const letterFor = p => GPA_SCALE.find(x => p >= x[0]);
 const credits = c => { const n = Number(c && c.credits); return isFinite(n) && n > 0 ? Math.min(20, n) : 0; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const today = () => new Date().toISOString().slice(0, 10);
 // Free-plan friendly loading: by default everyone loads only work due in the last 30 days (and anything due later),
 // so each sign-in reads about the same number of records in June as in January. "Show the whole year" loads the rest.
@@ -254,6 +255,8 @@ function pagesFor() {
   else if (isStudent()) p = ['home', 'timetable', 'recordings', 'offices', 'courses', 'progress', 'calendar', 'inbox', 'news'];
   else if (isRep()) p = ['dashboard', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports'];
   else p = ['home', 'children', 'timetable', 'recordings', 'offices', 'calendar', 'inbox', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
+  // Parent Voice pages (concerns, class checklist, meetings, representatives) are for schools with parents.
+  if (uniMode()) p = p.filter(x => !['concerns', 'checklist', 'meetings', 'representatives'].includes(x));
   p.push('account');
   if (isOwner) p.push('schools');
   return p;
@@ -365,7 +368,7 @@ function classPicker() {
   const lbl = signupRole === 'student' ? L('Your grade and class', 'صفك وفصلك', 'Votre niveau et classe') : t('childClass');
   // Grade and class start empty, so nobody joins KG1 or class A by mistake. A class link (?g=&c=) fills them in.
   const gv = g.includes(preGrade) ? preGrade : g.length === 1 ? g[0] : '', cv = c.includes(preClass) ? preClass : c.length === 1 ? c[0] : '';
-  return `<div class="field"><label>${lbl}</label><div class="formgrid">${drawSelect('aGrade', ['', ...g], gv, v => v || `${t('grade')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('grade'))}"`)}${drawSelect('aClass', ['', ...c], cv, v => v || `${t('class')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('class'))}"`)}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
+  return `<div class="field"><span class="flabel" id="aGcLbl">${lbl}</span><div class="formgrid" role="group" aria-labelledby="aGcLbl">${drawSelect('aGrade', ['', ...g], gv, v => v || `${t('grade')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('grade'))}"`)}${drawSelect('aClass', ['', ...c], cv, v => v || `${t('class')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('class'))}"`)}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
 }
 function schoolChoice(withAccount) {
   const tabs = `<div class="tabs"><button class="${signupKind === 'join' ? 'active' : ''}" onclick="setKind('join')">${t('joinSchool')}</button><button class="${signupKind === 'new' ? 'active' : ''}" onclick="setKind('new')">${t('newSchool')}</button></div>`;
@@ -393,7 +396,7 @@ function schoolChoice(withAccount) {
       + list + (joinCountry ? `<button type="button" class="secondary" style="width:100%" onclick="registerFromJoin(-1)">＋ ${L('My school isn’t listed — register it on Roots', 'مدرستي غير موجودة — سجّليها في Roots', 'Mon école n’est pas listée — l’inscrire')}</button>` : '') + `<p><a href="#" onclick="setCodeBox(true);return false">${L('Have a school code instead?', 'لديكِ كود المدرسة؟', "Vous avez un code d'école ?")}</a></p>`;
   }
   if (uniMode() && signupRole === 'parent') signupRole = 'student';
-  const roleSel = `<div class="field"><label>${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
+  const roleSel = `<div class="field"><label for="aRole">${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
   return tabs + `<div class="schoolfound">✓ ${esc(foundSchool.name)} <a href="#" onclick="clearSchool();return false">${t('edit')}</a></div>`
     + roleSel + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct + (signupRole === 'teacher' ? `<p class="hint">${L('The school admin will approve your teacher account.', 'ستوافق إدارة المدرسة على حساب المعلم.', 'La direction approuvera votre compte enseignant.')}</p>` : classPicker())
     + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? t('signUp') : t('save')}</button>`;
@@ -614,7 +617,10 @@ async function checkVerified() {
   try { await authUser.reload(); if (authUser.emailVerified) { await authUser.getIdToken(true); flash = ''; startProfile(); return; } } catch (e) {}
   flash = t('notVerifiedYet'); render();
 }
-async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {} }
+async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {}
+  // Clear this browser's saved copy of the data, so the next person who signs in here never sees the last person's.
+  try { await F.clearCache(fb.fs); } catch (e) {}
+  location.reload(); }
 
 /* ---------- live data ---------- */
 function stopData() { stopTeacherSubs(); stopCourseWork(); unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; subKey = ''; S.users = []; S.reps = []; S.issueSets = {}; S.meetings = []; S.checks = {}; S.courses = []; S.assignments = []; S.subs = []; S.attendance = []; S.news = []; S.students = []; S.kids = {}; S.kidSubs = {}; S.kidAtt = {}; S.kidAssign = {}; S.kidCourses = {}; S.msgIn = []; S.msgOut = []; S.invites = []; S.timetable = []; S.kidTT = {}; stopView(); loadError = false; }
@@ -622,7 +628,7 @@ function stopAll() {
   knockUnsubs.forEach(u => { try { u(); } catch (e) {} }); knockUnsubs = []; knockKey = ''; S_knocksIn = []; if (myKnockUnsub) { try { myKnockUnsub(); } catch (e) {} myKnockUnsub = null; } myKnock = null;
   stopData();
   [profileUnsub, schoolUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } });
-  profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = [];
+  profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = []; allDirectory = {};
 }
 const onErr = e => { console.warn('Roots load error', e); if (e && e.code === 'resource-exhausted') quotaHit = true; else loadError = true; softRender(); };
 const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -648,10 +654,13 @@ function startProfile() {
   // Roots owner: the security rules only let the owner list every school.
   try {
     const u = snap(F.collection(fb.fs, 'schools'), s => {
+      // Only the server can say this account is the owner: a copy left in this browser's cache by an earlier
+      // sign-in must never show the owner's list to someone else.
+      if (s.metadata && s.metadata.fromCache) return;
       isOwner = true; allSchools = list(s);
       if (!unsubsOwner.dir) { unsubsOwner.dir = true; unsubsOwner.push(snap(F.collection(fb.fs, 'directory'), d => { allDirectory = {}; d.docs.forEach(x => { allDirectory[x.id] = x.data(); }); softRender(); }, () => {})); }
       softRender();
-    }, () => { isOwner = false; });
+    }, () => { const was = isOwner || allSchools.length; isOwner = false; allSchools = []; allDirectory = {}; if (was) softRender(); });
     unsubsOwner.push(u);
   } catch (e) {}
 }
@@ -1046,6 +1055,8 @@ function classJoinUrl(g, c, r) { return joinUrl(school.code) + '&g=' + encodeURI
 function classLink() { const el = document.getElementById('clLink'); if (el) el.value = classJoinUrl(val('clG'), val('clC'), val('clR')); }
 function accreditBadge() {
   if (mySchoolDir === undefined) { mySchoolDir = null; F.getDoc(F.doc(fb.fs, 'directory', sid())).then(d => { mySchoolDir = d.exists() ? d.data() : false; softRender(); }).catch(() => { mySchoolDir = false; }); }
+  if (uniMode()) return mySchoolDir ? `<div class="schoolfound">✓ ${L('Listed in the Pathways directory: students and lecturers can find your university by country when they sign up.', 'مدرجة في دليل Pathways: يمكن للطلاب والمحاضرين إيجاد جامعتك حسب الدولة عند التسجيل.', 'Inscrite dans l’annuaire Pathways : on trouve votre université par pays.')}</div>`
+    : mySchoolDir === false ? `<p class="hint">${L('Students and lecturers join with your university code or link.', 'ينضم الطلاب والمحاضرون بكود الجامعة أو رابطها.', 'Étudiants et enseignants rejoignent avec le code ou le lien.')}</p>` : '';
   return mySchoolDir ? `<div class="schoolfound">✓ ${L('Roots-accredited — parents, students and teachers can find your school by country when they sign up.', 'معتمدة من Roots — يمكن للأهل والطلاب والمعلمين إيجاد مدرستك حسب الدولة عند التسجيل.', 'Accréditée Roots — votre école apparaît dans la liste par pays.')}</div>`
     : mySchoolDir === false ? `<div class="notice">${L('Awaiting Roots accreditation. Until then, people join with your school code or link.', 'بانتظار اعتماد Roots. حتى ذلك الحين ينضم الأعضاء بكود المدرسة أو الرابط.', 'Accréditation Roots en attente. En attendant, on rejoint avec le code ou le lien.')}</div>` : '';
 }
@@ -1120,7 +1131,7 @@ function account() {
     <p class="hint">${esc(school ? school.name : '')} · ${t('role')}: ${esc(roleLabel(me.role))}${me.grade ? ' · ' + esc(me.grade) + ' · ' + esc(me.class) : ''}</p></div>
     <div class="panel"><h2>${t('password')}</h2>${isUserAcct(authUser.email) ? `${formInput(L('New password', 'كلمة مرور جديدة', 'Nouveau mot de passe'), 'acPass', '', 'password', 'autocomplete="new-password" minlength="6"')}<button class="secondary" onclick="changePass()">${L('Change password', 'تغيير كلمة المرور', 'Changer le mot de passe')}</button>` : `<button class="secondary" onclick="accountReset()">${t('sendReset')}</button>`}<div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
     ${themePicker()}
-    <div class="notice">${L('Do not enter student names, medical details, or safeguarding cases in this app. Use the school’s official channels for those.', 'لا تُدخلي أسماء الطلاب أو بيانات طبية أو حالات حماية الطفل في هذا التطبيق، واستخدمي القنوات الرسمية للمدرسة.', 'N’inscrivez ni noms d’élèves, ni données médicales, ni cas de protection de l’enfance ; utilisez les canaux officiels de l’école.')}</div>`;
+    <p class="hint">${L('Keep medical details and safeguarding cases out of messages and comments here, and use your official channels for those.', 'لا تكتبي بيانات طبية أو حالات حماية الطفل في الرسائل والتعليقات هنا، واستخدمي القنوات الرسمية لذلك.', 'Ne notez ni données médicales ni cas de protection de l’enfance dans les messages et commentaires ; utilisez les canaux officiels.')}</p>`;
 }
 async function saveName() { const n = val('acName').trim(); if (!n) return notify(t('nameReq')); if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { name: n.slice(0, 100) }))) notify(t('saved')); }
 async function changePass() {
@@ -1195,7 +1206,7 @@ function editCourse(id) {
   ${formArea(t('description'), 'cDesc', c.description)}
   <div class="field"><label for="cSkills">${L('Skills this course builds — one per line', 'المهارات التي يبنيها المقرر — مهارة في كل سطر', 'Compétences du cours — une par ligne')}</label><textarea id="cSkills" placeholder="${L('Reading fluency\nTajweed rules\nVocabulary', 'الطلاقة في القراءة\nأحكام التجويد\nالمفردات', 'Lecture fluide\nRègles de tajwid\nVocabulaire')}">${esc(courseSkills(c).join('\n'))}</textarea><span class="hint">${L('Tag quizzes and rubric rows with these skills to see each student’s progress per skill.', 'اربطي الاختبارات وبنود سلّم التقدير بهذه المهارات لتري تقدّم كل طالب في كل مهارة.', 'Liez quiz et grilles à ces compétences pour suivre chaque élève.')}</span></div>
   <div class="formgrid">${formSelect(t('grade'), 'cGrade', GR(), c.grade || (grade === 'All' ? GR()[0] : grade))}${formSelect(t('class'), 'cClass', CL(), c.class || (cls === 'All' ? CL()[0] : cls))}</div>
-  <div class="field"><label>${L('Class colour', 'لون الفصل', 'Couleur de la classe')}</label><div class="swatches">${COURSE_PALETTE.map(col => `<label><input type="radio" name="cColor" value="${col}" ${courseColor(c.id ? c : { id: 'x' }) === col && (c.color || c.id) ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
+  <div class="field"><span class="flabel" id="cColorLbl">${L('Colour', 'اللون', 'Couleur')}</span><div class="swatches" role="radiogroup" aria-labelledby="cColorLbl">${COURSE_PALETTE.map((col, i) => `<label title="${esc(colourName(col))}"><input type="radio" name="cColor" value="${col}" aria-label="${esc(colourName(col))}" ${courseColor(c.id ? c : { id: 'x' }) === col && (c.color || c.id) ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
   ${uniMode() ? `<div class="formgrid">${formSelect(L('Credit hours', 'الساعات المعتمدة', 'Crédits'), 'cCredits', ['0', '1', '2', '3', '4', '5', '6'], String(credits(c) || 3))}${formInput(L('Semester', 'الفصل الدراسي', 'Semestre'), 'cSem', c.semester || uniTermName(), 'text', 'maxlength="40" placeholder="Fall 2026"')}</div>` : ''}
   ${courseWeightFields(c)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'cPub', ['yes', 'no'], c.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
@@ -1741,7 +1752,7 @@ function calendarPage() {
     const cl = slotsOn(calSel), du = items.filter(a => a.due === calSel);
     const nice = new Date(calSel + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
     return `<div class="panel" id="calDay"><div class="row space"><h3>${calSel === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(nice)}</h3>${canTeach() ? `<button onclick="scheduleClass(null,'${calSel}')">＋ ${L('Schedule a class on this day', 'جدولة حصة في هذا اليوم', 'Planifier un cours ce jour')}</button>` : ''}</div>
-      ${cl.map(x => { const c = courseOf(x.courseId); return `<div class="item calitem" style="--cc:${courseColor(c)}"><div class="row space"><div><b>🎥 ${fmtTime(x.start)} · ${esc(ttTitle(x))}</b><div class="hint">${esc(c.title || '')}${c.grade ? ` · ${esc(c.grade)} ${esc(c.class)}` : ''} · ${x.repeat === 'once' ? L('one time', 'مرة واحدة', 'une fois') : L('every', 'كل', 'chaque') + ' ' + (x.days || []).map(i => dayName(i, 'short')).join(', ')}</div></div><div class="row">${joinButton(x, calSel)}${canTeach() && (x.teacherId === uid() || isAdmin()) ? `<button class="secondary tablebtn" onclick="scheduleClass('${esc(x.id)}')">${L('Edit', 'تعديل', 'Modifier')}</button>` : ''}</div></div></div>`; }).join('')}
+      ${cl.map(x => { const c = courseOf(x.courseId); return `<div class="item calitem" style="--cc:${courseColor(c)}"><div class="row space"><div><b>${x.mode === 'room' ? '🏫' : '🎥'} ${fmtTime(x.start)} · ${esc(ttTitle(x))}</b><div class="hint">${esc(c.title || '')}${c.grade ? ` · ${esc(c.grade)} ${esc(c.class)}` : ''} · ${x.repeat === 'once' ? L('one time', 'مرة واحدة', 'une fois') : L('every', 'كل', 'chaque') + ' ' + (x.days || []).map(i => dayName(i, 'short')).join(', ')}</div></div><div class="row">${joinButton(x, calSel)}${canTeach() && (x.teacherId === uid() || isAdmin()) ? `<button class="secondary tablebtn" onclick="scheduleClass('${esc(x.id)}')">${L('Edit', 'تعديل', 'Modifier')}</button>` : ''}</div></div></div>`; }).join('')}
       ${du.map(a => `<div class="item calitem" style="--cc:${courseColor(courseOf(a.courseId))}"><b>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</b><div class="hint">${esc(a.course || '')}${a.who ? ' · ' + esc(a.who) : ''} · ${L('due', 'موعد التسليم', 'à rendre')}</div></div>`).join('')}
       ${!cl.length && !du.length ? `<p class="hint">${L('Nothing on this day.', 'لا شيء في هذا اليوم.', 'Rien ce jour-là.')}${canTeach() ? ' ' + L('Tap the button to add a class. You can make it repeat on the days you choose.', 'اضغطي الزر لإضافة حصة، ويمكن تكرارها في الأيام التي تختارينها.', 'Ajoutez un cours répété les jours choisis.') : ''}</p>` : ''}</div>`;
   })();
@@ -1764,20 +1775,24 @@ function courseFeedIcs(c) {
   return lines.join('\r\n');
 }
 let feedTimer = null, feedBusy = false;
+// Each course's feed is written at most once per change in this session, even when a write is refused,
+// so a refused write never starts a loop of redraws every few seconds.
+const feedTried = new Map();
 function scheduleFeedSync() { if (!canTeach() || !fb || !me) return; clearTimeout(feedTimer); feedTimer = setTimeout(syncFeeds, 4000); }
 async function syncFeeds() {
   if (feedBusy || !canTeach()) return; feedBusy = true;
-  try {
-    for (const c of myCourses()) {
+  for (const c of myCourses()) {
+    try {
       const ics = courseFeedIcs(c); if (ics.length > 180000) continue;
       const k = 'pwfeed:' + sid() + ':' + c.id, h = strHash(ics) + ':' + (c.feedId || '');
       if (c.feedId && localStorage.getItem(k) === h) continue;
+      if (feedTried.get(k) === h) continue; feedTried.set(k, h);
       let fid = c.feedId;
       if (!fid) { fid = feedKey(); await F.updateDoc(sdoc('courses', c.id), { feedId: fid }); c.feedId = fid; }
       await F.setDoc(F.doc(fb.fs, 'calfeeds', fid), { schoolId: sid(), courseId: c.id, ics, updatedBy: uid(), updatedAt: F.serverTimestamp() });
       localStorage.setItem(k, strHash(ics) + ':' + fid);
-    }
-  } catch (e) { console.warn('calendar feed', e && e.code); }
+    } catch (e) { console.warn('calendar feed', e && e.code); }
+  }
   feedBusy = false;
 }
 function myFeedIds() {
@@ -1860,6 +1875,8 @@ async function sendMessage(to, fromModal) {
 /* ---------- simple school layout: Home, Stream, Classwork (units), People, Grades ---------- */
 const COURSE_COLORS = ['#e06470', '#3a8a4e', '#2f5a37', '#5a9f68', '#d9667a'];
 // Colours a teacher can pick for a class (Pathways and Roots palette). Light ones get dark text.
+const COLOUR_NAMES = { '#e06470': ['Watermelon', 'بطيخي', 'Pastèque'], '#d9667a': ['Rose', 'وردي', 'Rose'], '#e0705a': ['Coral', 'مرجاني', 'Corail'], '#3a8a4e': ['Green', 'أخضر', 'Vert'], '#2f5a37': ['Forest', 'أخضر غامق', 'Forêt'], '#5a9f68': ['Leaf', 'ورقي', 'Feuille'], '#fde047': ['Sun', 'أصفر', 'Soleil'], '#9fd29a': ['Mint', 'نعناعي', 'Menthe'], '#2f8f5b': ['Teal green', 'أخضر زيتي', 'Vert sarcelle'], '#ef8fa0': ['Pink', 'زهري', 'Rose clair'] };
+const colourName = c => { const n = COLOUR_NAMES[c]; return n ? L(n[0], n[1], n[2]) : c; };
 const COURSE_PALETTE = ['#e06470', '#d9667a', '#e0705a', '#3a8a4e', '#2f5a37', '#5a9f68', '#fde047', '#9fd29a'];
 const LIGHT_COLORS = ['#fde047', '#9fd29a'];
 const courseInk = c => LIGHT_COLORS.includes(courseColor(c)) ? '#22382a' : '#fff';
@@ -1889,8 +1906,8 @@ function newsFor(g, c) { return (S.news || []).filter(n => n.audience === 'schoo
 function newsCard(n) { return `<div class="post"><div class="row space"><strong>${esc(n.title)}</strong><span class="hint">${esc(n.date || '')}</span></div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p><div class="hint">${esc(n.authorName || '')}</div></div>`; }
 function courseStream(c) {
   const now = today(), due = S.assignments.filter(a => a.courseId === c.id && a.due && a.due >= now).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 5);
-  const times = ttAll().filter(x => x.courseId === c.id), nextDates = []; { const d0 = new Date(); for (let i = 0; i < 28 && nextDates.length < 3; i++) { const d = ymd(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)); slotsOn(d).filter(x => x.courseId === c.id).forEach(x => nextDates.length < 3 && nextDates.push([d, x])); } }
-  const timesBox = (times.length || canTeach()) ? `<div class="panel"><h3>🗓 ${L('Class times', 'مواعيد الحصص', 'Horaires')}</h3>${times.map(x => `<div class="mini"><b>${x.repeat === 'once' ? esc(fmtDate(x.date)) : (x.days || []).map(i => dayName(i, 'short')).join(' · ')}</b> <span class="hint">${fmtTime(x.start)} · ${Number(x.minutes) || 45} ${L('min', 'دقيقة', 'min')}${x.title ? ' · ' + esc(x.title) : ''}</span></div>`).join('') || `<p class="hint">${L('No class times yet.', 'لا توجد مواعيد بعد.', 'Pas encore d’horaires.')}</p>`}${nextDates.length ? `<p class="hint" style="margin-top:8px">${L('Next', 'التالي', 'Prochains')}: ${nextDates.map(([d, x]) => `${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }))} ${fmtTime(x.start)}`).join(' · ')}</p>` : ''}${canTeach() ? `<p><button class="secondary tablebtn" onclick="scheduleClass()">＋ ${L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</button></p>` : ''}</div>` : '';
+  const times = ttAll().filter(x => x.courseId === c.id), nextDates = []; { const d0 = new Date(); for (let i = 0; i < 28 && nextDates.length < 3; i++) { const d = ymd(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)); slotsOn(d).filter(x => x.courseId === c.id && (i > 0 || String(x.start || '') > nowHM())).forEach(x => nextDates.length < 3 && nextDates.push([d, x])); } }
+  const timesBox = (times.length || canTeach()) ? `<div class="panel"><h3>🗓 ${L('Class times', 'مواعيد الحصص', 'Horaires')}</h3>${times.map(x => `<div class="mini"><b>${x.repeat === 'once' ? esc(fmtDate(x.date)) : (x.days || []).map(i => dayName(i, 'short')).join(' · ')}</b> <span class="hint">${fmtTime(x.start)} · ${Number(x.minutes) || 45} ${L('min', 'دقيقة', 'min')}${x.title ? ' · ' + esc(x.title) : ''}</span></div>`).join('') || `<p class="hint">${L('No class times yet.', 'لا توجد مواعيد بعد.', 'Pas encore d’horaires.')}</p>`}${nextDates.length ? `<p class="hint" style="margin-top:8px">${L('Next', 'التالي', 'Prochains')}: ${nextDates.map(([d, x]) => `${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }))} ${fmtTime(x.start)}`).join(' · ')}</p>` : ''}${canTeach() ? `<p><button class="secondary tablebtn" onclick="scheduleClass(null,null,'${esc(c.id)}')">＋ ${L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</button></p>` : ''}</div>` : '';
   return `<div class="streamgrid"><div>${timesBox}<div class="panel"><h3>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h3>${due.map(a => `<div class="mini" onclick="showAssign('${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}</div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}</div></div>
   <div>${(isAdmin() || isTeacher()) ? `<p><button class="secondary" onclick="editNews()">+ ${L('Post an announcement', 'نشر إعلان', 'Publier une annonce')}</button></p>` : ''}${newsFor(c.grade, c.class).map(newsCard).join('') || `<div class="panel empty">${L('No announcements yet', 'لا توجد إعلانات بعد', 'Aucune annonce')}</div>`}</div></div>`;
 }
@@ -2282,14 +2299,14 @@ function timetablePage() {
     + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Pathways LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Pathways LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Pathways LMS est ouvert.')}</p>`;
 }
 function setTtWeek(w) { ttWeek = w; render(); }
-function scheduleClass(id, onDate) {
+function scheduleClass(id, onDate, forCourse) {
   const x = id ? (S.timetable || []).find(y => y.id === id) : null; ttEdit = id || null;
   const pickDay = onDate && /^\d{4}-\d{2}-\d{2}$/.test(onDate) ? onDate : '';
   const cs = myCourses(); if (!cs.length) return notify(L('Create a course first.', 'أنشئي مقرراً أولاً.', 'Créez d’abord un cours.'));
   ttMode = x ? x.mode || 'online' : 'online'; ttRepeat = x ? x.repeat || 'weekly' : 'weekly';
   const days = x ? x.days || [] : [pickDay ? new Date(pickDay + 'T12:00:00').getDay() : new Date().getDay()];
   modal(`<h2>${x ? L('Edit class', 'تعديل الحصة', 'Modifier le cours') : L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</h2>
-  ${formSelect(navLabel('courses'), 'ttCourse', cs.map(c => c.id), x ? x.courseId : cs[0].id, cid => { const c = cs.find(y => y.id === cid); return c ? `${c.title} — ${c.grade} ${c.class}` : cid; })}
+  ${formSelect(navLabel('courses'), 'ttCourse', cs.map(c => c.id), x ? x.courseId : (forCourse && cs.find(c => c.id === forCourse) ? forCourse : (page === 'course' && openCourse && cs.find(c => c.id === openCourse) ? openCourse : cs[0].id)), cid => { const c = cs.find(y => y.id === cid); return c ? `${c.title} — ${c.grade} ${c.class}` : cid; })}
   ${formInput(L('Title (optional)', 'العنوان (اختياري)', 'Titre (facultatif)'), 'ttTitle', x ? x.title || '' : '', 'text', `maxlength="120" placeholder="${esc(L('e.g. Tajweed revision', 'مثال: مراجعة التجويد', 'ex. Révision'))}"`)}
   <div class="tabs"><button type="button" id="ttRw" class="${ttRepeat === 'weekly' ? 'active' : ''}" onclick="setTtRepeat('weekly')">${L('Every week', 'كل أسبوع', 'Chaque semaine')}</button><button type="button" id="ttRo" class="${ttRepeat === 'once' ? 'active' : ''}" onclick="setTtRepeat('once')">${L('One time', 'مرة واحدة', 'Une fois')}</button></div>
   <div id="ttWeekly" style="display:${ttRepeat === 'weekly' ? 'block' : 'none'}"><div class="field"><label>${L('Days', 'الأيام', 'Jours')}</label><div class="daypick">${DAY_KEYS.map(i => `<label><input type="checkbox" id="ttD${i}" ${days.includes(i) ? 'checked' : ''}> ${esc(dayName(i, 'short'))}</label>`).join('')}</div></div>
@@ -2609,7 +2626,7 @@ function editRoom(id, kind) {
   <div class="field"><label for="rmLink">${L('Google Meet link for this room', 'رابط Google Meet لهذه الغرفة', 'Lien Meet de la salle')}</label><div class="row"><input id="rmLink" value="${esc(r ? r.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div></div>
   <div class="field"><label for="rmShelf">📚 ${L('Shelf: materials kept in this room, one link per line', 'الرف: المواد المحفوظة في هذه الغرفة، رابط في كل سطر', 'Étagère : supports de la salle, un lien par ligne')}</label><span class="hint">${L('Drive files, videos, worksheets, slides. To name one: Name | https://link', 'ملفات Drive وفيديوهات وأوراق عمل وشرائح. للتسمية: الاسم | https://الرابط', 'Fichiers Drive, vidéos, fiches. Nom | https://lien')}</span><textarea id="rmShelf" style="min-height:90px">${esc(r ? r.shelf || '' : '')}</textarea>${upBtn('rmShelf')}</div>
   ${formSelect(L('Also show this course’s materials on the shelf', 'اعرضي أيضاً مواد هذا المقرر على الرف', 'Afficher aussi les supports de ce cours'), 'rmCourse', ['', ...myCourses().map(c => c.id)], r ? r.courseId || '' : '', v => { if (!v) return '—'; const c = myCourses().find(x => x.id === v); return c ? `${c.title} — ${c.grade} ${c.class}` : v; })}
-  <div class="field"><label>${L('Colour', 'اللون', 'Couleur')}</label><div class="swatches">${ROOM_COLORS.map((c, i) => `<label><input type="radio" name="rmColor" value="${c}" ${(r ? r.color : ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+  <div class="field"><span class="flabel" id="rmColorLbl">${L('Colour', 'اللون', 'Couleur')}</span><div class="swatches" role="radiogroup" aria-labelledby="rmColorLbl">${ROOM_COLORS.map((c, i) => `<label title="${esc(colourName(c))}"><input type="radio" name="rmColor" value="${c}" aria-label="${esc(colourName(c))}" ${(r ? r.color : ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
   <div class="row"><button onclick="saveRoom()">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRoom('${esc(r.id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
 let editingRoom = null;
