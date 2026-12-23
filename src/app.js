@@ -16,7 +16,7 @@ const loginEmail = id => { const x = String(id || '').trim(); return x.includes(
 const shownEmail = e => isUserAcct(e) ? L('username', 'اسم المستخدم', 'identifiant') + ': ' + String(e).split('@')[0] : String(e || '');
 let useUsername = false, signingUp = false;
 function setUseUsername(v) { useUsername = !!v; flash = ''; render(); }
-const AUTH_KEEP = ['aEmail', 'aUser', 'aName', 'aGrade', 'aClass', 'aContact', 'aSchool', 'aCode', 'schoolSearch'];
+const AUTH_KEEP = ['aEmail', 'aPass', 'aUser', 'aName', 'aGrade', 'aClass', 'aContact', 'aSchool', 'aCode', 'schoolSearch'];
 
 /* ---------- wording (EN / AR / FR) ---------- */
 const more = {
@@ -313,6 +313,7 @@ function ensureTeacherSubs() {
 function render() {
   pendingRender = false;
   ensureTeacherSubs();
+  if (authState === 'ready' && S.subs.length && canTeach()) autoMarkQuizzes();
   scheduleFeedSync();
   if (authState === 'ready') watchKnocks();
   document.documentElement.lang = lang;
@@ -569,6 +570,8 @@ async function doSignUp() {
   authUser = cred.user;
   try { await createProfile(p); } catch (e) { console.warn(e); }
   signingUp = false;
+  // The first look at the school can run before the server has the new profile, and be refused; look again now.
+  if (me && me.schoolId) watchSchool();
   if (!isUserAcct(email)) { try { await F.sendEmailVerification(cred.user); } catch (e) {} }
   flash = '';
 }
@@ -1455,10 +1458,10 @@ function markingView(c, a, editable) {
   const roster = rosterFor(c.grade, c.class);
   const rows = roster.map(s => {
     const sub = subFor(a.id, s.id);
-    const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key) : null;
+    const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key || keyCache[a.id]) : null;
     const ver = versionFor(a, S.assignments.filter(x => x.courseId === a.courseId), S.subs.filter(x => x.studentId === s.id));
     return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${ver === 'support' ? L('Support', 'دعم', 'Soutien') : L('Extension', 'إثراء', 'Approfondissement')}</span></div>` : ''}</td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
-    <td>${sub ? (a.type === 'quiz' ? `${sub.status === 'marked' ? '✓ ' + L('Marked', 'صُحّح', 'Corrigé') : L('Auto', 'تلقائي', 'Auto') + `: <b>${suggested ?? '—'}</b>`}${quizAnswers(a, sub, S_key)}` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
+    <td>${sub ? (a.type === 'quiz' ? `${sub.status === 'marked' ? '✓ ' + L('Marked', 'صُحّح', 'Corrigé') : L('Auto', 'تلقائي', 'Auto') + `: <b>${suggested ?? '—'}</b>`}${quizAnswers(a, sub, S_key || keyCache[a.id])}` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
     <td>${sub && editable && (a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
     <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
     <td>${sub && editable ? `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${esc(s.id)}')">${sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>` : ''}</td></tr>`;
