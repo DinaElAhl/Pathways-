@@ -130,8 +130,30 @@ let joinCountry = '', dirSchools = null, dirPick = '', showCodeBox = false, allD
 let fb = null, unsubs = [], profileUnsub = null, schoolUnsub = null, subKey = '', loadError = false;
 const S = { timetable: [], kidTT: {}, toMark: [], users: [], reps: [], issueSets: {}, meetings: [], checks: {}, courses: [], assignments: [], subs: [], attendance: [], news: [], students: [], kids: {}, kidSubs: {}, kidAtt: {}, kidAssign: {}, kidCourses: {} };
 
-const t = k => (words[lang] && words[lang][k]) || words.en[k] || k;
-const L = (en, ar, fr) => lang === 'ar' ? ar : lang === 'fr' ? fr : en;
+/* University mode: a university uses the same app with university words (years, departments, lecturers, campus, transcripts) and no parents. */
+let signupInst = 'school';
+const UNI_GRADES = ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Postgraduate'], UNI_CLASSES = ['General'];
+const uniMode = () => typeof school !== 'undefined' && school ? school.kind === 'university'
+  : (typeof foundSchool !== 'undefined' && foundSchool && typeof signupKind !== 'undefined' && signupKind === 'join') ? foundSchool.kind === 'university'
+  : (typeof signupKind !== 'undefined' && signupKind === 'new' && signupInst === 'university');
+const UNI_WORDS = {
+  en: { grade: 'Year', class: 'Department', allClasses: 'All', all: 'All years', gradesLabel: 'Years or levels (one per line)', classesLabel: 'Departments or programmes (comma-separated)', childClass: 'Your year and department', adminRole: 'University admin', admin: 'University administrator', repRole: 'Student representative', rep: 'Student representative', schoolName: 'University name', schoolCode: 'University code', joinSchool: 'Join my university', newSchool: 'Register a new university', schoolSettings: 'University settings', school: 'Whole university', schools: 'Schools and universities', codeHint: 'Ask your university or department for the 6-letter university code.', codeNotFound: 'No university found with this code. Check it and try again.', newSchoolHint: 'You will be the university administrator. You can invite lecturers and students with your university code.', pendingText: 'Your account was created. Your department or the university admin must approve it before you can see course information.', inviteText: 'Share this code or link with lecturers and students. Students choose their year and department when they sign up, then you approve them.' },
+  ar: { grade: 'السنة الدراسية', class: 'القسم', allClasses: 'الكل', all: 'كل السنوات', gradesLabel: 'السنوات أو المستويات (واحدة في كل سطر)', classesLabel: 'الأقسام أو البرامج (مفصولة بفواصل)', childClass: 'سنتك الدراسية وقسمك', adminRole: 'إدارة الجامعة', admin: 'إدارة الجامعة', repRole: 'ممثل الطلاب', rep: 'ممثل الطلاب', schoolName: 'اسم الجامعة', schoolCode: 'كود الجامعة', joinSchool: 'الانضمام إلى جامعتي', newSchool: 'تسجيل جامعة جديدة', schoolSettings: 'إعدادات الجامعة', school: 'الجامعة بالكامل' },
+  fr: { grade: 'Année', class: 'Département', allClasses: 'Tous', all: 'Toutes les années', gradesLabel: 'Années ou niveaux (un par ligne)', classesLabel: 'Départements ou filières (séparés par des virgules)', childClass: 'Votre année et département', adminRole: 'Administration de l’université', admin: 'Administration de l’université', repRole: 'Délégué étudiant', rep: 'Délégué étudiant', schoolName: 'Nom de l’université', schoolCode: 'Code de l’université', joinSchool: 'Rejoindre mon université', newSchool: 'Inscrire une nouvelle université', schoolSettings: 'Paramètres de l’université', school: 'Toute l’université' }
+};
+const UNI_SWAP = {
+  en: [[/School building/g, 'Campus'], [/school building/g, 'campus'], [/Class in school/g, 'Class on campus'], [/In school/g, 'On campus'], [/\bin school\b/g, 'on campus'], [/Whole school/g, 'Whole university'], [/\bPrincipal\b/g, 'Registrar'], [/Report cards/g, 'Transcripts'], [/Report card/g, 'Transcript'], [/report cards/g, 'transcripts'], [/\bschools\b/g, 'universities'], [/\bSchools\b/g, 'Universities'], [/\bschool’s\b/g, 'university’s'], [/\bschool\b/g, 'university'], [/\bSchool\b/g, 'University'], [/\bTeachers\b/g, 'Lecturers'], [/\bteachers\b/g, 'lecturers'], [/\bTeacher\b/g, 'Lecturer'], [/\bteacher\b/g, 'lecturer'], [/class representative/g, 'student representative'], [/grade and class/g, 'year and department'], [/, students and parents/g, ' and students'], [/ and parents\b/g, ''], [/students \(or parents\)/g, 'students']],
+  ar: [[/مبنى المدرسة/g, 'الحرم الجامعي'], [/مدير المدرسة/g, 'مسجل الكلية'], [/إدارة المدرسة/g, 'إدارة الجامعة'], [/المدارس/g, 'الجامعات'], [/مدارس/g, 'جامعات'], [/المدرسة/g, 'الجامعة'], [/مدرستك/g, 'جامعتك'], [/مدرستي/g, 'جامعتي'], [/مدرسة/g, 'جامعة'], [/المعلمين/g, 'المحاضرين'], [/معلم\/ة/g, 'محاضر/ة'], [/المعلم/g, 'المحاضر'], [/معلم/g, 'محاضر'], [/الشهادات/g, 'كشوف الدرجات'], [/الشهادة/g, 'كشف الدرجات'], [/الصف والفصل/g, 'السنة والقسم']],
+  fr: [[/l’école/g, 'l’université'], [/l'école/g, "l'université"], [/écoles/g, 'universités'], [/École/g, 'Université'], [/école/g, 'université'], [/Bulletins/g, 'Relevés de notes'], [/Bulletin/g, 'Relevé de notes'], [/Élèves/g, 'Étudiants'], [/élèves/g, 'étudiants'], [/Élève/g, 'Étudiant'], [/élève/g, 'étudiant']]
+};
+const uniText = v => { if (typeof v !== 'string' || !uniMode()) return v; let r = v; (UNI_SWAP[lang] || UNI_SWAP.en).forEach(([a, b]) => { r = r.replace(a, b); }); return r; };
+const t = k => { if (uniMode()) { const u = (UNI_WORDS[lang] && UNI_WORDS[lang][k]) || UNI_WORDS.en[k]; if (u && (lang === 'en' || (UNI_WORDS[lang] && UNI_WORDS[lang][k]))) return u; } return uniText((words[lang] && words[lang][k]) || words.en[k] || k); };
+const L = (en, ar, fr) => uniText(lang === 'ar' ? ar : lang === 'fr' ? fr : en);
+const L0 = (en, ar, fr) => lang === 'ar' ? ar : lang === 'fr' ? fr : en; // never swapped to university words
+/* Transcript grade points (4.0 scale) */
+const GPA_SCALE = [[93, 'A', 4], [90, 'A-', 3.7], [87, 'B+', 3.3], [83, 'B', 3], [80, 'B-', 2.7], [77, 'C+', 2.3], [73, 'C', 2], [70, 'C-', 1.7], [67, 'D+', 1.3], [60, 'D', 1], [0, 'F', 0]];
+const letterFor = p => GPA_SCALE.find(x => p >= x[0]);
+const credits = c => { const n = Number(c && c.credits); return isFinite(n) && n > 0 ? Math.min(20, n) : 0; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => new Date().toISOString().slice(0, 10);
 // Free-plan friendly loading: by default everyone loads only work due in the last 30 days (and anything due later),
@@ -316,7 +338,7 @@ function classPicker() {
 function schoolChoice(withAccount) {
   const tabs = `<div class="tabs"><button class="${signupKind === 'join' ? 'active' : ''}" onclick="setKind('join')">${t('joinSchool')}</button><button class="${signupKind === 'new' ? 'active' : ''}" onclick="setKind('new')">${t('newSchool')}</button></div>`;
   const acct = withAccount ? `${formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"')}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}` : '';
-  if (signupKind === 'new') return tabs + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct
+  if (signupKind === 'new') return tabs + `<div class="field"><label>${L('This is a…', 'هذه…', 'Il s’agit d’…')}</label><div class="tabs"><button type="button" class="${signupInst !== 'university' ? 'active' : ''}" onclick="setInst('school')">🏫 ${L0('School', 'مدرسة', 'Une école')}</button><button type="button" class="${signupInst === 'university' ? 'active' : ''}" onclick="setInst('university')">🎓 ${L0('University', 'جامعة', 'Une université')}</button></div></div>` + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
     + `<div class="field"><label for="aSchool">${t('schoolName')}</label><input id="aSchool" maxlength="120" autocomplete="off" value="${esc(preName)}" placeholder="${L('Type the first letters — we search for your school', 'اكتبي أول الحروف — سنبحث عن مدرستك', 'Tapez les premières lettres — nous cherchons votre école')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults"></div></div>`
@@ -331,7 +353,8 @@ function schoolChoice(withAccount) {
     return tabs + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setJoinCountry(this.value)"')}</div>`
       + list + (joinCountry ? `<button type="button" class="secondary" style="width:100%" onclick="registerFromJoin(-1)">＋ ${L('My school isn’t listed — register it on Roots', 'مدرستي غير موجودة — سجّليها في Roots', 'Mon école n’est pas listée — l’inscrire')}</button>` : '') + `<p><a href="#" onclick="setCodeBox(true);return false">${L('Have a school code instead?', 'لديكِ كود المدرسة؟', "Vous avez un code d'école ?")}</a></p>`;
   }
-  const roleSel = `<div class="field"><label>${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
+  if (uniMode() && signupRole === 'parent') signupRole = 'student';
+  const roleSel = `<div class="field"><label>${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
   return tabs + `<div class="schoolfound">✓ ${esc(foundSchool.name)} <a href="#" onclick="clearSchool();return false">${t('edit')}</a></div>`
     + roleSel + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct + (signupRole === 'teacher' ? `<p class="hint">${L('The school admin will approve your teacher account.', 'ستوافق إدارة المدرسة على حساب المعلم.', 'La direction approuvera votre compte enseignant.')}</p>` : classPicker())
     + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? t('signUp') : t('save')}</button>`;
@@ -363,7 +386,7 @@ async function setJoinCountry(c) {
   catch (e) { dirSchools = []; }
   render();
 }
-function pickDir(id) { const s = (dirSchools || []).find(x => x.id === id); if (!s) return; dirPick = id; foundSchool = { schoolId: s.id, name: s.name, grades: s.grades, classes: s.classes }; flash = ''; render(); }
+function pickDir(id) { const s = (dirSchools || []).find(x => x.id === id); if (!s) return; dirPick = id; foundSchool = { schoolId: s.id, name: s.name, grades: s.grades, classes: s.classes, kind: s.kind || 'school' }; flash = ''; render(); }
 /* ---------- live school search (OpenStreetMap via Photon + Wikidata) ---------- */
 let bboxCache = {}, searchTimer = null, searchSeq = 0, extResults = [], preName = '', preCity = '', cityLL = null, cityTimer = null, citySeq = 0, cityRes = [];
 const MAIN_CITIES = { EG: ['Cairo', 'Giza', 'Alexandria', 'New Cairo', 'Maadi', 'Nasr City', 'Heliopolis', 'Zamalek', 'Mohandessin', 'Dokki', '6th of October', 'Sheikh Zayed', 'El Rehab', 'Madinaty', 'El Shorouk', 'Obour', 'Mansoura', 'Tanta', 'Zagazig', 'Ismailia', 'Port Said', 'Suez', 'Assiut', 'Minya', 'Sohag', 'Luxor', 'Aswan', 'Hurghada', 'Damietta', 'Fayoum', 'Beni Suef'],
@@ -492,9 +515,9 @@ async function doSignIn() {
 function readProfileForm() {
   const name = val('aName').trim();
   if (!name) { flash = t('nameReq'); render(); return null; }
-  if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', schoolName: sn, contact: val('aContact').trim().slice(0, 300), country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
+  if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', inst: signupInst === 'university' ? 'university' : 'school', schoolName: sn, contact: val('aContact').trim().slice(0, 300), country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
   if (!foundSchool) { flash = t('codeNotFound'); render(); return null; }
-  const role = ['parent', 'student', 'teacher'].includes(signupRole) ? signupRole : 'parent';
+  const role = (uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher']).includes(signupRole) ? signupRole : uniMode() ? 'student' : 'parent';
   return { name, kind: 'join', role, schoolId: foundSchool.schoolId, grade: role === 'teacher' ? '' : val('aGrade'), cls: role === 'teacher' ? '' : val('aClass') };
 }
 async function doSignUp() {
@@ -527,9 +550,9 @@ async function createProfile(p) {
   let code = newCode();
   for (let i = 0; i < 5; i++) { const ex = await F.getDoc(F.doc(fb.fs, 'schoolCodes', code)); if (!ex.exists()) break; code = newCode(); }
   const sref = F.doc(F.collection(fb.fs, 'schools'));
-  const sname = p.schoolName.slice(0, 120);
-  await F.setDoc(sref, { name: sname, code, grades: DEFAULT_GRADES, classes: DEFAULT_CLASSES, country: p.country || '', city: p.city || '', status: 'pending', contact: String(p.contact || '').slice(0, 300), adminEmail: email.slice(0, 200), createdBy: authUser.uid, createdAt: F.serverTimestamp() });
-  await F.setDoc(F.doc(fb.fs, 'schoolCodes', code), { schoolId: sref.id, name: sname, grades: DEFAULT_GRADES, classes: DEFAULT_CLASSES });
+  const sname = p.schoolName.slice(0, 120), uni = p.inst === 'university', gs = uni ? UNI_GRADES : DEFAULT_GRADES, cs = uni ? UNI_CLASSES : DEFAULT_CLASSES;
+  await F.setDoc(sref, { name: sname, code, kind: uni ? 'university' : 'school', grades: gs, classes: cs, country: p.country || '', city: p.city || '', status: 'pending', contact: String(p.contact || '').slice(0, 300), adminEmail: email.slice(0, 200), createdBy: authUser.uid, createdAt: F.serverTimestamp() });
+  await F.setDoc(F.doc(fb.fs, 'schoolCodes', code), { schoolId: sref.id, name: sname, kind: uni ? 'university' : 'school', grades: gs, classes: cs });
   await F.setDoc(ref, { name: p.name.slice(0, 100), email, schoolId: sref.id, role: 'admin', grade: '', class: '', approved: true, createdAt: F.serverTimestamp() });
 }
 async function doReset() {
@@ -874,7 +897,7 @@ function approveAllWaiting() {
 function editMember(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
   modal(`<h2>${esc(u.name)}</h2><p class="hint">${esc(u.email)}</p>
-  ${formSelect(t('role'), 'uRole', ['parent', 'student', 'teacher', 'rep', 'admin'], u.role, roleLabel)}
+  ${formSelect(t('role'), 'uRole', uniMode() && u.role !== 'parent' ? ['student', 'teacher', 'rep', 'admin'] : ['parent', 'student', 'teacher', 'rep', 'admin'], u.role, roleLabel)}
   <div class="formgrid">${formSelect(t('grade'), 'uGrade', ['', ...GR()], u.grade || '', v => v || '—')}${formSelect(t('class'), 'uClass', ['', ...CL()], u.class || '', v => v || '—')}</div>
   ${formSelect(t('status'), 'uApproved', ['yes', 'no'], u.approved ? 'yes' : 'no', v => v === 'yes' ? t('approved') : t('waiting'))}
   <div class="row"><button onclick="saveMember('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
@@ -898,10 +921,10 @@ function schoolSettings() {
     <div class="row"><span class="bigcode">${esc(school.code)}</span><button class="secondary" onclick="copyText('${esc(school.code)}',this)">${t('copy')}</button></div>
     <div class="field" style="margin-top:12px"><label>${t('joinLink')}</label><div class="row"><input readonly value="${esc(link)}" style="flex:1;min-width:0"><button class="secondary" onclick="copyText('${esc(link)}',this)">${t('copy')}</button></div></div>
     <h3 style="margin-top:16px">${L('Class link', 'رابط فصل', 'Lien de classe')}</h3><p class="hint">${L('Send one link per class: students (or parents) who open it find the school, their grade and class already chosen.', 'أرسلي رابطاً لكل فصل: من يفتحه يجد المدرسة والصف والفصل مختارة مسبقاً.', 'Un lien par classe : l’école, le niveau et la classe sont déjà choisis.')}</p>
-    <div class="formgrid">${formSelect(t('grade'), 'clG', GR(), GR()[0], null, 'onchange="classLink()"')}${formSelect(t('class'), 'clC', CL(), CL()[0], null, 'onchange="classLink()"')}${formSelect(t('role'), 'clR', ['student', 'parent'], 'student', roleLabel, 'onchange="classLink()"')}</div>
+    <div class="formgrid">${formSelect(t('grade'), 'clG', GR(), GR()[0], null, 'onchange="classLink()"')}${formSelect(t('class'), 'clC', CL(), CL()[0], null, 'onchange="classLink()"')}${formSelect(t('role'), 'clR', uniMode() ? ['student'] : ['student', 'parent'], 'student', roleLabel, 'onchange="classLink()"')}</div>
     <div class="row"><input id="clLink" readonly value="${esc(classJoinUrl(GR()[0], CL()[0], 'student'))}" style="flex:1;min-width:0"><button class="secondary" onclick="copyText(document.getElementById('clLink').value,this)">${t('copy')}</button></div></div>
     <div style="height:15px"></div>
-    <div class="panel"><h2>${t('schoolSettings')}</h2>${accreditBadge()}${formInput(t('schoolName'), 'ssName', school.name, 'text', 'maxlength="120"')}
+    <div class="panel"><h2>${t('schoolSettings')}</h2>${accreditBadge()}${formSelect(L0('Type', 'النوع', 'Type'), 'ssKind', ['school', 'university'], school.kind === 'university' ? 'university' : 'school', k => k === 'university' ? '🎓 ' + L0('University', 'جامعة', 'Université') : '🏫 ' + L0('School', 'مدرسة', 'École'))}<p class="hint" style="margin-top:-6px">${L0('A university uses years and departments, lecturers, credit hours and transcripts with a GPA, and has no parent accounts.', 'الجامعة تستخدم السنوات والأقسام والمحاضرين والساعات المعتمدة وكشوف الدرجات بالمعدل التراكمي، ولا توجد حسابات لأولياء الأمور.', 'Une université utilise années, départements, enseignants, crédits et relevés avec moyenne (GPA), sans comptes parents.')}</p>${formInput(t('schoolName'), 'ssName', school.name, 'text', 'maxlength="120"')}
     <div class="formgrid">${formSelect(L('Country', 'الدولة', 'Pays'), 'ssCountry', countryOptions(), school.country || '', c => c ? countryName(c) : '—')}${formInput(L('City', 'المدينة', 'Ville'), 'ssCity', school.city || '', 'text', 'maxlength="80"')}</div>
     <div class="formgrid"><div class="field"><label for="ssGrades">${t('gradesLabel')}</label><textarea id="ssGrades" style="min-height:220px">${esc(GR().join('\n'))}</textarea></div>
     <div class="field"><label for="ssClasses">${t('classesLabel')}</label><input id="ssClasses" value="${esc(CL().join(', '))}"><span class="hint">${t('gradesHint')}</span></div></div>
@@ -921,9 +944,10 @@ async function saveSchool() {
   const classes = [...new Set(val('ssClasses').split(',').map(s => s.trim().replace(/\//g, '-').slice(0, 15)).filter(Boolean))].slice(0, 20);
   if (!name || !grades.length || !classes.length) return notify(t('nameReq'));
   const ok = await guard(async () => {
-    await F.updateDoc(F.doc(fb.fs, 'schools', sid()), { name, grades, classes, country, city });
-    await F.updateDoc(F.doc(fb.fs, 'schoolCodes', school.code), { name, grades, classes });
-    if (mySchoolDir) await F.updateDoc(F.doc(fb.fs, 'directory', sid()), { name, grades, classes, city });
+    const kind = val('ssKind') === 'university' ? 'university' : 'school';
+    await F.updateDoc(F.doc(fb.fs, 'schools', sid()), { name, grades, classes, country, city, kind });
+    await F.updateDoc(F.doc(fb.fs, 'schoolCodes', school.code), { name, grades, classes, kind });
+    if (mySchoolDir) await F.updateDoc(F.doc(fb.fs, 'directory', sid()), { name, grades, classes, city, kind });
   });
   if (ok) notify(t('saved'));
 }
@@ -950,7 +974,7 @@ function toggleAccredit(id) {
   if (allDirectory[id]) return ask(L(`Remove Roots accreditation from ${s.name}? It will disappear from the public school list (members keep their accounts).`, `إلغاء اعتماد ${s.name}؟ ستختفي من القائمة العامة (يحتفظ الأعضاء بحساباتهم).`, `Retirer l'accréditation de ${s.name} ?`), () => guard(() => F.deleteDoc(F.doc(fb.fs, 'directory', id))));
   if (!s.country) return notify(L('This school has no country yet. Ask its admin to set it in School settings.', 'لم تحدد هذه المدرسة دولتها بعد.', "Cette école n'a pas encore de pays."));
   ask(L(`Accredit ${s.name} (${countryName(s.country)})? It will be listed publicly for people joining from that country.`, `اعتماد ${s.name} (${countryName(s.country)})؟ ستظهر في القائمة العامة لهذه الدولة.`, `Accréditer ${s.name} ?`),
-    () => guard(() => F.setDoc(F.doc(fb.fs, 'directory', id), { schoolId: id, name: s.name, country: s.country, city: s.city || '', grades: s.grades || DEFAULT_GRADES, classes: s.classes || DEFAULT_CLASSES, accredited: true, accreditedAt: F.serverTimestamp() })));
+    () => guard(() => F.setDoc(F.doc(fb.fs, 'directory', id), { schoolId: id, kind: s.kind === 'university' ? 'university' : 'school', name: s.name, country: s.country, city: s.city || '', grades: s.grades || DEFAULT_GRADES, classes: s.classes || DEFAULT_CLASSES, accredited: true, accreditedAt: F.serverTimestamp() })));
 }
 
 /* ---------- reports ---------- */
@@ -996,6 +1020,7 @@ function navLabel(p) {
   return n[p] || t(p);
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
+function setInst(k) { signupInst = k === 'university' ? 'university' : 'school'; render(); }
 function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; }
 
 const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
@@ -1018,7 +1043,7 @@ function coursesPage() {
   const list = filtered(myCourses()).sort((a, b) => String(a.title).localeCompare(String(b.title)));
   const others = isTeacher() ? filtered(S.courses.filter(c => c.teacherId !== uid())) : [];
   const card = c => `<div class="panel coursecard" onclick="openCourseView('${esc(c.id)}')"><div class="row space"><h3>${esc(c.title)}</h3>${c.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}</div>
-    <div class="hint">${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}</div><p class="muted">${esc(String(c.description || '').slice(0, 140))}</p>
+    <div class="hint">${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credits', 'ساعات', 'crédits')}` : ''}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</div><p class="muted">${esc(String(c.description || '').slice(0, 140))}</p>
     ${isTeacher() && c.teacherId !== uid() ? '' : `<div class="hint">${S.assignments.filter(a => a.courseId === c.id).length} ${L('assignments', 'تكليفات', 'devoirs')}</div>`}</div>`;
   return viewTitle(navLabel('courses'), esc(school ? school.name : ''), canTeach() ? `<button onclick="editCourse('new')">+ ${L('New course', 'مقرر جديد', 'Nouveau cours')}</button>` : '')
     + e2ImportBanner()
@@ -1047,13 +1072,14 @@ function editCourse(id) {
   <div class="field"><label for="cSkills">${L('Skills this course builds — one per line', 'المهارات التي يبنيها المقرر — مهارة في كل سطر', 'Compétences du cours — une par ligne')}</label><textarea id="cSkills" placeholder="${L('Reading fluency\nTajweed rules\nVocabulary', 'الطلاقة في القراءة\nأحكام التجويد\nالمفردات', 'Lecture fluide\nRègles de tajwid\nVocabulaire')}">${esc(courseSkills(c).join('\n'))}</textarea><span class="hint">${L('Tag quizzes and rubric rows with these skills to see each student’s progress per skill.', 'اربطي الاختبارات وبنود سلّم التقدير بهذه المهارات لتري تقدّم كل طالب في كل مهارة.', 'Liez quiz et grilles à ces compétences pour suivre chaque élève.')}</span></div>
   <div class="formgrid">${formSelect(t('grade'), 'cGrade', GR(), c.grade || (grade === 'All' ? GR()[0] : grade))}${formSelect(t('class'), 'cClass', CL(), c.class || (cls === 'All' ? CL()[0] : cls))}</div>
   <div class="field"><label>${L('Class colour', 'لون الفصل', 'Couleur de la classe')}</label><div class="swatches">${COURSE_PALETTE.map(col => `<label><input type="radio" name="cColor" value="${col}" ${courseColor(c.id ? c : { id: 'x' }) === col && (c.color || c.id) ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
+  ${uniMode() ? `<div class="formgrid">${formSelect(L('Credit hours', 'الساعات المعتمدة', 'Crédits'), 'cCredits', ['0', '1', '2', '3', '4', '5', '6'], String(credits(c) || 3))}${formInput(L('Semester', 'الفصل الدراسي', 'Semestre'), 'cSem', c.semester || uniTermName(), 'text', 'maxlength="40" placeholder="Fall 2026"')}</div>` : ''}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'cPub', ['yes', 'no'], c.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveCourse('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
 async function saveCourse(id) {
   const title = val('cTitle').trim(); if (!title) return notify(t('titleReq'));
   const pick = (document.querySelector('input[name=cColor]:checked') || {}).value;
-  const d = { ...(COURSE_PALETTE.includes(pick) ? { color: pick } : {}), title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { ...(COURSE_PALETTE.includes(pick) ? { color: pick } : {}), title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', ...(uniMode() ? { credits: Math.max(0, Math.min(20, Number(val('cCredits')) || 0)), semester: val('cSem').trim().slice(0, 40) } : {}), updatedBy: uid(), updatedAt: F.serverTimestamp() };
   closeModal();
   await guard(async () => {
     if (id === 'new') { const ref = await F.addDoc(scol('courses'), { ...d, teacherId: uid(), teacherName: me.name || '', createdAt: F.serverTimestamp() }); openCourseView(ref.id); }
@@ -1084,7 +1110,7 @@ function coursePage() {
   else if (courseTab === 'grades') body = courseGrades(c);
   else body = classwork(c, editable);
   return `<p class="no-print"><a href="#" onclick="go('courses');return false">← ${navLabel('courses')}</a></p>`
-    + `<div class="coursebanner" style="--cc:${courseColor(c)};--ci:${courseInk(c)}"><div><h1>${esc(c.title)}</h1><div>${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}</div>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>${editable ? `<button class="secondary" onclick="editCourse('${esc(c.id)}')">${t('edit')}</button>` : ''}</div>`
+    + `<div class="coursebanner" style="--cc:${courseColor(c)};--ci:${courseInk(c)}"><div><h1>${esc(c.title)}</h1><div>${esc(c.grade)} · ${esc(c.class)}${c.teacherName ? ' · ' + esc(c.teacherName) : ''}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credit hours', 'ساعات معتمدة', 'crédits')}` : ''}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</div>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>${editable ? `<button class="secondary" onclick="editCourse('${esc(c.id)}')">${t('edit')}</button>` : ''}</div>`
     + `<div class="tabs coursetabs">${tabs.map(k => `<button class="${courseTab === k && !openLesson && !openAssign ? 'active' : ''}" onclick="setCourseTab('${k}')">${tabName(k)}</button>`).join('')}</div>` + body;
 }
 function setCourseTab(k) { courseTab = k; openLesson = null; openAssign = null; editing = null; S_key = null; render(); }
@@ -1669,7 +1695,7 @@ function homePage() {
   const todo = todoList();
   const news = (S.news || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 3);
   const up = calendarItems().filter(a => a.due >= today()).slice(0, 6);
-  const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
+  const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credits', 'ساعات', 'crédits')}` : ''}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
   return `<div class="hello"><h1>${L('Welcome', 'أهلاً', 'Bienvenue')}, ${esc(/^(ustadh|ustadha|ustaz|ustaza|mr|mrs|ms|dr|sheikh)\.?$/i.test(String(me.name || '').split(' ')[0]) ? me.name : String(me.name || '').split(' ')[0])}</h1><div class="sub">${esc(school ? school.name : '')} · ${new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
   ${liveBanner()}<div class="homegrid"><div>
     ${todayClasses()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
@@ -2661,7 +2687,9 @@ function fillFromAI(kind) {
 /* ---------- report cards (term, all courses, teacher comments, attendance) ---------- */
 let rcClass = null, rcTerm = '', rcFrom = '', rcTo = '', rcData = null, rcLoading = false;
 const termSlug = s => String(s || 'term').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'term';
-function defaultTerm() { const n = new Date(), y = n.getMonth() >= 7 ? n.getFullYear() : n.getFullYear() - 1; return { from: `${y}-09-01`, to: localToday(), name: L(`Term ${y}-${String(y + 1).slice(2)}`, `فصل ${y}-${String(y + 1).slice(2)}`, `Trimestre ${y}-${String(y + 1).slice(2)}`) }; }
+function uniTermName(d) { const n = d || new Date(), m = n.getMonth(); return (m >= 7 ? L('Fall', 'الخريف', 'Automne') : m >= 5 ? L('Summer', 'الصيف', 'Été') : L('Spring', 'الربيع', 'Printemps')) + ' ' + n.getFullYear(); }
+function defaultTerm() { if (uniMode()) { const n = new Date(), m = n.getMonth(), y = n.getFullYear(); return { from: m >= 7 ? `${y}-09-01` : m >= 5 ? `${y}-06-01` : `${y}-02-01`, to: localToday(), name: uniTermName(n) }; }
+  const n = new Date(), y = n.getMonth() >= 7 ? n.getFullYear() : n.getFullYear() - 1; return { from: `${y}-09-01`, to: localToday(), name: L(`Term ${y}-${String(y + 1).slice(2)}`, `فصل ${y}-${String(y + 1).slice(2)}`, `Trimestre ${y}-${String(y + 1).slice(2)}`) }; }
 function openReportCards(g, c) { rcClass = { g, c }; const d = defaultTerm(); rcTerm = rcTerm || d.name; rcFrom = rcFrom || d.from; rcTo = rcTo || d.to; rcData = null; page = 'reportcards'; render(); loadReportCards(); window.scrollTo(0, 0); }
 async function loadReportCards() {
   if (!rcClass || rcLoading) return; rcLoading = true;
@@ -2687,15 +2715,19 @@ function reportCardsPage() {
   if (rcData.error) return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), '') + ctl + `<div class="notice">${t('loadErr')}</div>`;
   const roster = rosterFor(rcClass.g, rcClass.c), inTerm = a => { const k = a.due || ''; return !k || (k >= rcFrom && k <= rcTo); };
   const cards = roster.map(s => {
+    let gpaPts = 0, gpaCr = 0;
     const rows = rcData.cs.map(c => { const as = rcData.as.filter(a => a.courseId === c.id && inTerm(a)), m = rcData.subs.filter(x => x.studentId === s.id && as.find(a => a.id === x.assignmentId));
       const got = m.reduce((x, y) => x + (Number(y.score) || 0), 0), poss = m.reduce((x, y) => x + ((as.find(a => a.id === y.assignmentId) || {}).points || 0), 0);
       const cm = rcData.cm.find(x => x.studentId === s.id && x.courseId === c.id), mine = isAdmin() || c.teacherId === uid();
+      const pc = poss ? pct(got, poss) : null, lg = pc === null ? null : letterFor(pc);
+      if (uniMode() && lg && credits(c)) { gpaPts += lg[2] * credits(c); gpaCr += credits(c); }
+      if (uniMode()) return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}${c.semester ? ' · ' + esc(c.semester) : ''}</div></td><td>${credits(c) || '—'}</td><td class="rcmark">${pc === null ? '—' : pc + '%'}</td><td class="rcmark">${lg ? lg[1] : '—'}</td><td>${lg ? lg[2].toFixed(1) : '—'}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`;
       return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}</div></td><td class="rcmark">${poss ? pct(got, poss) + '%' : '—'}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`; }).join('');
     const at = rcData.att.filter(a => a.studentId === s.id), pres = at.filter(a => a.status === 'present' || a.status === 'late').length;
     return `<div class="reportcard"><div class="reporthead"><img src="icons/roots-sprout.svg" width="40" height="40" alt=""><div><h2>${L('Report card', 'الشهادة', 'Bulletin')} · ${esc(rcTerm)}</h2><div><b>${esc(s.name)}</b> · ${esc(s.grade)} ${esc(s.class)} · ${esc(school ? school.name : '')}</div><div class="hint">${fmtDate(rcFrom)} – ${fmtDate(rcTo)}</div></div></div>
-      <table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Teacher comment', 'تعليق المعلم', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="3">—</td></tr>'}</tbody></table>
+      ${uniMode() ? `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Credits', 'الساعات', 'Crédits')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Grade', 'التقدير', 'Lettre')}</th><th>${L('Points', 'النقاط', 'Points')}</th><th>${L('Lecturer comment', 'تعليق المحاضر', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="6">—</td></tr>'}</tbody></table><p class="gpa"><b>${L('Term GPA', 'المعدل الفصلي', 'Moyenne (GPA)')}:</b> ${gpaCr ? (Math.round(gpaPts / gpaCr * 100) / 100).toFixed(2) + ' / 4.00' : '—'} · <b>${L('Credits counted', 'الساعات المحتسبة', 'Crédits comptés')}:</b> ${gpaCr}</p>` : `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Teacher comment', 'تعليق المعلم', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="3">—</td></tr>'}</tbody></table>`}
       <p><b>${navLabel('attendance')}:</b> ${at.length ? `${pct(pres, at.length)}% (${pres}/${at.length})` : '—'}</p>
-      <div class="rcsign"><span>${L('Class teacher', 'معلم الفصل', 'Professeur principal')}: ____________</span><span>${L('Principal', 'مدير المدرسة', 'Direction')}: ____________</span><span>${L('Parent', 'ولي الأمر', 'Parent')}: ____________</span></div></div>`; }).join('');
+      <div class="rcsign"><span>${L('Class teacher', 'معلم الفصل', 'Professeur principal')}: ____________</span><span>${L('Principal', 'مدير المدرسة', 'Direction')}: ____________</span>${uniMode() ? '' : `<span>${L('Parent', 'ولي الأمر', 'Parent')}: ____________</span>`}</div></div>`; }).join('');
   return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), `${esc(rcClass.g)} · ${esc(rcClass.c)} · ${roster.length} ${L('students', 'طالب', 'élèves')}`) + ctl + (cards || `<div class="panel empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</div>`);
 }
 function setRcTerm() { rcTerm = val('rcTerm').trim() || defaultTerm().name; rcFrom = val('rcFrom') || rcFrom; rcTo = val('rcTo') || rcTo; rcData = null; render(); loadReportCards(); }
@@ -2740,7 +2772,7 @@ Object.assign(window, {
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
   doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
-  setSignupRole, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
+  setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
   submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 

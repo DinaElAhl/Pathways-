@@ -57,12 +57,12 @@ service cloud.firestore {
       allow get: if true;
       allow list: if false;
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['schoolId','name','grades','classes'])
+        && request.resource.data.keys().hasOnly(['schoolId','name','kind','grades','classes'])
         && schoolDoc(request.resource.data.schoolId).createdBy == request.auth.uid
         && schoolDoc(request.resource.data.schoolId).code == code
         && str(request.resource.data.name, 120) && validLists(request.resource.data);
       allow update: if isAdmin(resource.data.schoolId)
-        && changed().hasOnly(['name','grades','classes'])
+        && changed().hasOnly(['name','grades','classes','kind'])
         && str(request.resource.data.name, 120) && validLists(request.resource.data);
       allow delete: if false;
     }
@@ -73,7 +73,7 @@ service cloud.firestore {
       allow read: if true;
       allow create, delete: if rootsOwner();
       allow update: if rootsOwner()
-        || (isAdmin(schoolId) && changed().hasOnly(['name','grades','classes','city'])
+        || (isAdmin(schoolId) && changed().hasOnly(['name','grades','classes','city','kind'])
             && str(request.resource.data.name, 120) && validLists(request.resource.data));
     }
 
@@ -83,7 +83,8 @@ service cloud.firestore {
       allow list: if rootsOwner();
       // Open registration: anyone signed in who doesn't belong to a school yet can create one.
       allow create: if signedIn() && !hasProfile()
-        && request.resource.data.keys().hasOnly(['name','code','grades','classes','createdBy','createdAt','country','city','status','contact','adminEmail'])
+        && request.resource.data.keys().hasOnly(['name','code','kind','grades','classes','createdBy','createdAt','country','city','status','contact','adminEmail'])
+        && request.resource.data.get('kind', 'school') in ['school','university']
         && request.resource.data.status == 'pending' && str(request.resource.data.get('contact', ''), 300)
         && request.resource.data.get('adminEmail', request.auth.token.email) == request.auth.token.email
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
@@ -96,7 +97,8 @@ service cloud.firestore {
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
         || isAdmin(schoolId)
-        && changed().hasOnly(['name','grades','classes','country','city'])
+        && changed().hasOnly(['name','grades','classes','country','city','kind'])
+        && request.resource.data.get('kind', 'school') in ['school','university']
         && str(request.resource.data.name, 120) && request.resource.data.name.size() > 0
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
         && str(request.resource.data.get('city', ''), 80)
@@ -179,12 +181,16 @@ service cloud.firestore {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.published == true);
         allow create: if canTeach(schoolId) && request.resource.data.teacherId == request.auth.uid
           && str(request.resource.data.title, 120) && request.resource.data.title.size() > 0
-          && validClass(schoolId, request.resource.data) && request.resource.data.published is bool;
+          && validClass(schoolId, request.resource.data) && request.resource.data.published is bool
+          && (!('credits' in request.resource.data) || (request.resource.data.credits is number && request.resource.data.credits >= 0 && request.resource.data.credits <= 20))
+          && str(request.resource.data.get('semester', ''), 40);
         allow update: if (isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid))
           && !changed().hasAny(['teacherId','createdAt'])
           && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data)
           && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'))
-          && (!('feedId' in request.resource.data) || request.resource.data.feedId.matches('[A-Za-z0-9]{20}'));
+          && (!('feedId' in request.resource.data) || request.resource.data.feedId.matches('[A-Za-z0-9]{20}'))
+          && (!('credits' in request.resource.data) || (request.resource.data.credits is number && request.resource.data.credits >= 0 && request.resource.data.credits <= 20))
+          && str(request.resource.data.get('semester', ''), 40);
         allow delete: if isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid);
       }
       function courseOwner(courseId) {
