@@ -9,7 +9,10 @@ service cloud.firestore {
     function rootsOwner() { return verified() && request.auth.uid == 'VpkEMcuBcAMyOexNGE8plcFJDkm2'; }
 
     function signedIn() { return request.auth != null; }
-    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    // A student without an email signs up with a username: the account's address is on a mail-less domain,
+    // so it can never be confirmed. Such an account counts only as a student, and still needs approval.
+    function userAcct() { return signedIn() && request.auth.token.get('email', '').matches('^[a-z0-9._-]+@students[.]pathwayslearn[.]com$'); }
+    function verified() { return signedIn() && (request.auth.token.email_verified == true || (userAcct() && hasProfile() && me().role == 'student')); }
     function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function hasProfile() { return signedIn() && exists(myPath()); }
     function me() { return get(myPath()).data; }
@@ -50,6 +53,19 @@ service cloud.firestore {
         && str(request.resource.data.ics, 180000) && stamped(request.resource.data)
         && (resource == null || resource.data.schoolId == request.resource.data.schoolId && resource.data.courseId == request.resource.data.courseId);
       allow delete: if feedWriter(resource.data.schoolId, resource.data.courseId);
+    }
+
+    // ---------- one daily-use counter for all schools (the free plan's limit is shared) ----------
+    // Approved members of any school can read it and add to it a little at a time; nobody can lower it.
+    function approvedAnywhere() { return verified() && hasProfile() && me().approved == true; }
+    match /usageAll/{day} {
+      allow read: if approvedAnywhere() || rootsOwner();
+      allow create: if approvedAnywhere() && request.resource.data.keys().hasOnly(['reads'])
+        && request.resource.data.reads is int && request.resource.data.reads > 0 && request.resource.data.reads <= 5000;
+      allow update: if approvedAnywhere() && request.resource.data.keys().hasOnly(['reads'])
+        && request.resource.data.reads is int && request.resource.data.reads > resource.data.reads
+        && request.resource.data.reads - resource.data.reads <= 5000;
+      allow delete: if false;
     }
 
     // ---------- join codes (public lookup by exact code only) ----------
@@ -239,7 +255,7 @@ service cloud.firestore {
       }
       // Daily-use counter for the free-plan guard: members can only add to it, a little at a time.
       match /usage/{day} {
-        allow read: if approvedIn(schoolId);
+        allow read: if approvedIn(schoolId) || rootsOwner();
         allow create: if approvedIn(schoolId) && request.resource.data.keys().hasOnly(['reads'])
           && request.resource.data.reads is int && request.resource.data.reads > 0 && request.resource.data.reads <= 5000;
         allow update: if approvedIn(schoolId) && request.resource.data.keys().hasOnly(['reads'])
@@ -417,6 +433,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time
         && request.resource.data.schoolId is string
+        && (!userAcct() || (request.resource.data.role == 'student' && request.resource.data.approved == false))
         && exists(/databases/$(database)/documents/schools/$(request.resource.data.schoolId))
         && (
              // joining an existing school: always an unapproved parent in a real class
@@ -446,6 +463,7 @@ service cloud.firestore {
              && (!changed().hasAny(['studentCode']) || (resource.data.role == 'student' && !('studentCode' in resource.data))))
         || (isAdmin(resource.data.schoolId) && request.auth.uid != userId
              && changed().hasOnly(['role','grade','class','approved','name'])
+             && (!resource.data.get('email', '').matches('^[a-z0-9._-]+@students[.]pathwayslearn[.]com$') || request.resource.data.role == 'student')
              && request.resource.data.role in ['parent','rep','admin','teacher','student']
              && request.resource.data.approved is bool
              && str(request.resource.data.name, 100)

@@ -7,6 +7,16 @@ const configured = CFG.firebase && CFG.firebase.apiKey && !String(CFG.firebase.a
 const DEFAULT_GRADES = ['KG1', 'KG2', ...Array.from({ length: 12 }, (_, i) => 'Grade ' + (i + 1))];
 const DEFAULT_CLASSES = ['A', 'B', 'C', 'D'];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// Young students without their own email sign up with a username. Behind the scenes the account gets an address
+// on a mail-less domain, so no email is ever sent and none needs confirming. Such accounts can only be students.
+const USER_DOMAIN = 'students.pathwayslearn.com';
+const isUserAcct = e => String(e || '').toLowerCase().endsWith('@' + USER_DOMAIN);
+const cleanUser = u => String(u || '').trim().toLowerCase().replace(/\s+/g, '');
+const loginEmail = id => { const x = String(id || '').trim(); return x.includes('@') ? x : cleanUser(x) + '@' + USER_DOMAIN; };
+const shownEmail = e => isUserAcct(e) ? L('username', 'اسم المستخدم', 'identifiant') + ': ' + String(e).split('@')[0] : String(e || '');
+let useUsername = false, signingUp = false;
+function setUseUsername(v) { useUsername = !!v; flash = ''; render(); }
+const AUTH_KEEP = ['aEmail', 'aUser', 'aName', 'aGrade', 'aClass', 'aContact', 'aSchool', 'aCode', 'schoolSearch'];
 
 /* ---------- wording (EN / AR / FR) ---------- */
 const more = {
@@ -172,7 +182,12 @@ const FILES = CFG.files === true;
 // Each device counts the records it downloads and adds them to schools/{id}/usage/{day} every few minutes.
 // From 40,000, students, parents and teachers skip announcements and Parent Voice until the count resets.
 const FREE_READS = 50000, LITE_AT = 40000;
-let lite = false, usageNow = null, quotaHit = false, readsPending = 0;
+// All schools share one Firebase project, so the 50,000 is for every school together. Each device adds its reads to its
+// school's counter and to one counter for all schools (usageAll/{day}). From 40,000 in all, the schools using the most
+// (a quarter or more of today's total) pause announcements and Parent Voice first; from 46,000 every school does,
+// so the app never runs out. Only the Pathways owner sees the numbers.
+const BUSY_SHARE = 0.25, ALL_LITE_AT = 46000;
+let lite = false, usageNow = null, usageAll = null, quotaHit = false, readsPending = 0, ownerUsage = null, ownerUsageDay = '';
 const quotaDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
 function resetTime() {
   const now = new Date(), la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
@@ -186,12 +201,15 @@ const snap = (q, fn, err) => F.onSnapshot(q, counted(fn), err);
 async function flushReads() {
   if (!fb || !me || !me.approved || !sid() || readsPending < 1) return;
   const raw = Math.min(readsPending, 4500); readsPending -= raw;
-  try { await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay()), { reads: F.increment(Math.round(raw * 1.1)) }, { merge: true }); } catch (e) {}
+  const n = Math.round(raw * 1.1);
+  try { await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay()), { reads: F.increment(n) }, { merge: true }); } catch (e) {}
+  try { await F.setDoc(F.doc(fb.fs, 'usageAll', quotaDay()), { reads: F.increment(n) }, { merge: true }); } catch (e) {}
 }
 async function checkUsage() {
   if (!fb || !me || !me.approved || !sid()) return;
   try { const d = await F.getDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay())); usageNow = d.exists() ? Number(d.data().reads) || 0 : 0; } catch (e) { return; }
-  const want = usageNow >= LITE_AT && !isAdmin();
+  try { const g = await F.getDoc(F.doc(fb.fs, 'usageAll', quotaDay())); usageAll = Math.max(usageNow, g.exists() ? Number(g.data().reads) || 0 : 0); } catch (e) { usageAll = usageNow; }
+  const want = !isAdmin() && (usageAll >= ALL_LITE_AT || (usageAll >= LITE_AT && usageNow >= usageAll * BUSY_SHARE));
   if (want !== lite) { lite = want; subKey = ''; startData(); }
   softRender();
 }
@@ -199,10 +217,10 @@ setInterval(flushReads, 5 * 60e3);
 setInterval(checkUsage, 15 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(); });
 function usageBanner() {
-  if (quotaHit) return `<div class="notice">${L('Roots has reached today’s free limit, so new information can’t load right now. It works again at', 'وصلت Roots إلى الحد المجاني لليوم، لذلك لا يمكن تحميل معلومات جديدة الآن. تعود للعمل الساعة', 'Roots a atteint la limite gratuite du jour. Retour à')} ${resetTime()}.</div>`;
-  if (lite) return `<div class="notice">${L('Roots is very busy today, so announcements and Parent Voice are paused until', 'Roots مزدحمة جداً اليوم، لذلك توقفت الإعلانات وصوت أولياء الأمور مؤقتاً حتى الساعة', 'Roots est très chargé : annonces et Voix des parents en pause jusqu’à')} ${resetTime()}.</div>`;
-  if (usageNow !== null && (isAdmin() || isTeacher()) && page === 'home') { const p = Math.round(usageNow / FREE_READS * 100);
-    return `<div class="${p >= 70 ? 'notice' : 'hint'} no-print" style="margin-bottom:10px">${L('Database use today', 'استخدام قاعدة البيانات اليوم', 'Utilisation aujourd’hui')}: ${L('about', 'حوالي', 'environ')} ${usageNow.toLocaleString()} / ${FREE_READS.toLocaleString()} (${p}%) · ${L('resets at', 'يُصفَّر الساعة', 'remise à zéro à')} ${resetTime()}</div>`; }
+  if (quotaHit) return `<div class="notice">${L('Pathways LMS is very busy, so new information can’t load right now. It works again at', 'Pathways LMS مزدحم جداً، لذلك لا يمكن تحميل معلومات جديدة الآن. يعود للعمل الساعة', 'Pathways LMS est très chargé. Retour à')} ${resetTime()}.</div>`;
+  if (lite) return `<div class="notice">${L('Pathways LMS is very busy today, so announcements and Parent Voice are paused until', 'Pathways LMS مزدحم جداً اليوم، لذلك توقفت الإعلانات وصوت أولياء الأمور مؤقتاً حتى الساعة', 'Pathways LMS est très chargé : annonces et Voix des parents en pause jusqu’à')} ${resetTime()}.</div>`;
+  if (isOwner && usageAll !== null && (page === 'home' || page === 'schools')) { const p = Math.round(usageAll / FREE_READS * 100);
+    return `<div class="${p >= 70 ? 'notice' : 'hint'} no-print" style="margin-bottom:10px">${L('Free database use today, all schools', 'استخدام قاعدة البيانات المجاني اليوم، كل المدارس', 'Utilisation gratuite aujourd’hui, toutes les écoles')}: ${L('about', 'حوالي', 'environ')} ${usageAll.toLocaleString()} / ${FREE_READS.toLocaleString()} (${p}%) · ${L('resets at', 'يُصفَّر الساعة', 'remise à zéro à')} ${resetTime()}</div>`; }
   return '';
 }
 const uid = () => authUser && authUser.uid;
@@ -290,7 +308,7 @@ function ensureTeacherSubs() {
   key += '|' + fullYear;
   if (key === subsKey) return;
   stopTeacherSubs(); subsKey = key; S.subs = [];
-  subsUnsub = snap(q, s => { S.subs = list(s); softRender(); }, onErr);
+  subsUnsub = snap(q, s => { S.subs = list(s); softRender(); autoMarkQuizzes(); }, onErr);
 }
 function render() {
   pendingRender = false;
@@ -302,7 +320,15 @@ function render() {
   const root = document.getElementById('root');
   const nextLang = lang === 'en' ? 'Français' : lang === 'fr' ? 'العربية' : 'English';
   if (authState !== 'ready') {
+    // Keep what people typed when the sign-up or sign-in screen redraws (after an error, a role change, a school pick).
+    const kept = {};
+    AUTH_KEEP.forEach(id => { const el = document.getElementById(id); if (el && el.value) kept[id] = el.value; });
     root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    Object.entries(kept).forEach(([id, v]) => {
+      const el = document.getElementById(id); if (!el) return;
+      if (el.tagName === 'SELECT') { if ([...el.options].some(o => o.value === v)) el.value = v; }
+      else if (!el.value) el.value = v;
+    });
     return;
   }
   if (school && school.status && school.status !== 'active' && !isOwner) {
@@ -333,11 +359,20 @@ function classPicker() {
   const g = foundSchool && foundSchool.grades && foundSchool.grades.length ? foundSchool.grades : DEFAULT_GRADES;
   const c = foundSchool && foundSchool.classes && foundSchool.classes.length ? foundSchool.classes : DEFAULT_CLASSES;
   const lbl = signupRole === 'student' ? L('Your grade and class', 'صفك وفصلك', 'Votre niveau et classe') : t('childClass');
-  return `<div class="field"><label>${lbl}</label><div class="formgrid">${drawSelect('aGrade', g, g.includes(preGrade) ? preGrade : g[0])}${drawSelect('aClass', c, c.includes(preClass) ? preClass : c[0])}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
+  // Grade and class start empty, so nobody joins KG1 or class A by mistake. A class link (?g=&c=) fills them in.
+  const gv = g.includes(preGrade) ? preGrade : g.length === 1 ? g[0] : '', cv = c.includes(preClass) ? preClass : c.length === 1 ? c[0] : '';
+  return `<div class="field"><label>${lbl}</label><div class="formgrid">${drawSelect('aGrade', ['', ...g], gv, v => v || `${t('grade')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('grade'))}"`)}${drawSelect('aClass', ['', ...c], cv, v => v || `${t('class')}: ${L('choose…', 'اختر…', 'choisir…')}`, `aria-label="${esc(t('class'))}"`)}</div>${signupRole === 'parent' ? `<span class="hint">${t('childHint')}</span>` : ''}</div>`;
 }
 function schoolChoice(withAccount) {
   const tabs = `<div class="tabs"><button class="${signupKind === 'join' ? 'active' : ''}" onclick="setKind('join')">${t('joinSchool')}</button><button class="${signupKind === 'new' ? 'active' : ''}" onclick="setKind('new')">${t('newSchool')}</button></div>`;
-  const acct = withAccount ? `${formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"')}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}` : '';
+  const userOk = withAccount && signupKind === 'join' && foundSchool && signupRole === 'student';
+  if (!userOk) useUsername = false;
+  const idField = useUsername
+    ? formInput(L('Choose a username', 'اختر اسم مستخدم', 'Choisissez un identifiant'), 'aUser', '', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"')
+      + `<p class="hint">${L('Letters and numbers, like sara2015. Write your username and password down and keep them safe: without an email, a forgotten password can’t be sent to you.', 'حروف وأرقام، مثل sara2015. اكتب اسم المستخدم وكلمة المرور واحفظهما: بدون بريد إلكتروني لا يمكن إرسال كلمة مرور منسية إليك.', 'Lettres et chiffres, comme sara2015. Notez votre identifiant et votre mot de passe : sans e-mail, un mot de passe oublié ne peut pas vous être envoyé.')}</p>`
+    : formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"');
+  const idSwitch = userOk ? `<p class="hint"><a href="#" onclick="setUseUsername(${useUsername ? 'false' : 'true'});return false">${useUsername ? L('I have an email — use it instead', 'لدي بريد إلكتروني — استخدمه', 'J’ai un e-mail — l’utiliser') : L('No email of your own? Sign up with a username', 'ليس لديك بريد إلكتروني؟ سجّل باسم مستخدم', 'Pas d’e-mail ? Inscrivez-vous avec un identifiant')}</a></p>` : '';
+  const acct = withAccount ? `${idField}${idSwitch}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}` : '';
   if (signupKind === 'new') return tabs + `<div class="field"><label>${L('This is a…', 'هذه…', 'Il s’agit d’…')}</label><div class="tabs"><button type="button" class="${signupInst !== 'university' ? 'active' : ''}" onclick="setInst('school')">🏫 ${L0('School', 'مدرسة', 'Une école')}</button><button type="button" class="${signupInst === 'university' ? 'active' : ''}" onclick="setInst('university')">🎓 ${L0('University', 'جامعة', 'Une université')}</button></div></div>` + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
@@ -366,13 +401,14 @@ function authScreen() {
   if (authState === 'signedOut') {
     if (authMode === 'signup') return `<h2>${t('signUp')}</h2>${msg}${schoolChoice(true)}<p><a href="#" onclick="setAuthMode('signin');return false">${t('haveAccount')}</a></p>`;
     return `<h2>${t('signIn')}</h2>${msg}
-      ${formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"')}
+      ${formInput(L('Email or student username', 'البريد الإلكتروني أو اسم مستخدم الطالب', 'E-mail ou identifiant élève'), 'aEmail', '', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false"')}
       ${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="current-password" onkeydown="if(event.key===\'Enter\')doSignIn()"')}
       <button style="width:100%" onclick="doSignIn()">${t('signIn')}</button>
       <p class="row space"><a href="#" onclick="doReset();return false">${t('forgot')}</a><a href="#" onclick="setAuthMode('signup');return false">${t('needAccount')}</a></p>`;
   }
   if (authState === 'unverified') return `<h2>${t('verifyTitle')}</h2>${msg}<p>${t('verifyText')} <b>${esc(authUser.email)}</b>.</p>
       <div class="row"><button onclick="checkVerified()">${t('iVerified')}</button><button class="secondary" onclick="resendVerify()">${t('resend')}</button></div>
+      <p class="hint">${L('A student who can’t open this email can sign out and create a new student account with a username instead.', 'الطالب الذي لا يستطيع فتح هذا البريد يمكنه تسجيل الخروج وإنشاء حساب طالب جديد باسم مستخدم.', 'Un élève qui ne peut pas ouvrir cet e-mail peut se déconnecter et créer un compte élève avec un identifiant.')}</p>
       <p><a href="#" onclick="doSignOut();return false">${t('signOut')}</a></p>`;
   if (authState === 'noProfile') return `<h2>${t('signUp')}</h2>${msg}${schoolChoice(false)}<p><a href="#" onclick="doSignOut();return false">${t('signOut')}</a></p>`;
   if (authState === 'pending') return `<h2>${t('pendingTitle')}</h2><p>${t('pendingText')}</p><p class="hint">${esc(school ? school.name : '')} · ${esc(me && me.grade)} · ${esc(me && me.class)}</p><button class="secondary" onclick="doSignOut()">${t('signOut')}</button>`;
@@ -509,7 +545,7 @@ function authError(e) {
 }
 
 async function doSignIn() {
-  try { await F.signInWithEmailAndPassword(fb.auth, val('aEmail').trim(), val('aPass')); flash = ''; }
+  try { await F.signInWithEmailAndPassword(fb.auth, loginEmail(val('aEmail')), val('aPass')); flash = ''; }
   catch (e) { flash = authError(e); render(); }
 }
 function readProfileForm() {
@@ -518,17 +554,22 @@ function readProfileForm() {
   if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', inst: signupInst === 'university' ? 'university' : 'school', schoolName: sn, contact: val('aContact').trim().slice(0, 300), country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
   if (!foundSchool) { flash = t('codeNotFound'); render(); return null; }
   const role = (uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher']).includes(signupRole) ? signupRole : uniMode() ? 'student' : 'parent';
+  if (role !== 'teacher' && (!val('aGrade') || !val('aClass'))) { flash = role === 'student' ? L('Choose your grade and class.', 'اختر صفك وفصلك.', 'Choisissez votre niveau et votre classe.') : L('Choose your child’s grade and class.', 'اختر صف طفلك وفصله.', 'Choisissez le niveau et la classe de votre enfant.'); render(); return null; }
   return { name, kind: 'join', role, schoolId: foundSchool.schoolId, grade: role === 'teacher' ? '' : val('aGrade'), cls: role === 'teacher' ? '' : val('aClass') };
 }
 async function doSignUp() {
   const p = readProfileForm(); if (!p) return;
-  const email = val('aEmail').trim(), pass = val('aPass');
+  const uname = cleanUser(val('aUser'));
+  if (useUsername && !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(uname)) { flash = L('A username needs 3 to 30 letters or numbers (dots, dashes and _ are fine), with no spaces.', 'اسم المستخدم من ٣ إلى ٣٠ حرفاً أو رقماً (يمكن استخدام . و - و _) بدون مسافات.', 'Un identifiant : 3 à 30 lettres ou chiffres, sans espaces.'); return render(); }
+  const email = useUsername ? uname + '@' + USER_DOMAIN : val('aEmail').trim(), pass = val('aPass');
   let cred;
+  signingUp = true;
   try { cred = await F.createUserWithEmailAndPassword(fb.auth, email, pass); }
-  catch (e) { flash = authError(e); return render(); }
+  catch (e) { signingUp = false; flash = useUsername && String(e && e.code).includes('email-already-in-use') ? L('That username is taken. Try adding a number, like sara2015.', 'اسم المستخدم مستخدم بالفعل. جرّب إضافة رقم، مثل sara2015.', 'Cet identifiant est pris. Ajoutez un chiffre.') : authError(e); return render(); }
   authUser = cred.user;
   try { await createProfile(p); } catch (e) { console.warn(e); }
-  try { await F.sendEmailVerification(cred.user); } catch (e) {}
+  signingUp = false;
+  if (!isUserAcct(email)) { try { await F.sendEmailVerification(cred.user); } catch (e) {} }
   flash = '';
 }
 async function completeProfile() {
@@ -541,7 +582,7 @@ async function createProfile(p) {
   if (p.kind === 'join') {
     // If the school imported this email in its roster, the account joins its class already approved.
     let inv = null;
-    try { const x = await F.getDoc(F.doc(fb.fs, 'schools', p.schoolId, 'invites', email.toLowerCase())); if (x.exists()) inv = x.data(); } catch (e) {}
+    if (!isUserAcct(email)) { try { const x = await F.getDoc(F.doc(fb.fs, 'schools', p.schoolId, 'invites', email.toLowerCase())); if (x.exists()) inv = x.data(); } catch (e) {} }
     if (inv && (inv.role === 'student' || inv.role === 'parent')) { p.role = inv.role; p.grade = inv.grade; p.cls = inv.class; }
     await F.setDoc(ref, { name: p.name.slice(0, 100), email, schoolId: p.schoolId, role: p.role, grade: p.grade, class: p.cls, approved: !!inv, createdAt: F.serverTimestamp() });
     if (p.role === 'student') await ensureStudentCode(p.schoolId, p.name, p.grade, p.cls);
@@ -558,6 +599,7 @@ async function createProfile(p) {
 async function doReset() {
   const email = val('aEmail').trim();
   if (!email) { flash = L('Type your email above first.', 'اكتبي بريدك أولاً.', "Saisissez d'abord votre e-mail."); return render(); }
+  if (!email.includes('@') || isUserAcct(email)) { flash = L('A username has no email, so no reset link can be sent. Ask your teacher or school admin for help.', 'اسم المستخدم ليس له بريد إلكتروني، لذلك لا يمكن إرسال رابط. اطلب المساعدة من معلمك أو إدارة المدرسة.', 'Un identifiant n’a pas d’e-mail. Demandez de l’aide à votre enseignant.'); return render(); }
   try { await F.sendPasswordResetEmail(fb.auth, email); flash = t('resetSent'); } catch (e) { flash = authError(e); }
   render();
 }
@@ -583,14 +625,17 @@ function startProfile() {
   if (profileUnsub) { try { profileUnsub(); } catch (e) {} }
   authState = 'loading'; render();
   profileUnsub = snap(F.doc(fb.fs, 'users', authUser.uid), snap => {
-    if (!snap.exists()) { me = null; stopData(); authState = 'noProfile'; return render(); }
+    if (!snap.exists()) { me = null; stopData(); authState = signingUp ? 'loading' : 'noProfile'; return render(); }
     const prevSid = me && me.schoolId;
     me = { id: snap.id, ...snap.data() };
     if (me.schoolId !== prevSid) watchSchool();
     if (!me.approved) { stopData(); authState = 'pending'; return render(); }
     const wasReady = authState === 'ready';
     authState = 'ready';
-    startData(); if (usageNow === null) checkUsage();
+    // A change this device just made (like a parent linking a child) isn't on the server yet, so the security rules
+    // would refuse the new data for a moment. Wait for the server to confirm it; linkChild restarts the data then.
+    if (!(wasReady && snap.metadata && snap.metadata.hasPendingWrites)) startData();
+    if (usageNow === null) checkUsage();
     wasReady ? softRender() : render();
   }, onErr);
   // Roots owner: the security rules only let the owner list every school.
@@ -841,7 +886,7 @@ function members() {
     + (isAdmin() && S.invites.length ? `<div class="notice">${L('Imported list', 'القائمة المستوردة', 'Liste importée')}: ${S.invites.length} · ${L('joined', 'انضموا', 'inscrits')}: ${S.invites.filter(i => S.users.some(u => String(u.email || '').toLowerCase() === i.id)).length}. ${L('People on the list are approved automatically when they sign up with the same email.', 'يُعتمد من في القائمة تلقائياً عند التسجيل بالبريد نفسه.', 'Les personnes de la liste sont approuvées dès leur inscription avec le même e-mail.')}</div>` : '')
     + (bulk.length ? `<p class="hint">${isAdmin() ? L('Approves the students and parents shown below (use the grade and class filters at the top to approve one class at a time). Teachers are approved one by one.', 'يوافق على الطلاب وأولياء الأمور الظاهرين أدناه (استخدمي فلتر الصف والفصل للموافقة على فصل واحد). يُوافَق على المعلمين واحداً واحداً.', 'Approuve les élèves et parents affichés (filtrez par niveau et classe pour une classe à la fois). Les enseignants sont approuvés un par un.') : L('Approves the waiting students shown below. Use the grade and class filters at the top to approve one class at a time.', 'يوافق على الطلاب المنتظرين الظاهرين أدناه. استخدمي فلتر الصف والفصل للموافقة على فصل واحد.', 'Approuve les élèves en attente affichés. Filtrez par niveau et classe.')}</p>` : '')
     + `<div class="panel scroll"><table><thead><tr><th>${t('name')}</th><th>${t('email')}</th><th>${t('grade')} / ${t('class')}</th><th>${t('role')}</th><th>${t('status')}</th><th></th></tr></thead><tbody>
-  ${users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.grade || '—')} / ${esc(u.class || '—')}</td><td>${esc(roleLabel(u.role))}</td><td>${u.approved ? `<span class="pill">${t('approved')}</span>` : `<span class="pill gold">${t('waiting')}</span>`}</td>
+  ${users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(shownEmail(u.email))}</td><td>${esc(u.grade || '—')} / ${esc(u.class || '—')}</td><td>${esc(roleLabel(u.role))}</td><td>${u.approved ? `<span class="pill">${t('approved')}</span>` : `<span class="pill gold">${t('waiting')}</span>`}</td>
   <td>${u.id === uid() ? '' : isTeacher() ? (u.role === 'student' ? `<button class="tablebtn ${u.approved ? 'secondary' : ''}" onclick="setApproved('${esc(u.id)}',${!u.approved})">${u.approved ? t('unapprove') : t('approve')}</button>` : '') : isAdmin() ? `<button class="tablebtn secondary" onclick="editMember('${esc(u.id)}')">${t('edit')}</button>${u.role === 'student' ? ` <button class="tablebtn secondary" onclick="editRecord('${esc(u.id)}')">${L('Record', 'الملف', 'Dossier')}</button>` : ''}` : (u.role === 'parent' ? `<button class="tablebtn ${u.approved ? 'secondary' : ''}" onclick="setApproved('${esc(u.id)}',${!u.approved})">${u.approved ? t('unapprove') : t('approve')}</button>` : '')}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noMembers')}</td></tr>`}
   </tbody></table></div><p class="hint">${L('Approve only people you can confirm are parents of this class.', 'وافقي فقط على من تتأكدين أنهم أولياء أمور في هذا الفصل.', 'N’approuvez que les parents confirmés de cette classe.')}</p>`;
 }
@@ -896,7 +941,7 @@ function approveAllWaiting() {
 }
 function editMember(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
-  modal(`<h2>${esc(u.name)}</h2><p class="hint">${esc(u.email)}</p>
+  modal(`<h2>${esc(u.name)}</h2><p class="hint">${esc(shownEmail(u.email))}</p>
   ${formSelect(t('role'), 'uRole', uniMode() && u.role !== 'parent' ? ['student', 'teacher', 'rep', 'admin'] : ['parent', 'student', 'teacher', 'rep', 'admin'], u.role, roleLabel)}
   <div class="formgrid">${formSelect(t('grade'), 'uGrade', ['', ...GR()], u.grade || '', v => v || '—')}${formSelect(t('class'), 'uClass', ['', ...CL()], u.class || '', v => v || '—')}</div>
   ${formSelect(t('status'), 'uApproved', ['yes', 'no'], u.approved ? 'yes' : 'no', v => v === 'yes' ? t('approved') : t('waiting'))}
@@ -953,13 +998,19 @@ async function saveSchool() {
 }
 
 /* ---------- Roots owner: all schools ---------- */
+async function loadOwnerUsage() {
+  const day = quotaDay(); if (ownerUsageDay === day) return; ownerUsageDay = day; ownerUsage = {};
+  await Promise.all(allSchools.filter(x => x.status === 'active').map(async x => { try { const d = await F.getDoc(F.doc(fb.fs, 'schools', x.id, 'usage', day)); ownerUsage[x.id] = d.exists() ? Number(d.data().reads) || 0 : 0; } catch (e) {} }));
+  softRender();
+}
 function schoolsPage() {
+  if (isOwner) loadOwnerUsage();
   const rows = allSchools.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
   const waiting = rows.filter(s => s.status === 'pending');
   return viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
     + `<div class="panel ${waiting.length ? 'waitpanel' : ''}"><h2>⏳ ${L('New schools waiting for your approval', 'مدارس جديدة بانتظار موافقتك', 'Nouvelles écoles à valider')} · ${waiting.length}</h2>${waiting.map(s => `<div class="item"><div class="row space"><div><b>${esc(s.name)}</b> <span class="hint">· ${s.country ? esc(countryName(s.country)) : '—'}${s.city ? ' · ' + esc(s.city) : ''} · ${esc(date(s.createdAt))}</span>${s.contact ? `<div>${esc(s.contact)}</div>` : ''}${s.adminEmail ? `<div class="hint">${esc(s.adminEmail)}</div>` : ''}</div><div class="row"><button onclick="reviewSchool('${esc(s.id)}','active')">✓ ${L('Approve and open', 'وافقي وافتحي الحساب', 'Valider')}</button><button class="secondary" onclick="reviewSchool('${esc(s.id)}','declined')">${L('Decline', 'رفض', 'Refuser')}</button></div></div></div>`).join('') || `<p class="hint">${L('No schools are waiting. New schools appear here as soon as they register.', 'لا توجد مدارس بانتظار الموافقة. تظهر المدارس الجديدة هنا فور تسجيلها.', 'Aucune école en attente.')}</p>`}</div>`
-    + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
+    + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}${ownerUsage && ownerUsage[s.id] ? `<div class="hint">${L('Today', 'اليوم', 'Aujourd’hui')}: ~${ownerUsage[s.id].toLocaleString()} ${L('reads', 'قراءة', 'lectures')}</div>` : ''}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
       <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
       <p class="hint">${L('Accredited schools appear in the country list when people sign up. Schools without a country cannot be listed until their admin sets it in School settings.', 'تظهر المدارس المعتمدة في قائمة الدولة عند التسجيل. يجب أن تحدد إدارة المدرسة الدولة في الإعدادات أولاً.', 'Les écoles accréditées apparaissent dans la liste par pays. Le pays doit être renseigné.')}</p></div>`;
 }
@@ -997,13 +1048,18 @@ function exportAll() { download('roots-parent-voice-backup-' + today() + '.json'
 
 /* ---------- account ---------- */
 function account() {
-  return viewTitle(t('account'), esc(authUser.email))
+  return viewTitle(t('account'), esc(shownEmail(authUser.email)))
     + `<div class="two"><div class="panel"><h2>${t('fullName')}</h2>${formInput(t('fullName'), 'acName', me.name, 'text', 'maxlength="100"')}<button onclick="saveName()">${t('changeName')}</button>
     <p class="hint">${esc(school ? school.name : '')} · ${t('role')}: ${esc(roleLabel(me.role))}${me.grade ? ' · ' + esc(me.grade) + ' · ' + esc(me.class) : ''}</p></div>
-    <div class="panel"><h2>${t('password')}</h2><button class="secondary" onclick="accountReset()">${t('sendReset')}</button><div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
+    <div class="panel"><h2>${t('password')}</h2>${isUserAcct(authUser.email) ? `${formInput(L('New password', 'كلمة مرور جديدة', 'Nouveau mot de passe'), 'acPass', '', 'password', 'autocomplete="new-password" minlength="6"')}<button class="secondary" onclick="changePass()">${L('Change password', 'تغيير كلمة المرور', 'Changer le mot de passe')}</button>` : `<button class="secondary" onclick="accountReset()">${t('sendReset')}</button>`}<div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
     <div class="notice">${L('Do not enter student names, medical details, or safeguarding cases in this app. Use the school’s official channels for those.', 'لا تُدخلي أسماء الطلاب أو بيانات طبية أو حالات حماية الطفل في هذا التطبيق، واستخدمي القنوات الرسمية للمدرسة.', 'N’inscrivez ni noms d’élèves, ni données médicales, ni cas de protection de l’enfance ; utilisez les canaux officiels de l’école.')}</div>`;
 }
 async function saveName() { const n = val('acName').trim(); if (!n) return notify(t('nameReq')); if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { name: n.slice(0, 100) }))) notify(t('saved')); }
+async function changePass() {
+  const p = val('acPass'); if (p.length < 6) return notify(L('Password must be at least 6 characters.', 'كلمة المرور 6 أحرف على الأقل.', 'Au moins 6 caractères.'));
+  try { await F.updatePassword(authUser, p); notify(t('saved')); }
+  catch (e) { notify(String(e && e.code).includes('requires-recent-login') ? L('For safety, sign out, sign in again, then change your password.', 'للأمان، سجّل الخروج ثم الدخول مرة أخرى، ثم غيّر كلمة المرور.', 'Reconnectez-vous puis réessayez.') : authError(e)); }
+}
 async function accountReset() { try { await F.sendPasswordResetEmail(fb.auth, authUser.email); notify(t('resetSent')); } catch (e) { notify(authError(e)); } }
 
 /* =====================================================================
@@ -1285,6 +1341,7 @@ async function saveAssign(id, type) {
     let aid = id;
     if (id === 'new') { const ref = await F.addDoc(scol('assignments'), { ...d, createdBy: uid(), createdAt: F.serverTimestamp() }); aid = ref.id; }
     else await F.updateDoc(sdoc('assignments', id), d);
+    if (key) keyCache[aid] = { answers: key };
     if (key) await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', aid), { courseId: c.id, answers: key.map(k => typeof k === 'number' ? k : String(k).slice(0, 200)), updatedBy: uid(), updatedAt: F.serverTimestamp() });
   });
 }
@@ -1309,7 +1366,7 @@ function studentAnswer(a) {
     : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
   else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
     + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 5 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ٥ ميجابايت)', 'Joindre un fichier (5 Mo max)')}</label>${sub && sub.file && sub.file.dbId ? `<p class="hint">📎 <a href="#" onclick="openDbFile('${esc(sub.file.dbId)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div><p class="hint">${L('Bigger files, like videos: put them in Google Drive or OneDrive, share with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
-  return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.')}</div>` : ''}
+  return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : (a.type === 'quiz' ? L('Submitted. Your mark shows here as soon as your teacher opens the class.', 'تم التسليم. ستظهر درجتك هنا بمجرد أن يفتح معلمك الفصل.', 'Rendu. Votre note s’affiche dès que l’enseignant ouvre le cours.') : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.'))}</div>` : ''}
   ${rv}${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
 }
 async function openFile(path) {
@@ -1350,6 +1407,19 @@ function autoScore(a, sub, key) {
   });
   return Math.round(right / n * (a.points || 0) * 10) / 10;
 }
+// What each student picked, question by question, with ✓ or ✗ against the answer key.
+function quizAnswers(a, sub, key) {
+  const qs = a.questions || []; if (!qs.length) return '';
+  const k = key && key.answers ? key.answers : null;
+  const rows = qs.map((q, i) => {
+    const g = sub.answers ? sub.answers[i] : undefined, mc = q.options && q.options.length;
+    const picked = mc ? (Number(g) >= 0 && q.options[Number(g)] !== undefined ? q.options[Number(g)] : '—') : (String(g || '').trim() || '—');
+    const right = k ? (mc ? Number(g) === Number(k[i]) : String(g || '').trim().toLowerCase() === String(k[i] || '').trim().toLowerCase()) : null;
+    const want = k && !right ? ` <span class="muted">(${L('answer', 'الإجابة', 'réponse')}: ${esc(mc ? (q.options[Number(k[i])] ?? '') : String(k[i] ?? ''))})</span>` : '';
+    return `<div class="qans">${right === null ? '' : right ? '✅' : '❌'} ${i + 1}. ${esc(String(picked).slice(0, 120))}${want}</div>`;
+  }).join('');
+  return `<details class="qanswers"><summary>${L('See answers', 'عرض الإجابات', 'Voir les réponses')}</summary>${rows}</details>`;
+}
 function markingView(c, a, editable) {
   const roster = rosterFor(c.grade, c.class);
   const rows = roster.map(s => {
@@ -1357,13 +1427,13 @@ function markingView(c, a, editable) {
     const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key) : null;
     const ver = versionFor(a, S.assignments.filter(x => x.courseId === a.courseId), S.subs.filter(x => x.studentId === s.id));
     return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${ver === 'support' ? L('Support', 'دعم', 'Soutien') : L('Extension', 'إثراء', 'Approfondissement')}</span></div>` : ''}</td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
-    <td>${sub ? (a.type === 'quiz' ? `${L('Auto', 'تلقائي', 'Auto')}: <b>${suggested ?? '—'}</b>` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
+    <td>${sub ? (a.type === 'quiz' ? `${sub.status === 'marked' ? '✓ ' + L('Marked', 'صُحّح', 'Corrigé') : L('Auto', 'تلقائي', 'Auto') + `: <b>${suggested ?? '—'}</b>`}${quizAnswers(a, sub, S_key)}` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
     <td>${sub && editable && (a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
     <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
     <td>${sub && editable ? `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${esc(s.id)}')">${sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>` : ''}</td></tr>`;
   }).join('');
   return `<div class="panel"><div class="row space"><h2>${L('Submissions', 'التسليمات', 'Rendus')} (${S.subs.filter(x => x.assignmentId === a.id).length}/${roster.length})</h2>
-  ${editable && a.type === 'quiz' ? `<button onclick="markAllQuiz('${esc(a.id)}')">${L('Auto-mark all', 'تصحيح الكل تلقائياً', 'Tout corriger')}</button>` : ''}</div>
+  ${editable && a.type === 'quiz' ? `<span class="hint">${L('Quizzes mark themselves when you open this class. You can change any mark and press Save.', 'تُصحَّح الاختبارات تلقائياً عند فتحك لهذا الفصل. يمكنك تغيير أي درجة ثم الضغط على حفظ.', 'Les quiz se corrigent seuls quand vous ouvrez ce cours. Modifiez une note puis Enregistrez.')}</span>` : ''}</div>
   <div class="scroll"><table><thead><tr><th>${t('name')}</th><th>${L('Submitted', 'التسليم', 'Rendu')}</th><th>${L('Work', 'العمل', 'Travail')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Feedback', 'ملاحظات', 'Commentaire')}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون في هذا الفصل بعد', 'Aucun élève approuvé dans cette classe')}</td></tr>`}</tbody></table></div></div>`;
 }
 async function markOne(aid, studentId) {
@@ -1372,6 +1442,27 @@ async function markOne(aid, studentId) {
   const d = { score, feedback: val('fb_' + studentId).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() };
   if ((a.rubric || []).length) d.rubric = Object.fromEntries(a.rubric.map((r, i) => [i, Number(val(`rb_${studentId}_${i}`)) || 0]).filter(([, v]) => v >= 1 && v <= 4));
   await guard(() => F.updateDoc(sdoc('submissions', aid + '_' + studentId), d));
+}
+// Quizzes mark themselves: whenever a teacher or admin who runs the course has its submissions on screen,
+// their app marks every new quiz hand-in from the answer key (students never see the key). Teachers can still change a mark.
+const keyCache = {}, autoMarking = new Set();
+async function quizKey(aid) {
+  if (openAssign === aid && S_key) return S_key;
+  if (keyCache[aid] !== undefined) return keyCache[aid];
+  try { const d = await F.getDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', aid)); keyCache[aid] = d.exists() ? d.data() : null; } catch (e) { return null; }
+  return keyCache[aid];
+}
+async function autoMarkQuizzes() {
+  if (authState !== 'ready' || !canTeach()) return;
+  const todo = S.subs.filter(x => x.status === 'submitted' && !autoMarking.has(x.id));
+  for (const sub of todo) {
+    const a = S.assignments.find(y => y.id === sub.assignmentId && y.type === 'quiz'); if (!a) continue;
+    const c = S.courses.find(y => y.id === a.courseId); if (!c || !canEditCourse(c)) continue;
+    autoMarking.add(sub.id);
+    const key = await quizKey(a.id); if (!key) { autoMarking.delete(sub.id); continue; }
+    try { await F.updateDoc(sdoc('submissions', sub.id), { score: autoScore(a, sub, key), feedback: sub.feedback || '', status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }); }
+    catch (e) { console.warn('auto-mark', e); }
+  }
 }
 async function markAllQuiz(aid) {
   const a = S.assignments.find(x => x.id === aid);
@@ -1804,7 +1895,7 @@ function quizBuilder(a) {
   const qs = (a.questions || []).length ? a.questions : [{ q: '', options: ['', ''] }];
   return `<div class="field"><label>${L('Questions', 'الأسئلة', 'Questions')}</label><div id="qb">${qs.map((q, i) => qCard(q, key[i])).join('')}</div>
   <div class="row"><button type="button" class="secondary" onclick="qbAdd('mc')">+ ${L('Multiple choice', 'اختيار من متعدد', 'QCM')}</button><button type="button" class="secondary" onclick="qbAdd('short')">+ ${L('Short answer', 'إجابة قصيرة', 'Réponse courte')}</button><button type="button" class="secondary" onclick="openAI('quiz')">✨ ${L('Questions with AI', 'أسئلة بالذكاء الاصطناعي', 'Questions avec l’IA')}</button></div><div id="aiBoxquiz"></div>
-  <span class="hint">${L('Tick the right answer. Marking is automatic.', 'اختاري الإجابة الصحيحة. التصحيح تلقائي.', 'Cochez la bonne réponse. Correction automatique.')}</span></div>`;
+  <span class="hint">${L('Tick the right answer. Pathways marks each hand-in from these answers as soon as you or the school admin open the class, and the student then sees the mark.', 'حدّد الإجابة الصحيحة. يصحّح Pathways كل تسليم من هذه الإجابات بمجرد أن تفتح أنت أو إدارة المدرسة الفصل، ثم يرى الطالب درجته.', 'Cochez la bonne réponse. Pathways corrige chaque rendu dès que vous ouvrez le cours ; l’élève voit alors sa note.')}</span></div>`;
 }
 let qbN = 0;
 function qCard(q, k) {
@@ -1980,6 +2071,7 @@ async function linkChild() {
     if (!s.exists()) return notify(L('No student found with this code.', 'لا يوجد طالب بهذا الكود.', 'Aucun élève avec ce code.'));
     const kids = [...new Set([...(me.children || []), s.data().uid])].slice(0, 6);
     await F.updateDoc(F.doc(fb.fs, 'users', uid()), { children: kids });
+    me = { ...me, children: kids }; subKey = ''; startData(); render();
     notify(L('Linked ✓', 'تم الربط ✓', 'Lié ✓') + ' — ' + s.data().name);
   } catch (e) { notify(t('writeErr')); }
 }
@@ -2021,7 +2113,7 @@ function liveNow() {
 }
 function liveBanner() {
   const l = liveNow(); if (!l.length) return '';
-  return l.map(({ x, d, st }) => `<div class="livebar ${st}"><div><b>${st === 'live' ? '🔴 ' + L('Live now', 'مباشر الآن', 'En direct') : '⏰ ' + L('Starting soon', 'تبدأ قريباً', 'Bientôt')}: ${esc(ttTitle(x))}</b><div class="hint">${fmtTime(x.start)} · ${esc(x.grade)} ${esc(x.class)} · ${esc(x.teacherName || '')}${x.mode === 'room' && x.room ? ' · ' + esc(x.room) : ''}</div></div>${joinButton(x, d, st)}</div>`).join('');
+  return l.map(({ x, d, st }) => `<div class="livebar ${st}"><div><b>${st === 'live' ? '🔴 ' + L('Live now', 'مباشر الآن', 'En direct') : '⏰ ' + L('Starting soon', 'تبدأ قريباً', 'Bientôt')}: ${esc(ttTitle(x))}</b><div class="hint">${fmtTime(x.start)} · ${esc(x.grade)} ${esc(x.class)} · ${esc(x.teacherName || '')}${x.mode === 'room' && x.room ? ' · ' + esc(x.room) : ''}</div>${x.mode !== 'room' && isJitsi(x.link) ? `<div class="hint">${canTeach() ? jitsiTeacherNote() : jitsiStudentNote()}</div>` : ''}</div>${joinButton(x, d, st)}</div>`).join('');
 }
 function joinButton(x, d, st) {
   if (x.mode === 'room') return `<span class="pill">🏫 ${esc(x.room || L('In school', 'في المدرسة', 'En classe'))}</span>`;
@@ -2067,7 +2159,7 @@ function scheduleClass(id, onDate) {
   <div class="formgrid">${formInput(L('Starts at', 'تبدأ الساعة', 'Début'), 'ttStart', x ? x.start : '09:00', 'time')}${formSelect(L('Length', 'المدة', 'Durée'), 'ttMin', ['30', '40', '45', '50', '60', '90'], String(x ? x.minutes || 45 : 45), v => v + ' ' + L('minutes', 'دقيقة', 'minutes'))}</div>
   <div class="tabs"><button type="button" id="ttMo" class="${ttMode === 'online' ? 'active' : ''}" onclick="setTtMode('online')">🎥 ${L('Online class', 'حصة أونلاين', 'En ligne')}</button><button type="button" id="ttMr" class="${ttMode === 'room' ? 'active' : ''}" onclick="setTtMode('room')">🏫 ${L('In school', 'في المدرسة', 'En classe')}</button></div>
   <div id="ttOnline" style="display:${ttMode === 'online' ? 'block' : 'none'}"><div class="field"><label for="ttLink">${L('Video link', 'رابط الفيديو', 'Lien vidéo')}</label><div class="row"><input id="ttLink" value="${esc(x ? x.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div>
-  <span class="hint">${L('Signed in with your school Google account, tap “New Google Meet link”, copy the link Meet shows and paste it here. Use the same link every week. No school Google account yet? ', 'سجّلي الدخول بحساب Google المدرسي، واضغطي «رابط Google Meet جديد»، وانسخي الرابط الذي يظهر والصقيه هنا. استخدمي الرابط نفسه كل أسبوع. لا يوجد حساب Google مدرسي بعد؟ ', 'Connecté avec le compte Google de l’école, touchez « Nouveau lien Meet », copiez le lien et collez-le ici. Pas encore de compte Google d’école ? ')}<a href="#" onclick="makeRoom();return false">${L('Use a free Jitsi room for now', 'استخدمي غرفة Jitsi مجانية مؤقتاً', 'Utiliser une salle Jitsi gratuite')}</a>.</span></div></div>
+  <span class="hint">${L('Signed in with your school Google account, tap “New Google Meet link”, copy the link Meet shows and paste it here. Use the same link every week. No school Google account yet? ', 'سجّلي الدخول بحساب Google المدرسي، واضغطي «رابط Google Meet جديد»، وانسخي الرابط الذي يظهر والصقيه هنا. استخدمي الرابط نفسه كل أسبوع. لا يوجد حساب Google مدرسي بعد؟ ', 'Connecté avec le compte Google de l’école, touchez « Nouveau lien Meet », copiez le lien et collez-le ici. Pas encore de compte Google d’école ? ')}<a href="#" onclick="makeRoom();return false">${L('Use a free Jitsi room for now', 'استخدمي غرفة Jitsi مجانية مؤقتاً', 'Utiliser une salle Jitsi gratuite')}</a>.</span><div id="ttJitsiNote" class="notice" style="display:${x && isJitsi(x.link) ? 'block' : 'none'};margin-top:8px">${jitsiTeacherNote()}</div></div></div>
   <div id="ttRoom" style="display:${ttMode === 'room' ? 'block' : 'none'}">${formInput(L('Room', 'القاعة', 'Salle'), 'ttRoomName', x ? x.room || '' : '', 'text', 'maxlength="40"')}</div>
   ${x ? '' : `<label class="checkline"><input type="checkbox" id="ttTell" checked> ${L('Tell the class in Announcements', 'إبلاغ الفصل في الإعلانات', 'Prévenir la classe dans les annonces')}</label>`}
   <div class="row"><button onclick="saveClass()">${t('save')}</button>${x ? `<button class="warn" onclick="deleteClass('${esc(x.id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
@@ -2078,8 +2170,13 @@ function makeRoom() {
   const c = S.courses.find(y => y.id === val('ttCourse')) || {};
   const slug = String(c.title || 'Class').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '').slice(0, 20) || 'Class';
   const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6))).map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-  const el = document.getElementById('ttLink'); if (el) el.value = `https://meet.jit.si/RootsLMS-${slug}-${rnd}`;
+  const el = document.getElementById('ttLink'); if (el) el.value = `https://meet.jit.si/PathwaysLMS-${slug}-${rnd}`;
+  const h = document.getElementById('ttJitsiNote'); if (h) h.style.display = 'block';
 }
+// meet.jit.si now asks the first person in a room to sign in (Google, GitHub or Facebook). Until the teacher does, students wait.
+const isJitsi = link => /^https:\/\/meet\.jit\.si\//i.test(String(link || ''));
+const jitsiTeacherNote = () => L('Free Jitsi room: open it a few minutes early and sign in with Google, GitHub or Facebook when Jitsi asks. Students can only come in after you do.', 'غرفة Jitsi المجانية: افتحها قبل الحصة ببضع دقائق وسجّل الدخول بحساب Google أو GitHub أو Facebook عندما يطلب Jitsi ذلك. لا يستطيع الطلاب الدخول إلا بعدك.', 'Salle Jitsi gratuite : ouvrez-la quelques minutes avant et connectez-vous (Google, GitHub ou Facebook). Les élèves entrent seulement après vous.');
+const jitsiStudentNote = () => L('If the room says it’s waiting for the host, stay on that page. The class opens as soon as your teacher arrives.', 'إذا ظهر أن الغرفة تنتظر المعلّم، ابقَ في الصفحة. ستبدأ الحصة بمجرد وصول معلمك.', 'Si la salle attend l’hôte, restez sur la page : le cours s’ouvre dès l’arrivée de l’enseignant.');
 async function saveClass() {
   const c = S.courses.find(y => y.id === val('ttCourse')); if (!c) return;
   const days = DAY_KEYS.filter(i => { const el = document.getElementById('ttD' + i); return el && el.checked; });
@@ -2743,7 +2840,7 @@ async function editRecord(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
   let r = recCache[id];
   if (!r) { try { const d = await F.getDoc(sdoc('records', id)); r = d.exists() ? d.data() : {}; recCache[id] = r; } catch (e) { r = {}; } }
-  modal(`<h2>${L('Student record', 'ملف الطالب', 'Dossier élève')}: ${esc(u.name)}</h2><p class="hint">${esc(u.email)} · ${esc(u.grade)} ${esc(u.class)}</p>
+  modal(`<h2>${L('Student record', 'ملف الطالب', 'Dossier élève')}: ${esc(u.name)}</h2><p class="hint">${esc(shownEmail(u.email))} · ${esc(u.grade)} ${esc(u.class)}</p>
   <div class="formgrid">${formInput(L('Student number', 'رقم الطالب', 'N° élève'), 'rNo', r.studentNo || '', 'text', 'maxlength="30"')}${formInput(L('Enrolled on', 'تاريخ الالتحاق', 'Inscrit le'), 'rJoined', r.enrolled || '', 'date')}</div>
   ${formSelect(t('status'), 'rStatus', ['active', 'left', 'graduated'], r.status || 'active', v => ({ active: L('Enrolled', 'ملتحق', 'Inscrit'), left: L('Left the school', 'غادر المدرسة', 'Parti'), graduated: L('Graduated', 'تخرّج', 'Diplômé') }[v]))}
   <div class="formgrid">${formInput(L('Parent or guardian', 'ولي الأمر', 'Parent ou tuteur'), 'rGuardian', r.guardian || '', 'text', 'maxlength="100"')}${formInput(L('Guardian phone', 'هاتف ولي الأمر', 'Téléphone du tuteur'), 'rPhone', r.phone || '', 'tel', 'maxlength="30"')}</div>
@@ -2770,7 +2867,7 @@ Object.assign(window, {
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
-  doSignIn, doSignUp, doReset, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
+  doSignIn, doSignUp, doReset, setUseUsername, changePass, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
   submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
@@ -2783,7 +2880,7 @@ if (configured) {
     unsubsOwner.splice(0).forEach(u => { try { u(); } catch (e) {} }); unsubsOwner.dir = false; mySchoolDir = undefined;
     authUser = user;
     if (!user) { stopAll(); authState = 'signedOut'; return render(); }
-    if (!user.emailVerified) { stopAll(); authState = 'unverified'; return render(); }
+    if (!user.emailVerified && !isUserAcct(user.email)) { stopAll(); authState = 'unverified'; return render(); }
     startProfile();
   });
   if (joinCode) setTimeout(() => { if (authState === 'signedOut' && document.getElementById('aCode')) findSchool(); }, 600);
