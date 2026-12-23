@@ -628,6 +628,7 @@ function startProfile() {
     if (!snap.exists()) { me = null; stopData(); authState = signingUp ? 'loading' : 'noProfile'; return render(); }
     const prevSid = me && me.schoolId;
     me = { id: snap.id, ...snap.data() };
+    if ((themeOk(me.theme) ? me.theme : 'roots') !== currentTheme) applyTheme(me.theme);
     if (me.schoolId !== prevSid) watchSchool();
     if (!me.approved) { stopData(); authState = 'pending'; return render(); }
     const wasReady = authState === 'ready';
@@ -758,6 +759,35 @@ function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
 function refreshNow() { render(); }
 function cancelEdit() { editing = null; render(); }
+/* ---------- personal themes (each person's choice, saved on their own account) ---------- */
+const THEMES = [
+  { id: 'roots', en: 'Roots', ar: 'جذور', fr: 'Roots', hint: ['Green and yellow', 'أخضر وأصفر', 'Vert et jaune'], n: '#2f5a37', g: '#2f8f5b', a: '#fde047', b: '#f7f9f4' },
+  { id: 'ocean', en: 'Ocean', ar: 'المحيط', fr: 'Océan', hint: ['Blue and sky', 'أزرق وسماوي', 'Bleu et ciel'], n: '#14365c', g: '#1d63a6', a: '#7dd3fc', b: '#f4f8fc' },
+  { id: 'sunset', en: 'Sunset', ar: 'الغروب', fr: 'Coucher de soleil', hint: ['Warm orange', 'برتقالي دافئ', 'Orange chaud'], n: '#4a1f2e', g: '#b8400e', a: '#fdba74', b: '#fffaf5' },
+  { id: 'lavender', en: 'Lavender', ar: 'الخزامى', fr: 'Lavande', hint: ['Soft purple', 'بنفسجي هادئ', 'Violet doux'], n: '#33245a', g: '#6a45bd', a: '#e9d5ff', b: '#faf8fe' },
+  { id: 'calm', en: 'Calm', ar: 'هادئ', fr: 'Calme', hint: ['Quiet, soft colours', 'ألوان هادئة ناعمة', 'Couleurs douces'], n: '#34403b', g: '#4c6e60', a: '#e7dcc2', b: '#f6f6f2' },
+  { id: 'contrast', en: 'High contrast', ar: 'تباين عالٍ', fr: 'Contraste élevé', hint: ['Easiest to read', 'الأسهل في القراءة', 'Le plus lisible'], n: '#000000', g: '#0b5a1f', a: '#ffd60a', b: '#ffffff' }
+];
+const themeOk = id => THEMES.some(x => x.id === id);
+let currentTheme = 'roots';
+try { const t0 = localStorage.getItem('roots-theme'); if (themeOk(t0)) currentTheme = t0; } catch (e) {}
+function applyTheme(id) {
+  if (!themeOk(id)) id = 'roots';
+  currentTheme = id;
+  const h = document.documentElement;
+  if (id === 'roots') { delete h.dataset.theme; h.classList.remove('themed'); } else { h.dataset.theme = id; h.classList.add('themed'); }
+  try { localStorage.setItem('roots-theme', id); } catch (e) {}
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', id === 'roots' ? '#2f8f5b' : THEMES.find(x => x.id === id).n);
+}
+function themePicker() {
+  return `<div class="panel"><h2>${L('Theme', 'المظهر', 'Thème')}</h2><p class="hint">${L('Choose how your courses and pages look. Only you see your choice, on every device you sign in on. Class colours set by teachers stay the same.', 'اختاري شكل مقرراتك وصفحاتك. اختيارك يظهر لكِ وحدك، على كل جهاز تسجّلين الدخول منه. ألوان الفصول التي يختارها المعلمون تبقى كما هي.', 'Choisissez l’apparence de vos cours et de vos pages. Vous seul voyez ce choix, sur tous vos appareils. Les couleurs de classe choisies par les enseignants ne changent pas.')}</p>
+    <div class="themes" role="radiogroup" aria-label="${L('Theme', 'المظهر', 'Thème')}">${THEMES.map(x => `<button type="button" role="radio" aria-checked="${x.id === currentTheme}" class="themecard${x.id === currentTheme ? ' on' : ''}" onclick="setTheme('${x.id}')" style="--pn:${x.n};--pg:${x.g};--pa:${x.a};--pb:${x.b}"><span class="tprev" aria-hidden="true"><span class="ts"><i></i></span><span class="tm"><i></i><b></b></span></span><span class="tname">${L(x.en, x.ar, x.fr)}${x.id === currentTheme ? '<span aria-hidden="true">✓</span>' : ''}</span><em class="hint" style="font-style:normal;font-size:12px;margin:0">${L(...x.hint)}</em></button>`).join('')}</div></div>`;
+}
+async function setTheme(id) {
+  if (!themeOk(id) || id === currentTheme) return;
+  applyTheme(id); softRender();
+  if (me && authUser) await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { theme: id }));
+}
 async function guard(fn) { try { await fn(); return true; } catch (e) { console.warn(e); notify(t('writeErr')); return false; } }
 
 /* ---------- dashboard ---------- */
@@ -1052,6 +1082,7 @@ function account() {
     + `<div class="two"><div class="panel"><h2>${t('fullName')}</h2>${formInput(t('fullName'), 'acName', me.name, 'text', 'maxlength="100"')}<button onclick="saveName()">${t('changeName')}</button>
     <p class="hint">${esc(school ? school.name : '')} · ${t('role')}: ${esc(roleLabel(me.role))}${me.grade ? ' · ' + esc(me.grade) + ' · ' + esc(me.class) : ''}</p></div>
     <div class="panel"><h2>${t('password')}</h2>${isUserAcct(authUser.email) ? `${formInput(L('New password', 'كلمة مرور جديدة', 'Nouveau mot de passe'), 'acPass', '', 'password', 'autocomplete="new-password" minlength="6"')}<button class="secondary" onclick="changePass()">${L('Change password', 'تغيير كلمة المرور', 'Changer le mot de passe')}</button>` : `<button class="secondary" onclick="accountReset()">${t('sendReset')}</button>`}<div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
+    ${themePicker()}
     <div class="notice">${L('Do not enter student names, medical details, or safeguarding cases in this app. Use the school’s official channels for those.', 'لا تُدخلي أسماء الطلاب أو بيانات طبية أو حالات حماية الطفل في هذا التطبيق، واستخدمي القنوات الرسمية للمدرسة.', 'N’inscrivez ni noms d’élèves, ni données médicales, ni cas de protection de l’enfance ; utilisez les canaux officiels de l’école.')}</div>`;
 }
 async function saveName() { const n = val('acName').trim(); if (!n) return notify(t('nameReq')); if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { name: n.slice(0, 100) }))) notify(t('saved')); }
@@ -2866,7 +2897,7 @@ Object.assign(window, {
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
-  saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
+  saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, setTheme, saveSchool, copyText,
   doSignIn, doSignUp, doReset, setUseUsername, changePass, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
@@ -2879,7 +2910,7 @@ if (configured) {
   F.onAuthStateChanged(fb.auth, user => {
     unsubsOwner.splice(0).forEach(u => { try { u(); } catch (e) {} }); unsubsOwner.dir = false; mySchoolDir = undefined;
     authUser = user;
-    if (!user) { stopAll(); authState = 'signedOut'; return render(); }
+    if (!user) { stopAll(); applyTheme('roots'); authState = 'signedOut'; return render(); }
     if (!user.emailVerified && !isUserAcct(user.email)) { stopAll(); authState = 'unverified'; return render(); }
     startProfile();
   });
