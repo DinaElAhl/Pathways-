@@ -32,6 +32,17 @@ service cloud.firestore {
     function str(v, n) { return v is string && v.size() <= n; }
     function stamped(d) { return d.updatedBy == request.auth.uid && d.updatedAt == request.time; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Grading setup on a school: points, or a percentage per type of work (whole numbers adding up to 100).
+    function validWeights(w) {
+      return w is map && w.keys().hasOnly(['homework','classwork','quiz','participation','exam'])
+        && w.get('homework', 0) is int && w.get('classwork', 0) is int && w.get('quiz', 0) is int && w.get('participation', 0) is int && w.get('exam', 0) is int
+        && w.get('homework', 0) + w.get('classwork', 0) + w.get('quiz', 0) + w.get('participation', 0) + w.get('exam', 0) == 100;
+    }
+    function validGrading(g) {
+      return g is map && g.keys().hasOnly(['mode','w','teacherEdit','extraCap'])
+        && g.mode in ['points','weights'] && validWeights(g.w) && g.teacherEdit is bool
+        && g.extraCap is int && g.extraCap >= 0 && g.extraCap <= 25;
+    }
     function validLists(d) {
       return d.grades is list && d.grades.size() > 0 && d.grades.size() <= 30
         && d.classes is list && d.classes.size() > 0 && d.classes.size() <= 20;
@@ -112,6 +123,7 @@ service cloud.firestore {
         && validLists(request.resource.data);
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
+        || isAdmin(schoolId) && changed().hasOnly(['grading']) && validGrading(request.resource.data.grading)
         || isAdmin(schoolId)
         && changed().hasOnly(['name','grades','classes','country','city','kind'])
         && request.resource.data.get('kind', 'school') in ['school','university']
@@ -193,14 +205,21 @@ service cloud.firestore {
 
       // ================= LMS =================
       // Courses, lessons and assignments: staff see everything; students and parents see published items.
+      // A course's own percentages: only when the school allows teachers to change them (or an admin sets them).
+      function courseWeightsOk(before) {
+        return request.resource.data.get('weights', null) == before
+          || (request.resource.data.get('weights', null) == null || validWeights(request.resource.data.weights))
+             && (isAdmin(schoolId) || schoolDoc(schoolId).get('grading', {}).get('teacherEdit', false) == true);
+      }
       match /courses/{courseId} {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.published == true);
         allow create: if canTeach(schoolId) && request.resource.data.teacherId == request.auth.uid
           && str(request.resource.data.title, 120) && request.resource.data.title.size() > 0
           && validClass(schoolId, request.resource.data) && request.resource.data.published is bool
           && (!('credits' in request.resource.data) || (request.resource.data.credits is number && request.resource.data.credits >= 0 && request.resource.data.credits <= 20))
-          && str(request.resource.data.get('semester', ''), 40);
+          && str(request.resource.data.get('semester', ''), 40) && courseWeightsOk(null);
         allow update: if (isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid))
+          && courseWeightsOk(resource.data.get('weights', null))
           && !changed().hasAny(['teacherId','createdAt'])
           && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data)
           && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'))
@@ -223,13 +242,26 @@ service cloud.firestore {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.published == true);
         allow create, update: if courseOwner(request.resource.data.courseId)
           && request.resource.data.type in ['task','quiz'] && str(request.resource.data.title, 160)
-          && request.resource.data.points is number && request.resource.data.questions is list && request.resource.data.questions.size() <= 100;
+          && request.resource.data.points is number && request.resource.data.questions is list && request.resource.data.questions.size() <= 100
+          && request.resource.data.get('category', 'homework') in ['homework','classwork','quiz','participation','exam'];
         allow delete: if courseOwner(resource.data.courseId);
       }
       // Quiz answers are kept apart so students can never read them.
       match /answerKeys/{assignId} {
         allow read: if canTeach(schoolId);
         allow write: if courseOwner(request.resource.data.courseId);
+      }
+      // A teacher's mark: marked with a number up to the work's points (or up to 25% more with an exception), or excused.
+      function teacherMark(d, subId) {
+        let a = get(/databases/$(database)/documents/schools/$(schoolId)/assignments/$(d.assignmentId)).data;
+        return courseOwner(d.courseId) && a.courseId == d.courseId && subId == d.assignmentId + '_' + d.studentId
+          && d.markedBy == request.auth.uid && str(d.get('feedback', ''), 1000)
+          && (!('rubric' in d) || (d.rubric is map && d.rubric.size() <= 8))
+          && (!('exception' in d) || d.exception is bool) && (!('extraGoal' in d) || d.extraGoal is bool)
+          && ((d.status == 'marked' && d.score is number && d.score >= 0
+               && (d.score <= a.points || (d.get('exception', false) == true
+                   && d.score <= a.points * (100.0 + schoolDoc(schoolId).get('grading', {}).get('extraCap', 10)) / 100.0)))
+            || (d.status == 'excused' && d.score == null && d.get('exception', false) == false));
       }
       // Submissions: a student hands in their own work and can change it until it is marked.
       match /submissions/{subId} {
@@ -242,16 +274,29 @@ service cloud.firestore {
           && inMyClass(request.resource.data)
           && request.resource.data.status == 'submitted' && request.resource.data.score == null
           && get(/databases/$(database)/documents/schools/$(schoolId)/assignments/$(request.resource.data.assignmentId)).data.published == true
-          && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500);
+          && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500)
+          // A teacher can record a mark without a hand-in (participation, a paper exam) or excuse a student.
+          || teacherMark(request.resource.data, subId)
+             && request.resource.data.keys().hasOnly(['assignmentId','courseId','studentId','studentName','grade','class','dueKey','text','link','status','score','feedback','markedBy','markedAt','rubric','exception','extraGoal'])
+             && request.resource.data.text == '' && request.resource.data.link == '' && str(request.resource.data.studentName, 120)
+             && get(/databases/$(database)/documents/users/$(request.resource.data.studentId)).data.schoolId == schoolId;
         allow update: if (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'submitted'
               && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file'])
               && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
-          || (courseOwner(resource.data.courseId)
-              && changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric'])
-              && request.resource.data.status == 'marked' && request.resource.data.score is number
-              && (!('rubric' in request.resource.data) || (request.resource.data.rubric is map && request.resource.data.rubric.size() <= 8))
-              && str(request.resource.data.feedback, 1000));
-        allow delete: if isAdmin(schoolId);
+          || (changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric','exception','extraGoal'])
+              && request.resource.data.courseId == resource.data.courseId && teacherMark(request.resource.data, subId));
+        // Undo an excuse: the teacher removes the placeholder so the student can hand in again.
+        allow delete: if isAdmin(schoolId) || (resource.data.status == 'excused' && courseOwner(resource.data.courseId));
+      }
+      // Why a teacher allowed extra marks: staff only, never students or parents.
+      match /exceptionNotes/{noteId} {
+        allow read: if canTeach(schoolId);
+        allow create, update: if courseOwner(request.resource.data.courseId)
+          && noteId == request.resource.data.assignmentId + '_' + request.resource.data.studentId
+          && request.resource.data.keys().hasOnly(['courseId','assignmentId','studentId','reason','by','byName','at'])
+          && request.resource.data.by == request.auth.uid && str(request.resource.data.reason, 300) && request.resource.data.reason.size() > 0
+          && str(request.resource.data.byName, 120);
+        allow delete: if courseOwner(resource.data.courseId);
       }
       // Daily-use counter for the free-plan guard: members can only add to it, a little at a time.
       match /usage/{day} {

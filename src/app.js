@@ -1,4 +1,5 @@
 import * as F from './fb.js';
+import * as G from './grading.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -138,7 +139,7 @@ function countryName(c) { try { return new Intl.DisplayNames([lang], { type: 're
 function countryOptions() { return ['', ...ISO.slice().sort((a, b) => countryName(a).localeCompare(countryName(b), lang))]; }
 let joinCountry = '', dirSchools = null, dirPick = '', showCodeBox = false, allDirectory = {}, mySchoolDir = undefined;
 let fb = null, unsubs = [], profileUnsub = null, schoolUnsub = null, subKey = '', loadError = false;
-const S = { timetable: [], kidTT: {}, toMark: [], users: [], reps: [], issueSets: {}, meetings: [], checks: {}, courses: [], assignments: [], subs: [], attendance: [], news: [], students: [], kids: {}, kidSubs: {}, kidAtt: {}, kidAssign: {}, kidCourses: {} };
+const S = { exNotes: [], timetable: [], kidTT: {}, toMark: [], users: [], reps: [], issueSets: {}, meetings: [], checks: {}, courses: [], assignments: [], subs: [], attendance: [], news: [], students: [], kids: {}, kidSubs: {}, kidAtt: {}, kidAssign: {}, kidCourses: {} };
 
 /* University mode: a university uses the same app with university words (years, departments, lecturers, campus, transcripts) and no parents. */
 let signupInst = 'school';
@@ -296,8 +297,8 @@ function softRender() {
 }
 
 // Teachers and admins load submissions only for the course (or student report) on screen, not the whole school.
-let subsKey = '', subsUnsub = null;
-function stopTeacherSubs() { if (subsUnsub) { try { subsUnsub(); } catch (e) {} } subsUnsub = null; subsKey = ''; }
+let subsKey = '', subsUnsub = null, notesUnsub = null;
+function stopTeacherSubs() { [subsUnsub, notesUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } }); subsUnsub = notesUnsub = null; subsKey = ''; S.exNotes = []; }
 function ensureTeacherSubs() {
   if (authState !== 'ready' || !me || !canTeach()) return;
   let key = '', q = null;
@@ -309,6 +310,8 @@ function ensureTeacherSubs() {
   if (key === subsKey) return;
   stopTeacherSubs(); subsKey = key; S.subs = [];
   subsUnsub = snap(q, s => { S.subs = list(s); softRender(); autoMarkQuizzes(); }, onErr);
+  // Exception reasons are staff-only notes, loaded for the course on screen.
+  if (cid) notesUnsub = snap(F.query(scol('exceptionNotes'), F.where('courseId', '==', cid)), s => { S.exNotes = list(s); softRender(); }, e => console.warn('notes', e));
 }
 function render() {
   pendingRender = false;
@@ -1006,7 +1009,38 @@ function schoolSettings() {
     <div class="formgrid">${formSelect(L('Country', 'الدولة', 'Pays'), 'ssCountry', countryOptions(), school.country || '', c => c ? countryName(c) : '—')}${formInput(L('City', 'المدينة', 'Ville'), 'ssCity', school.city || '', 'text', 'maxlength="80"')}</div>
     <div class="formgrid"><div class="field"><label for="ssGrades">${t('gradesLabel')}</label><textarea id="ssGrades" style="min-height:220px">${esc(GR().join('\n'))}</textarea></div>
     <div class="field"><label for="ssClasses">${t('classesLabel')}</label><input id="ssClasses" value="${esc(CL().join(', '))}"><span class="hint">${t('gradesHint')}</span></div></div>
-    <button onclick="saveSchool()">${t('save')}</button></div>`;
+    <button onclick="saveSchool()">${t('save')}</button></div>
+    <div style="height:15px"></div>${gradingPanel()}`;
+}
+const catLabel0 = k => ({ homework: L('Homework', 'الواجبات', 'Devoirs'), classwork: L('Classwork and activities', 'أعمال الفصل والأنشطة', 'Travail en classe et activités'), quiz: L('Quizzes', 'الاختبارات القصيرة', 'Quiz'), participation: L('Participation', 'المشاركة', 'Participation'), exam: L('Exams', 'الامتحانات', 'Examens') })[k] || k;
+function weightInputs(prefix, w) {
+  return `<div class="formgrid">${G.CATS.map(k => formInput(catLabel0(k) + ' %', prefix + k, w[k], 'number', `min="0" max="100" step="1" oninput="weightSum('${prefix}')"`)).join('')}</div>
+  <p class="hint" id="${prefix}sum">${L('Total', 'المجموع', 'Total')}: ${G.CATS.reduce((x, k) => x + (Number(w[k]) || 0), 0)}%</p>`;
+}
+function weightSum(prefix) {
+  const n = G.CATS.reduce((x, k) => x + (Number(val(prefix + k)) || 0), 0), el = document.getElementById(prefix + 'sum');
+  if (el) { el.textContent = `${L('Total', 'المجموع', 'Total')}: ${n}%${n === 100 ? ' ✓' : ' · ' + L('must add up to 100', 'يجب أن يكون المجموع ١٠٠', 'doit faire 100')}`; el.style.color = n === 100 ? '' : 'var(--danger, #b3261e)'; }
+}
+function readWeights(prefix) { return G.cleanWeights(Object.fromEntries(G.CATS.map(k => [k, Number(val(prefix + k))]))); }
+function gradingPanel() {
+  const g = G.schoolGrading(school);
+  return `<div class="panel"><h2>${L('Grading', 'احتساب الدرجات', 'Notation')}</h2>
+    <p class="hint">${L('These rules apply to every course: work that is handed in but not marked yet does not count; work never handed in counts as zero only after its due date, unless the teacher excuses it; drafts never count. Support and extension versions are marked out of the same total on the same main rubric.', 'تُطبَّق هذه القواعد على كل المقررات: العمل المُسلَّم الذي لم يُصحَّح لا يُحتسب، والعمل غير المُسلَّم يُحتسب صفراً بعد موعد تسليمه فقط ما لم يعذره المعلم، والمسودات لا تُحتسب. نسختا الدعم والإثراء تُقيَّمان من الدرجة نفسها وبسلّم التقدير الأساسي نفسه.', 'Ces règles valent pour tous les cours : un travail rendu mais non corrigé ne compte pas ; un travail jamais rendu compte zéro seulement après la date limite, sauf s’il est excusé ; les brouillons ne comptent pas. Les versions soutien et approfondissement sont notées sur le même total et la même grille.')}</p>
+    ${formSelect(L('How the course percentage is worked out', 'طريقة احتساب نسبة المقرر', 'Calcul du pourcentage du cours'), 'grMode', ['points', 'weights'], g.mode, v => v === 'weights' ? L('A percentage for each type of work', 'نسبة لكل نوع من الأعمال', 'Un pourcentage par type de travail') : L('Every mark counts by its points', 'كل درجة تُحتسب بنقاطها', 'Chaque note compte selon ses points'), 'onchange="document.getElementById(\'grW\').style.display=this.value===\'weights\'?\'\':\'none\'"')}
+    <div id="grW" style="${g.mode === 'weights' ? '' : 'display:none'}">${weightInputs('grw_', g.w)}
+    <p class="hint">${L('A type of work with nothing counted yet is skipped, and the others are scaled up to 100%.', 'إذا لم يُحتسب شيء بعد في نوع من الأعمال يُتجاوز، وتُكبَّر الأنواع الأخرى لتصل إلى ١٠٠٪.', 'Un type sans aucune note est ignoré et les autres sont ramenés à 100 %.')}</p>
+    <label class="opt"><input type="checkbox" id="grTeach" ${g.teacherEdit ? 'checked' : ''}> ${L('Teachers can change the percentages for their own course', 'يمكن للمعلمين تغيير النسب في مقرراتهم', 'Les enseignants peuvent changer les pourcentages de leur cours')}</label></div>
+    ${formInput(L('Exceptions: most extra marks a teacher can give on one piece of work (% of its marks, 0 to 25)', 'الاستثناءات: أقصى درجات إضافية يمنحها المعلم في عمل واحد (٪ من درجته، من ٠ إلى ٢٥)', 'Exceptions : maximum de points en plus sur un travail (% de ses points, 0 à 25)'), 'grCap', g.extraCap, 'number', 'min="0" max="25" step="1"')}
+    <p class="hint">${L('A teacher ticks Exception on one student’s work and writes the reason. Only staff see the reason; the gradebook and report show a ✱ beside the mark, and a course percentage never goes above 100.', 'يضع المعلم علامة «استثناء» على عمل طالب ويكتب السبب. السبب يراه الطاقم فقط، ويظهر ✱ بجانب الدرجة في سجل الدرجات والتقرير، ولا تتجاوز نسبة المقرر ١٠٠٪.', 'L’enseignant coche Exception sur le travail d’un élève et écrit la raison, visible du personnel seulement ; un ✱ apparaît à côté de la note et le pourcentage du cours ne dépasse jamais 100.')}</p>
+    <button onclick="saveGrading()">${t('save')}</button></div>`;
+}
+async function saveGrading() {
+  const mode = val('grMode') === 'weights' ? 'weights' : 'points';
+  const w = readWeights('grw_');
+  if (mode === 'weights' && !w) return notify(L('The percentages must be whole numbers that add up to 100.', 'يجب أن تكون النسب أعداداً صحيحة مجموعها ١٠٠.', 'Les pourcentages doivent être des nombres entiers dont la somme fait 100.'));
+  const cap = Math.max(0, Math.min(G.MAX_EXTRA_CAP, Math.round(Number(val('grCap')) || 0)));
+  const grading = { mode, w: w || G.schoolGrading(school).w, teacherEdit: !!(document.getElementById('grTeach') || {}).checked, extraCap: cap };
+  if (await guard(() => F.updateDoc(F.doc(fb.fs, 'schools', sid()), { grading }))) notify(t('saved'));
 }
 function classJoinUrl(g, c, r) { return joinUrl(school.code) + '&g=' + encodeURIComponent(g) + '&c=' + encodeURIComponent(c) + '&r=' + r; }
 function classLink() { const el = document.getElementById('clLink'); if (el) el.value = classJoinUrl(val('clG'), val('clC'), val('clR')); }
@@ -1163,13 +1197,30 @@ function editCourse(id) {
   <div class="formgrid">${formSelect(t('grade'), 'cGrade', GR(), c.grade || (grade === 'All' ? GR()[0] : grade))}${formSelect(t('class'), 'cClass', CL(), c.class || (cls === 'All' ? CL()[0] : cls))}</div>
   <div class="field"><label>${L('Class colour', 'لون الفصل', 'Couleur de la classe')}</label><div class="swatches">${COURSE_PALETTE.map(col => `<label><input type="radio" name="cColor" value="${col}" ${courseColor(c.id ? c : { id: 'x' }) === col && (c.color || c.id) ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
   ${uniMode() ? `<div class="formgrid">${formSelect(L('Credit hours', 'الساعات المعتمدة', 'Crédits'), 'cCredits', ['0', '1', '2', '3', '4', '5', '6'], String(credits(c) || 3))}${formInput(L('Semester', 'الفصل الدراسي', 'Semestre'), 'cSem', c.semester || uniTermName(), 'text', 'maxlength="40" placeholder="Fall 2026"')}</div>` : ''}
+  ${courseWeightFields(c)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'cPub', ['yes', 'no'], c.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
   <div class="row"><button onclick="saveCourse('${esc(id)}')">${t('save')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
+const weightLine = w => G.CATS.filter(k => w[k]).map(k => `${catLabel0(k)} ${w[k]}%`).join(' · ');
+function courseWeightFields(c) {
+  const g = G.schoolGrading(school);
+  if (g.mode !== 'weights') return '';
+  if (!g.teacherEdit) return `<p class="hint">${L('Grading set by the school', 'احتساب الدرجات تحدده المدرسة', 'Notation fixée par l’école')}: ${esc(weightLine(g.w))}</p>`;
+  const own = G.cleanWeights(c.weights);
+  return `<div class="field"><label class="opt"><input type="checkbox" id="cOwnW" ${own ? 'checked' : ''} onchange="document.getElementById('cW').style.display=this.checked?'':'none'"> ${L('Use different percentages for this course', 'استخدام نسب مختلفة لهذا المقرر', 'Pourcentages propres à ce cours')}</label>
+  <span class="hint">${L('School percentages', 'نسب المدرسة', 'Pourcentages de l’école')}: ${esc(weightLine(g.w))}</span></div>
+  <div id="cW" style="${own ? '' : 'display:none'}">${weightInputs('cw_', own || g.w)}</div>`;
+}
 async function saveCourse(id) {
   const title = val('cTitle').trim(); if (!title) return notify(t('titleReq'));
+  const gs = G.schoolGrading(school), ownBox = document.getElementById('cOwnW');
+  let weights;
+  if (gs.mode === 'weights' && gs.teacherEdit && ownBox) {
+    if (ownBox.checked) { weights = readWeights('cw_'); if (!weights) return notify(L('The percentages must be whole numbers that add up to 100.', 'يجب أن تكون النسب أعداداً صحيحة مجموعها ١٠٠.', 'Les pourcentages doivent être des nombres entiers dont la somme fait 100.')); }
+    else weights = null;
+  }
   const pick = (document.querySelector('input[name=cColor]:checked') || {}).value;
-  const d = { ...(COURSE_PALETTE.includes(pick) ? { color: pick } : {}), title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', ...(uniMode() ? { credits: Math.max(0, Math.min(20, Number(val('cCredits')) || 0)), semester: val('cSem').trim().slice(0, 40) } : {}), updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { ...(COURSE_PALETTE.includes(pick) ? { color: pick } : {}), title: title.slice(0, 120), description: val('cDesc').slice(0, 2000), skills: lines(val('cSkills'), 20, 80), grade: val('cGrade'), class: val('cClass'), published: val('cPub') === 'yes', ...(uniMode() ? { credits: Math.max(0, Math.min(20, Number(val('cCredits')) || 0)), semester: val('cSem').trim().slice(0, 40) } : {}), ...(weights !== undefined ? { weights } : {}), updatedBy: uid(), updatedAt: F.serverTimestamp() };
   closeModal();
   await guard(async () => {
     if (id === 'new') { const ref = await F.addDoc(scol('courses'), { ...d, teacherId: uid(), teacherName: me.name || '', createdAt: F.serverTimestamp() }); openCourseView(ref.id); }
@@ -1316,7 +1367,8 @@ function assignList(c, editable) {
 }
 function subStatus(a, sub) {
   if (!sub) return isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('To do', 'مطلوب', 'À faire')}</span>`;
-  if (sub.status === 'marked') return `<span class="pill">${sub.score}/${a.points || 0}</span>`;
+  if (sub.status === 'excused') return `<span class="pill">${L('Excused', 'معذور', 'Excusé')}</span>`;
+  if (sub.status === 'marked') return `<span class="pill">${sub.score}/${a.points || 0}${sub.exception ? ' ✱' : ''}</span>`;
   return `<span class="pill">${L('Submitted', 'تم التسليم', 'Rendu')}</span>`;
 }
 function showAssign(id) {
@@ -1353,7 +1405,7 @@ function editAssign(id, type) {
   ${unitField('aUnit', a.unit)}
   ${quiz ? '' : `<div class="field"><label>${L('Activity type (fills in the instructions)', 'نوع النشاط (يملأ التعليمات)', 'Type d’activité')}</label>${idea('aInstr', 'activity', 'replace')}</div>`}
   ${formArea(L('Instructions', 'التعليمات', 'Consignes'), 'aInstr', a.instructions)}
-  <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}</div>
+  <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}${formSelect(L('Type of work', 'نوع العمل', 'Type de travail'), 'aCat', G.CATS, G.catOf(a), catLabel0)}</div>
   ${quiz ? quizBuilder(a) : tailoredFields(a)}
   ${assignSkillFields(a, quiz)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'aPub', ['yes', 'no'], a.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
@@ -1362,7 +1414,7 @@ function editAssign(id, type) {
 async function saveAssign(id, type) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('aTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), category: G.CATS.includes(val('aCat')) ? val('aCat') : G.catOf({ type }), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
   let key = null;
   if (type === 'quiz') {
     const pq = readQuizBuilder();
@@ -1392,7 +1444,8 @@ function assignView(c, editable) {
 function studentAnswer(a) {
   const sub = subFor(a.id, uid());
   const rv = rubricView(a, sub);
-  const locked = sub && sub.status === 'marked';
+  const locked = sub && sub.status !== 'submitted';
+  if (sub && sub.status === 'excused') return `<div class="panel"><div class="notice">${L('Your teacher excused you from this work. It does not count in your mark.', 'أعذرك معلمك من هذا العمل، ولا يُحتسب في درجتك.', 'Votre enseignant vous a excusé de ce travail. Il ne compte pas dans votre note.')}</div></div>`;
   const ans = (sub && sub.answers) || {};
   let form = '';
   if (a.type === 'quiz') form = (a.questions || []).map((q, i) => `<div class="qbox"><strong>${i + 1}. ${esc(q.q)}</strong>${q.options && q.options.length
@@ -1400,7 +1453,7 @@ function studentAnswer(a) {
     : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
   else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
     + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 5 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ٥ ميجابايت)', 'Joindre un fichier (5 Mo max)')}</label>${sub && sub.file && sub.file.dbId ? `<p class="hint">📎 <a href="#" onclick="openDbFile('${esc(sub.file.dbId)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div><p class="hint">${L('Bigger files, like videos: put them in Google Drive or OneDrive, share with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
-  return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : (a.type === 'quiz' ? L('Submitted. Your mark shows here as soon as your teacher opens the class.', 'تم التسليم. ستظهر درجتك هنا بمجرد أن يفتح معلمك الفصل.', 'Rendu. Votre note s’affiche dès que l’enseignant ouvre le cours.') : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.'))}</div>` : ''}
+  return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.exception ? ' ✱' : ''}${sub.extraGoal === true ? ` · ⭐ ${L('Extra goal met', 'تحقّق الهدف الإضافي', 'Objectif en plus atteint')}` : ''}${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : (a.type === 'quiz' ? L('Submitted. Your mark shows here as soon as your teacher opens the class.', 'تم التسليم. ستظهر درجتك هنا بمجرد أن يفتح معلمك الفصل.', 'Rendu. Votre note s’affiche dès que l’enseignant ouvre le cours.') : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.'))}</div>` : ''}
   ${rv}${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
 }
 async function openFile(path) {
@@ -1455,27 +1508,66 @@ function quizAnswers(a, sub, key) {
   return `<details class="qanswers"><summary>${L('See answers', 'عرض الإجابات', 'Voir les réponses')}</summary>${rows}</details>`;
 }
 function markingView(c, a, editable) {
-  const roster = rosterFor(c.grade, c.class);
+  const roster = rosterFor(c.grade, c.class), gs = G.schoolGrading(school);
+  const vName = v => v === 'support' ? L('Support', 'دعم', 'Soutien') : L('Extension', 'إثراء', 'Approfondissement');
   const rows = roster.map(s => {
-    const sub = subFor(a.id, s.id);
-    const suggested = a.type === 'quiz' && sub ? autoScore(a, sub, S_key || keyCache[a.id]) : null;
+    const sub = subFor(a.id, s.id), sidE = esc(s.id), excused = sub && sub.status === 'excused';
+    const suggested = a.type === 'quiz' && sub && !excused ? autoScore(a, sub, S_key || keyCache[a.id]) : null;
     const ver = versionFor(a, S.assignments.filter(x => x.courseId === a.courseId), S.subs.filter(x => x.studentId === s.id));
-    return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${ver === 'support' ? L('Support', 'دعم', 'Soutien') : L('Extension', 'إثراء', 'Approfondissement')}</span></div>` : ''}</td><td>${sub ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`}</td>
-    <td>${sub ? (a.type === 'quiz' ? `${sub.status === 'marked' ? '✓ ' + L('Marked', 'صُحّح', 'Corrigé') : L('Auto', 'تلقائي', 'Auto') + `: <b>${suggested ?? '—'}</b>`}${quizAnswers(a, sub, S_key || keyCache[a.id])}` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : ''}</td>
-    <td>${sub && editable && (a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}${sub && editable ? `<input id="sc_${esc(s.id)}" type="number" min="0" max="${a.points || 0}" style="width:80px" value="${sub.score ?? (suggested ?? '')}">` : sub && sub.score != null ? sub.score : '—'}</td>
-    <td>${sub && editable ? `<input id="fb_${esc(s.id)}" value="${esc(sub.feedback || '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : ''}</td>
-    <td>${sub && editable ? `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${esc(s.id)}')">${sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>` : ''}</td></tr>`;
+    const note = S.exNotes.find(x => x.id === a.id + '_' + s.id), ex = !!(sub && sub.exception);
+    const handed = sub && !excused && (sub.submittedOn || sub.text || sub.link || sub.file || sub.answers);
+    const when = excused ? `<span class="pill">${L('Excused', 'معذور', 'Excusé')}</span>`
+      : handed ? `${fmtDate(sub.submittedOn)}${isLate(a, sub) ? ` <span class="pill red">${L('late', 'متأخر', 'retard')}</span>` : ''}`
+      : sub ? `<span class="pill">${L('Marked by teacher', 'رصدها المعلم', 'Noté par l’enseignant')}</span>`
+      : isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('not yet', 'لم يسلّم', 'pas encore')}</span>`;
+    const work = sub && handed ? (a.type === 'quiz' ? `${sub.status === 'marked' ? '✓ ' + L('Marked', 'صُحّح', 'Corrigé') : L('Auto', 'تلقائي', 'Auto') + `: <b>${suggested ?? '—'}</b>`}${quizAnswers(a, sub, S_key || keyCache[a.id])}` : `${esc(String(sub.text || '').slice(0, 200))}${sub.link ? `<br><a href="${esc(safeUrl(sub.link))}" target="_blank" rel="noopener">${L('Open link', 'فتح الرابط', 'Ouvrir')}</a>` : ''}${sub.file ? `<br>📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a>` : ''}`) : '';
+    let mark;
+    if (excused) mark = '—';
+    else if (!editable) mark = sub && sub.score != null ? `${sub.score}${ex ? ' ✱' : ''}` : '—';
+    else mark = `${(a.rubric || []).length ? rubricPicker(a, s.id, sub) : ''}<input id="sc_${sidE}" type="number" min="0" step="0.5" max="${G.maxMark(a, ex, school)}" style="width:80px" value="${sub ? (sub.score ?? (suggested ?? '')) : ''}" aria-label="${esc(L('Mark for', 'درجة', 'Note de') + ' ' + s.name)}"> <span class="hint">/${a.points || 0}</span>
+      ${gs.extraCap > 0 ? `<label class="opt exbox"><input type="checkbox" id="ex_${sidE}" ${ex ? 'checked' : ''} onchange="exToggle('${sidE}',${Number(a.points) || 0},${G.maxMark(a, true, school)})"> ✱ ${L('Exception', 'استثناء', 'Exception')}</label>
+      <input id="exr_${sidE}" maxlength="300" style="${ex ? '' : 'display:none'}" value="${esc(note ? note.reason : '')}" placeholder="${esc(L('Reason (staff only)', 'السبب (للطاقم فقط)', 'Raison (personnel seulement)'))}" aria-label="${esc(L('Reason for the exception', 'سبب الاستثناء', 'Raison de l’exception'))}">` : ''}
+      ${ver !== 'core' ? `<label class="opt">${L('Extra goal of the', 'الهدف الإضافي لنسخة', 'Objectif en plus, version')} ${vName(ver)} ${drawSelect('xg_' + sidE, ['', 'met', 'notyet'], sub && sub.extraGoal === true ? 'met' : sub && sub.extraGoal === false ? 'notyet' : '', v => v === 'met' ? L('Met', 'تحقّق', 'Atteint') : v === 'notyet' ? L('Not yet', 'ليس بعد', 'Pas encore') : '—')}</label>` : ''}`;
+    const fbk = editable && !excused ? `<input id="fb_${sidE}" value="${esc(sub ? sub.feedback || '' : '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : (sub && sub.feedback ? esc(sub.feedback) : '');
+    const acts = !editable ? '' : excused ? `<button class="tablebtn secondary" onclick="excuseOne('${esc(a.id)}','${sidE}',false)">${L('Undo excuse', 'إلغاء العذر', 'Annuler l’excuse')}</button>`
+      : `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${sidE}')">${sub && sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>${!sub ? ` <button class="tablebtn secondary" onclick="excuseOne('${esc(a.id)}','${sidE}',true)">${L('Excuse', 'إعذار', 'Excuser')}</button>` : ''}`;
+    return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${vName(ver)}</span></div>` : ''}</td><td>${when}</td><td>${work}</td><td>${mark}</td><td>${fbk}</td><td>${acts}</td></tr>`;
   }).join('');
-  return `<div class="panel"><div class="row space"><h2>${L('Submissions', 'التسليمات', 'Rendus')} (${S.subs.filter(x => x.assignmentId === a.id).length}/${roster.length})</h2>
+  return `<div class="panel"><div class="row space"><h2>${L('Submissions', 'التسليمات', 'Rendus')} (${S.subs.filter(x => x.assignmentId === a.id && x.status !== 'excused' && (x.submittedOn || x.text || x.link || x.answers)).length}/${roster.length})</h2>
   ${editable && a.type === 'quiz' ? `<span class="hint">${L('Quizzes mark themselves when you open this class. You can change any mark and press Save.', 'تُصحَّح الاختبارات تلقائياً عند فتحك لهذا الفصل. يمكنك تغيير أي درجة ثم الضغط على حفظ.', 'Les quiz se corrigent seuls quand vous ouvrez ce cours. Modifiez une note puis Enregistrez.')}</span>` : ''}</div>
+  ${editable ? `<p class="hint">${L('Every version is marked on the same main rubric and out of the same total. You can give a mark without a hand-in, for example for participation or a paper exam. Excuse a student to leave this work out of their percentage.', 'تُقيَّم كل النسخ بسلّم التقدير الأساسي نفسه ومن الدرجة نفسها. يمكنك رصد درجة دون تسليم، مثل المشاركة أو امتحان ورقي. أعذري الطالب لاستبعاد هذا العمل من نسبته.', 'Toutes les versions sont notées sur la même grille et le même total. Vous pouvez noter sans rendu (participation, examen papier). Excusez un élève pour retirer ce travail de son pourcentage.')}</p>` : ''}
   <div class="scroll"><table><thead><tr><th>${t('name')}</th><th>${L('Submitted', 'التسليم', 'Rendu')}</th><th>${L('Work', 'العمل', 'Travail')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Feedback', 'ملاحظات', 'Commentaire')}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون في هذا الفصل بعد', 'Aucun élève approuvé dans cette classe')}</td></tr>`}</tbody></table></div></div>`;
 }
+function exToggle(sidu, pts, maxEx) {
+  const on = (document.getElementById('ex_' + sidu) || {}).checked, r = document.getElementById('exr_' + sidu), sc = document.getElementById('sc_' + sidu);
+  if (r) { r.style.display = on ? '' : 'none'; if (on) r.focus(); }
+  if (sc) sc.max = on ? maxEx : pts;
+}
 async function markOne(aid, studentId) {
-  const a = S.assignments.find(x => x.id === aid);
-  const score = Math.max(0, Math.min(a.points || 0, Number(val('sc_' + studentId)) || 0));
-  const d = { score, feedback: val('fb_' + studentId).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() };
-  if ((a.rubric || []).length) d.rubric = Object.fromEntries(a.rubric.map((r, i) => [i, Number(val(`rb_${studentId}_${i}`)) || 0]).filter(([, v]) => v >= 1 && v <= 4));
-  await guard(() => F.updateDoc(sdoc('submissions', aid + '_' + studentId), d));
+  const a = S.assignments.find(x => x.id === aid); if (!a) return;
+  const raw = val('sc_' + studentId).trim();
+  if (raw === '') return notify(L('Type a mark first.', 'اكتبي الدرجة أولاً.', 'Saisissez d’abord une note.'));
+  const exBox = document.getElementById('ex_' + studentId), ex = !!(exBox && exBox.checked), reason = val('exr_' + studentId).trim().slice(0, 300);
+  if (ex && !reason) return notify(L('Write the reason for the exception. Only staff can read it.', 'اكتبي سبب الاستثناء. لا يراه إلا الطاقم.', 'Écrivez la raison de l’exception (personnel seulement).'));
+  const top = G.maxMark(a, ex, school), want = Number(raw) || 0, score = Math.max(0, Math.min(top, Math.round(want * 10) / 10));
+  if (want > top) notify(L('The mark was lowered to the most allowed', 'خُفِّضت الدرجة إلى الحد الأقصى المسموح', 'Note ramenée au maximum permis') + `: ${top}`);
+  const d = { score, feedback: val('fb_' + studentId).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp(), exception: ex };
+  const xg = val('xg_' + studentId); if (xg === 'met' || xg === 'notyet') d.extraGoal = xg === 'met';
+  if ((a.rubric || []).length && document.getElementById(`rb_${studentId}_0`)) d.rubric = Object.fromEntries(a.rubric.map((r, i) => [i, Number(val(`rb_${studentId}_${i}`)) || 0]).filter(([, v]) => v >= 1 && v <= 4));
+  const id = aid + '_' + studentId, sub = subFor(aid, studentId), st = rosterFor(a.grade, a.class).find(x => x.id === studentId) || {};
+  await guard(async () => {
+    if (sub) await F.updateDoc(sdoc('submissions', id), d);
+    else await F.setDoc(sdoc('submissions', id), { ...d, assignmentId: aid, courseId: a.courseId, studentId, studentName: st.name || '', grade: a.grade, class: a.class, dueKey: a.dueKey || dueKeyOf(a.due), text: '', link: '' });
+    const note = S.exNotes.find(x => x.id === id);
+    if (ex) await F.setDoc(sdoc('exceptionNotes', id), { courseId: a.courseId, assignmentId: aid, studentId, reason, by: uid(), byName: me.name || '', at: F.serverTimestamp() });
+    else if (note) await F.deleteDoc(sdoc('exceptionNotes', id));
+  });
+}
+async function excuseOne(aid, studentId, on) {
+  const a = S.assignments.find(x => x.id === aid); if (!a) return;
+  const id = aid + '_' + studentId, st = rosterFor(a.grade, a.class).find(x => x.id === studentId) || {};
+  if (on) await guard(() => F.setDoc(sdoc('submissions', id), { assignmentId: aid, courseId: a.courseId, studentId, studentName: st.name || '', grade: a.grade, class: a.class, dueKey: a.dueKey || dueKeyOf(a.due), text: '', link: '', status: 'excused', score: null, feedback: '', markedBy: uid(), markedAt: F.serverTimestamp() }));
+  else await guard(() => F.deleteDoc(sdoc('submissions', id)));
 }
 // Quizzes mark themselves: whenever a teacher or admin who runs the course has its submissions on screen,
 // their app marks every new quiz hand-in from the answer key (students never see the key). Teachers can still change a mark.
@@ -1515,23 +1607,34 @@ function gradebookPage() {
   if (!c) return viewTitle(navLabel('gradebook'), '') + `<div class="panel empty">${L('Create a course first.', 'أنشئي مقرراً أولاً.', 'Créez d’abord un cours.')}</div>`;
   const as = S.assignments.filter(a => a.courseId === c.id).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
   const roster = rosterFor(c.grade, c.class);
-  const total = as.reduce((s, a) => s + (a.points || 0), 0);
+  const w = G.weightsFor(c, school), asOf = today();
   const rows = roster.map(s => {
-    let got = 0;
-    const cells = as.map(a => { const sub = subFor(a.id, s.id); if (sub && sub.status === 'marked') got += Number(sub.score) || 0; return `<td>${sub ? (sub.status === 'marked' ? sub.score : '✎') : (isLate(a) ? '<span class="miss">✗</span>' : '·')}</td>`; }).join('');
-    return `<tr><td><strong>${esc(s.name)}</strong></td>${cells}<td><b>${pct(got, total)}%</b></td></tr>`;
+    const mine = S.subs.filter(x => x.studentId === s.id), r = G.courseResult(as, mine, { asOf, weights: w });
+    const cells = as.map(a => { const sub = mine.find(x => x.assignmentId === a.id), st = G.itemState(a, sub, asOf);
+      const v = st.k === 'excused' ? `<span class="hint">${L('EX', 'معذور', 'EX')}</span>` : st.k === 'marked' ? `${sub.score}${sub.exception ? '<span title="' + esc(L('Exception: extra marks allowed', 'استثناء: درجات إضافية مسموحة', 'Exception : points en plus')) + '"> ✱</span>' : ''}${sub.extraGoal === true ? ' ⭐' : ''}` : st.k === 'waiting' ? '✎' : st.k === 'missing' ? (a.published === false ? '·' : '<span class="miss">✗</span>') : '·';
+      return `<td>${v}</td>`; }).join('');
+    const tip = w ? G.CATS.filter(k => r.cats[k].pct !== null).map(k => `${catLabel0(k)} ${Math.round(r.cats[k].pct)}%`).join(' · ') : '';
+    return `<tr><td><strong>${esc(s.name)}</strong></td>${cells}<td title="${esc(tip)}"><b>${r.pct === null ? '—' : r.pct + '%'}</b></td></tr>`;
   }).join('');
+  const notes = S.exNotes.filter(n => as.find(a => a.id === n.assignmentId));
+  const exPanel = notes.length ? `<div class="panel" style="margin-top:12px"><h3>✱ ${L('Exceptions in this course', 'الاستثناءات في هذا المقرر', 'Exceptions dans ce cours')}</h3><p class="hint">${L('Only staff see this list and the reasons.', 'يرى الطاقم فقط هذه القائمة والأسباب.', 'Seul le personnel voit cette liste et les raisons.')}</p><div class="scroll"><table><tbody>${notes.map(n => { const a = as.find(x => x.id === n.assignmentId) || {}, st = roster.find(x => x.id === n.studentId) || {}, sub = subFor(n.assignmentId, n.studentId);
+      return `<tr><td>${esc(st.name || '—')}</td><td>${esc(a.title || '')}</td><td>${sub && sub.score != null ? sub.score : '—'}/${a.points || 0}</td><td>${esc(n.reason || '')}</td><td class="hint">${esc(n.byName || '')}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
   return viewTitle(navLabel('gradebook'), `${esc(c.title)} · ${esc(c.grade)} ${esc(c.class)}`, `<div class="row no-print"><button onclick="openReportCards('${esc(c.grade)}','${esc(c.class)}')">🎓 ${L('Report cards', 'الشهادات', 'Bulletins')}</button><button class="secondary" onclick="exportGradebook()">${t('export')}</button></div>`)
     + `<div class="panel no-print">${pick}<div class="row" style="margin-top:8px"><button class="${gbView === 'marks' ? '' : 'secondary'}" onclick="setGbView('marks')">${L('Marks', 'الدرجات', 'Notes')}</button><button class="${gbView === 'skills' ? '' : 'secondary'}" onclick="setGbView('skills')">🌱 ${L('Skills', 'المهارات', 'Compétences')}</button></div>${histNote()}</div><div style="height:12px"></div>` + (gbView === 'skills' ? gradebookSkills(c) : `
-  <div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${as.map(a => `<th title="${esc(a.title)}">${esc(a.title.slice(0, 18))}<br><span class="hint">/${a.points || 0}</span></th>`).join('')}<th>%</th></tr></thead><tbody>${rows || `<tr><td colspan="${as.length + 2}" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</td></tr>`}</tbody></table>
-  <p class="hint">✎ ${L('submitted, not marked', 'مُسلَّم ولم يُصحَّح', 'rendu, non corrigé')} · ✗ ${L('missing (past due)', 'لم يُسلَّم (فات الموعد)', 'manquant')} · · ${L('not due yet', 'لم يحن الموعد', 'pas encore dû')}</p></div>`);
+  <div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${as.map(a => `<th title="${esc(a.title)}"${a.published === false ? ' style="opacity:.55"' : ''}>${esc(a.title.slice(0, 18))}<br><span class="hint">/${a.points || 0} · ${esc(catLabel0(G.catOf(a)))}${a.published === false ? ' · ' + L('draft', 'مسودة', 'brouillon') : ''}</span></th>`).join('')}<th>%</th></tr></thead><tbody>${rows || `<tr><td colspan="${as.length + 2}" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</td></tr>`}</tbody></table>
+  <p class="hint">✎ ${L('handed in, not marked (does not count yet)', 'مُسلَّم ولم يُصحَّح (لا يُحتسب بعد)', 'rendu, non corrigé (ne compte pas encore)')} · ✗ ${L('missing after the due date (counts as 0)', 'لم يُسلَّم بعد الموعد (يُحتسب صفراً)', 'manquant après la date (compte 0)')} · ${L('EX', 'معذور', 'EX')} ${L('excused (does not count)', 'معذور (لا يُحتسب)', 'excusé (ne compte pas)')} · ✱ ${L('exception', 'استثناء', 'exception')} · ⭐ ${L('extra goal met (not in the mark)', 'تحقّق الهدف الإضافي (ليس في الدرجة)', 'objectif en plus atteint (hors note)')} · · ${L('not due yet', 'لم يحن الموعد', 'pas encore dû')}</p>
+  <p class="hint">${w ? L('Percentages', 'النسب', 'Pourcentages') + ': ' + esc(weightLine(w)) + ' · ' + L('hover a percentage to see each type', 'مرّري على النسبة لرؤية كل نوع', 'survolez un pourcentage pour le détail') : L('Every mark counts by its points.', 'كل درجة تُحتسب بنقاطها.', 'Chaque note compte selon ses points.')}</p></div>${exPanel}`);
 }
 function setGb(v) { gbCourse = v; render(); }
 function exportGradebook() {
   const c = S.courses.find(x => x.id === gbCourse); if (!c) return;
   const as = S.assignments.filter(a => a.courseId === c.id);
-  const lines = [['Student', ...as.map(a => `${a.title} (/${a.points || 0})`)].map(csv).join(',')];
-  rosterFor(c.grade, c.class).forEach(s => lines.push([s.name, ...as.map(a => { const sub = subFor(a.id, s.id); return sub && sub.status === 'marked' ? sub.score : ''; })].map(csv).join(',')));
+  const w = G.weightsFor(c, school), asOf = today();
+  const lines = [['Student', ...as.map(a => `${a.title} (/${a.points || 0}, ${catLabel0(G.catOf(a))})`), 'Course %'].map(csv).join(',')];
+  rosterFor(c.grade, c.class).forEach(s => { const mine = S.subs.filter(x => x.studentId === s.id), r = G.courseResult(as, mine, { asOf, weights: w });
+    lines.push([s.name, ...as.map(a => { const sub = mine.find(x => x.assignmentId === a.id), st = G.itemState(a, sub, asOf); return st.k === 'excused' ? 'EX' : st.k === 'marked' ? sub.score + (sub.exception ? '*' : '') : st.k === 'missing' && a.published !== false ? 'missing' : ''; }), r.pct === null ? '' : r.pct].map(csv).join(',')); });
+  if (w) lines.push(csv('Percentages: ' + weightLine(w)));
+  lines.push(csv('* exception: extra marks allowed by the school rule. EX: excused, not counted. Missing work counts as 0.'));
   download(`gradebook-${c.title}-${today()}.csv`, lines.join('\r\n'), 'text/csv');
 }
 
@@ -1955,7 +2058,7 @@ function readQuizBuilder() {
 function tailoredFields(a) {
   const v = a.versions || {};
   return `<div class="e2edit"><div class="e2title">${L('Tailored versions (E² Pillar 2, optional)', 'نسخ مُكيَّفة (الركيزة ٢ في E²، اختياري)', 'Versions adaptées (pilier 2, facultatif)')}</div>
-  <p class="hint">${L('Pick a skill above. Students at Starting or Developing on it see the support version, students at Excelling see the extension, and everyone else sees the main instructions. Students only see their own version. Every version is marked out of the same points and rubric, so each student’s percentage counts the same in the gradebook.', 'اختاري مهارة في الأعلى. يرى الطلاب في مستوى «بداية» أو «في تقدّم» نسخة الدعم، ويرى المتميزون نسخة الإثراء، ويرى الباقون التعليمات الأساسية. لا يرى الطالب إلا نسخته. تُقيَّم كل النسخ من الدرجة نفسها وبسلّم التقدير نفسه، فتتساوى نسب الطلاب في سجل الدرجات.', 'Choisissez une compétence. Chaque élève ne voit que sa version.')}</p>
+  <p class="hint">${L('Pick a skill above. Students at Starting or Developing on it see the support version, students at Excelling see the extension, and everyone else sees the main instructions. Students only see their own version. Every version is marked out of the same points on the same main rubric, so each student’s percentage counts the same. When you mark, tick whether a student met their version’s own extra goal: it shows in Skills and on reports, never in the mark.', 'اختاري مهارة في الأعلى. يرى الطلاب في مستوى «بداية» أو «في تقدّم» نسخة الدعم، ويرى المتميزون نسخة الإثراء، ويرى الباقون التعليمات الأساسية. لا يرى الطالب إلا نسخته. تُقيَّم كل النسخ من الدرجة نفسها وبسلّم التقدير نفسه، فتتساوى نسب الطلاب في سجل الدرجات.', 'Choisissez une compétence. Chaque élève ne voit que sa version.')}</p>
   <div class="formgrid"><div class="field"><label for="aSupport">${L('Support version', 'نسخة الدعم', 'Version soutien')}</label>${idea('aSupport', 'support')}<textarea id="aSupport" placeholder="${L('e.g. Recite the first verse only, with the colour chart', 'مثال: اقرأ الآية الأولى فقط مع لوحة الألوان', 'ex. Le premier verset seulement')}">${esc(v.support || '')}</textarea></div>
   <div class="field"><label for="aExtend">${L('Extension version', 'نسخة الإثراء', 'Version approfondissement')}</label>${idea('aExtend', 'extension')}<textarea id="aExtend" placeholder="${L('e.g. Find two more examples in Juz Amma and explain them', 'مثال: ابحث عن مثالين آخرين في جزء عمّ واشرحهما', 'ex. Trouvez deux autres exemples')}">${esc(v.extension || '')}</textarea></div></div></div>`;
 }
@@ -2034,15 +2137,13 @@ function reportPage() {
   const r = reportData(reportFor); if (!r.k) return `<div class="panel empty">—</div>`;
   const sk = skillLevels(r.as, r.subs), names = Object.keys(sk);
   const strong = names.filter(k => sk[k].level >= 3), next = names.filter(k => sk[k].level <= 2);
-  const perCourse = r.cs.map(c => { const as = r.as.filter(a => a.courseId === c.id), m = r.subs.filter(x => x.status === 'marked' && as.find(a => a.id === x.assignmentId));
-    const got = m.reduce((x, y) => x + (Number(y.score) || 0), 0), poss = m.reduce((x, y) => x + ((as.find(a => a.id === y.assignmentId) || {}).points || 0), 0);
-    return `<tr><td>${esc(c.title)}</td><td>${m.length}/${as.length}</td><td><b>${poss ? pct(got, poss) + '%' : '—'}</b></td></tr>`; }).join('');
+  const perCourse = courseResults(r.cs, r.as, r.subs).map(({ c, r: x }) => `<tr><td>${esc(c.title)}</td><td>${x.marked}/${r.as.filter(a => a.courseId === c.id && a.published !== false).length}${x.excused ? ` · ${x.excused} ${L('excused', 'معذور', 'excusé')}` : ''}</td><td><b>${x.pct === null ? '—' : x.pct + '%'}</b>${x.extra ? ' ✱' : ''}</td></tr>`).join('');
   const present = r.att ? r.att.filter(a => a.status === 'present' || a.status === 'late').length : 0;
   return `<div class="report"><div class="row space no-print"><button class="secondary" onclick="go('${isParent() ? 'children' : isStudent() ? 'progress' : 'gradebook'}')">← ${L('Back', 'رجوع', 'Retour')}</button><button onclick="window.print()">🖨 ${L('Print or save as PDF', 'طباعة أو حفظ PDF', 'Imprimer ou PDF')}</button></div>
   <div class="reporthead"><img src="icons/roots-sprout.svg" width="44" height="44" alt=""><div><h1>${L('Progress report', 'تقرير التقدّم', 'Bulletin de progrès')}</h1><div>${esc(r.k.name || '')} · ${esc(r.k.grade || '')} ${esc(r.k.class || '')} · ${esc(school ? school.name : '')}</div><div class="hint">${fmtDate(today())} · ${fullYear ? L('Whole year', 'السنة كاملة', 'Année entière') : L('Last 30 days', 'آخر ٣٠ يوماً', '30 derniers jours')}</div></div></div>
   ${histNote()}
-  <div class="cards">${r.att ? `<div class="card"><div class="metric">${r.att.length ? pct(present, r.att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')}</div></div>` : ''}<div class="card"><div class="metric">${r.subs.length}/${r.as.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div></div>
-  <div class="panel"><h2>${navLabel('courses')}</h2><table><thead><tr><th>${navLabel('courses')}</th><th>${L('Marked', 'مُصحَّح', 'Corrigés')}</th><th>${L('Average', 'المتوسط', 'Moyenne')}</th></tr></thead><tbody>${perCourse || '<tr><td colspan="3">—</td></tr>'}</tbody></table></div>
+  <div class="cards">${r.att ? `<div class="card"><div class="metric">${r.att.length ? pct(present, r.att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')}</div></div>` : ''}<div class="card"><div class="metric">${r.subs.filter(x => x.status !== 'excused' && (x.submittedOn || x.text || x.link || x.answers)).length}/${r.as.filter(a => a.published !== false).length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div></div>
+  <div class="panel"><h2>${navLabel('courses')}</h2><table><thead><tr><th>${navLabel('courses')}</th><th>${L('Marked', 'مُصحَّح', 'Corrigés')}</th><th>${L('Average', 'المتوسط', 'Moyenne')}</th></tr></thead><tbody>${perCourse || '<tr><td colspan="3">—</td></tr>'}</tbody></table>${perCourse.includes(' ✱') ? `<p class="hint">✱ ${L('includes extra marks the school allowed as an exception', 'يشمل درجات إضافية سمحت بها المدرسة استثناءً', 'comprend des points en plus accordés par exception')}</p>` : ''}</div>
   ${names.length ? `<div class="panel"><h2>🌱 ${L('Skills', 'المهارات', 'Compétences')}</h2>${names.map(k => `<div class="skillrow"><span>${esc(k)}</span><span class="skillbar"><i class="lv${sk[k].level}" style="width:${sk[k].level * 25}%"></i></span>${lvPill(sk[k].level)}</div>`).join('')}</div>
   <div class="formgrid"><div class="panel"><h3>${L('Going well', 'ما يسير جيداً', 'Points forts')}</h3>${strong.map(k => `<div>✓ ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div><div class="panel"><h3>${L('Next steps', 'الخطوات القادمة', 'Prochaines étapes')}</h3>${next.map(k => `<div>→ ${L('Keep practising', 'مواصلة التدريب على', 'Continuer à pratiquer')}: ${esc(k)}</div>`).join('') || '<div class="hint">—</div>'}</div></div>` : ''}
   <p class="hint">${L('Every student has the right to understand. Struggle is a signal, not a verdict.', 'لكل طالب الحق في أن يفهم. التعثّر إشارة وليس حُكماً.', 'Chaque élève a le droit de comprendre. La difficulté est un signal, pas un verdict.')} · Pathways LMS · E²</p></div>`;
@@ -2055,7 +2156,7 @@ function gradebookSkills(c) {
   if (!skills.length) return `<div class="panel empty">${L('Add skills to this course (Edit course) and tag quizzes or rubric rows with them.', 'أضيفي مهارات لهذا المقرر (تعديل المقرر) واربطي بها الاختبارات أو بنود سلّم التقدير.', 'Ajoutez des compétences au cours (Modifier) et liez-les aux quiz ou grilles.')}</div>`;
   const per = Object.fromEntries(roster.map(st => [st.id, skillLevels(as, S.subs.filter(x => x.studentId === st.id))]));
   const support = skills.map(k => ({ k, who: roster.filter(st => per[st.id][k] && per[st.id][k].level <= 2) })).filter(x => x.who.length);
-  return `<div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${skills.map(k => `<th>${esc(k)}</th>`).join('')}<th class="no-print"></th></tr></thead><tbody>${roster.map(st => `<tr><td><strong>${esc(st.name)}</strong></td>${skills.map(k => `<td>${per[st.id][k] ? lvPill(per[st.id][k].level) : '·'}</td>`).join('')}<td class="no-print"><button class="tablebtn secondary" onclick="openReport('${esc(st.id)}')">${L('Report', 'تقرير', 'Bulletin')}</button></td></tr>`).join('')}</tbody></table></div>
+  return `<div class="panel scroll"><table class="grid"><thead><tr><th>${t('name')}</th>${skills.map(k => `<th>${esc(k)}</th>`).join('')}<th title="${esc(L('Support or extension extra goals met (not part of the mark)', 'الأهداف الإضافية المتحققة في نسختي الدعم والإثراء (ليست جزءاً من الدرجة)', 'Objectifs en plus atteints (hors note)'))}">⭐</th><th class="no-print"></th></tr></thead><tbody>${roster.map(st => `<tr><td><strong>${esc(st.name)}</strong></td>${skills.map(k => `<td>${per[st.id][k] ? lvPill(per[st.id][k].level) : '·'}</td>`).join('')}<td>${S.subs.filter(x => x.studentId === st.id && x.extraGoal === true && as.find(a => a.id === x.assignmentId)).length || '·'}</td><td class="no-print"><button class="tablebtn secondary" onclick="openReport('${esc(st.id)}')">${L('Report', 'تقرير', 'Bulletin')}</button></td></tr>`).join('')}</tbody></table></div>
   <div class="panel" style="margin-top:12px"><h2>${L('Who needs support (Pillar 2)', 'من يحتاج دعماً (الركيزة ٢)', 'Qui a besoin de soutien (pilier 2)')}</h2><p class="hint">${L('Struggle is a signal, not a verdict. Students at Starting or Developing on a skill, so you can group them for support.', 'التعثّر إشارة وليس حُكماً. الطلاب في مستوى «بداية» أو «في تقدّم» في مهارة، لتجمعيهم للدعم.', 'La difficulté est un signal, pas un verdict.')}</p>${support.map(x => `<div class="item"><strong>${esc(x.k)}</strong><div class="hint">${x.who.map(st => esc(st.name)).join(', ')}</div></div>`).join('') || `<div class="hint">${L('Nobody below Secure yet.', 'لا أحد دون مستوى «متمكّن» حتى الآن.', 'Personne sous Acquis.')}</div>`}</div>`;
 }
 function progressTable(assigns, subs, courses) {
@@ -2065,14 +2166,18 @@ function progressTable(assigns, subs, courses) {
   }).join('');
   return `<div class="scroll"><table><thead><tr><th>${navLabel('courses')}</th><th>${t('title')}</th><th>${t('due')}</th><th>${t('status')}</th><th>${L('Feedback', 'ملاحظات', 'Commentaire')}</th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="empty">—</td></tr>`}</tbody></table></div>`;
 }
-function summaryCards(assigns, subs, att) {
-  const marked = subs.filter(s => s.status === 'marked');
-  const got = marked.reduce((s, x) => s + (Number(x.score) || 0), 0);
-  const poss = marked.reduce((s, x) => s + ((assigns.find(a => a.id === x.assignmentId) || {}).points || 0), 0);
-  const missing = assigns.filter(a => !subs.find(s => s.assignmentId === a.id) && isLate(a)).length;
+// Each course's percentage under the school's grading rules (see grading.js).
+function courseResults(courses, assigns, subs) {
+  const asOf = today();
+  return courses.map(c => ({ c, r: G.courseResult(assigns.filter(a => a.courseId === c.id), subs, { asOf, weights: G.weightsFor(c, school) }) }));
+}
+function summaryCards(assigns, subs, att, courses) {
+  const res = courseResults(courses || [], assigns, subs), avg = G.averageOf(res.map(x => x.r));
+  const missing = res.reduce((n, x) => n + x.r.missing, 0);
+  const handed = subs.filter(x => x.status !== 'excused' && (x.submittedOn || x.text || x.link || x.answers)).length;
   const present = att.filter(a => a.status === 'present' || a.status === 'late').length;
-  return `<div class="cards"><div class="card"><div class="metric">${poss ? pct(got, poss) + "%" : "—"}</div><div class="muted">${L('Average mark', 'متوسط الدرجات', 'Moyenne')}</div></div>
-  <div class="card"><div class="metric">${subs.length}/${assigns.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div>
+  return `<div class="cards"><div class="card"><div class="metric">${avg === null ? '—' : avg + '%'}</div><div class="muted">${L('Average mark', 'متوسط الدرجات', 'Moyenne')}</div></div>
+  <div class="card"><div class="metric">${handed}/${assigns.length}</div><div class="muted">${L('Work submitted', 'أعمال مُسلَّمة', 'Travaux rendus')}</div></div>
   <div class="card"><div class="metric">${missing}</div><div class="muted">${L('Missing', 'لم يُسلَّم', 'Manquants')}</div></div>
   <div class="card"><div class="metric">${att.length ? pct(present, att.length) + '%' : '—'}</div><div class="muted">${navLabel('attendance')} · ${fullYear ? L('this year', 'هذا العام', 'cette année') : L('last 7 days', 'آخر ٧ أيام', '7 derniers jours')}</div></div></div>`;
 }
@@ -2084,7 +2189,7 @@ function comingUp(assigns, subs, courses) {
 }
 function progressPage() {
   return viewTitle(navLabel('progress'), `${esc(me.grade)} · ${esc(me.class)}`)
-    + histNote() + summaryCards(S.assignments, S.subs, S.attendance) + skillsPanel(S.assignments, S.subs, S.courses) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
+    + histNote() + summaryCards(S.assignments, S.subs, S.attendance, S.courses) + skillsPanel(S.assignments, S.subs, S.courses) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>`
     + `<p class="no-print"><button class="secondary" onclick="openReport('${esc(uid())}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></p>`
     + (me.studentCode ? `<div class="notice">${L('Your parent can follow your progress with this code', 'يمكن لولي أمرك متابعة تقدّمك بهذا الكود', 'Votre parent peut suivre vos progrès avec ce code')}: <b class="code">${esc(me.studentCode)}</b></div>` : '');
 }
@@ -2095,7 +2200,7 @@ function childrenPage() {
   return viewTitle(navLabel('children'), esc(school ? school.name : ''))
     + (kids.length ? histNote() : '') + kids.map(k => {
       const as = S.kidAssign[k.id] || [], subs = S.kidSubs[k.id] || [], att = S.kidAtt[k.id] || [], cs = S.kidCourses[k.id] || [];
-      return `<div class="panel" style="margin-bottom:16px"><div class="row space"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2><button class="secondary no-print" onclick="openReport('${esc(k.id)}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></div>${summaryCards(as, subs, att)}${skillsPanel(as, subs, cs)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
+      return `<div class="panel" style="margin-bottom:16px"><div class="row space"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2><button class="secondary no-print" onclick="openReport('${esc(k.id)}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></div>${summaryCards(as, subs, att, cs)}${skillsPanel(as, subs, cs)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
     }).join('') + linkBox;
 }
 async function linkChild() {
@@ -2829,7 +2934,7 @@ async function loadReportCards() {
   try {
     const [as, subs, att, cm] = ids.length ? await Promise.all([
       F.getDocs(F.query(scol('assignments'), F.where('courseId', 'in', ids))),
-      F.getDocs(F.query(scol('submissions'), F.where('courseId', 'in', ids), F.where('status', '==', 'marked'))),
+      F.getDocs(F.query(scol('submissions'), F.where('courseId', 'in', ids))),
       F.getDocs(F.query(scol('attendance'), F.where('courseId', 'in', ids), F.where('date', '>=', rcFrom))),
       F.getDocs(F.query(scol('comments'), F.where('term', '==', termSlug(rcTerm)), F.where('courseId', 'in', ids)))
     ]) : [null, null, null, null];
@@ -2847,17 +2952,18 @@ function reportCardsPage() {
   const roster = rosterFor(rcClass.g, rcClass.c), inTerm = a => { const k = a.due || ''; return !k || (k >= rcFrom && k <= rcTo); };
   const cards = roster.map(s => {
     let gpaPts = 0, gpaCr = 0;
-    const rows = rcData.cs.map(c => { const as = rcData.as.filter(a => a.courseId === c.id && inTerm(a)), m = rcData.subs.filter(x => x.studentId === s.id && as.find(a => a.id === x.assignmentId));
-      const got = m.reduce((x, y) => x + (Number(y.score) || 0), 0), poss = m.reduce((x, y) => x + ((as.find(a => a.id === y.assignmentId) || {}).points || 0), 0);
+    const rows = rcData.cs.map(c => { const as = rcData.as.filter(a => a.courseId === c.id && inTerm(a));
+      const res = G.courseResult(as, rcData.subs.filter(x => x.studentId === s.id), { asOf: rcTo && rcTo < today() ? rcTo : today(), weights: G.weightsFor(c, school) });
       const cm = rcData.cm.find(x => x.studentId === s.id && x.courseId === c.id), mine = isAdmin() || c.teacherId === uid();
-      const pc = poss ? pct(got, poss) : null, lg = pc === null ? null : letterFor(pc);
+      const pc = res.pct, lg = pc === null ? null : letterFor(pc);
       if (uniMode() && lg && credits(c)) { gpaPts += lg[2] * credits(c); gpaCr += credits(c); }
-      if (uniMode()) return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}${c.semester ? ' · ' + esc(c.semester) : ''}</div></td><td>${credits(c) || '—'}</td><td class="rcmark">${pc === null ? '—' : pc + '%'}</td><td class="rcmark">${lg ? lg[1] : '—'}</td><td>${lg ? lg[2].toFixed(1) : '—'}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`;
-      return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}</div></td><td class="rcmark">${poss ? pct(got, poss) + '%' : '—'}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`; }).join('');
+      if (uniMode()) return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}${c.semester ? ' · ' + esc(c.semester) : ''}</div></td><td>${credits(c) || '—'}</td><td class="rcmark">${pc === null ? '—' : pc + '%'}${res.extra ? ' ✱' : ''}</td><td class="rcmark">${lg ? lg[1] : '—'}</td><td>${lg ? lg[2].toFixed(1) : '—'}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`;
+      return `<tr><td><b>${esc(c.title)}</b><div class="hint">${esc(c.teacherName || '')}</div></td><td class="rcmark">${pc === null ? '—' : pc + '%'}${res.extra ? ' ✱' : ''}</td><td>${mine ? `<textarea class="rccomment" maxlength="600" onchange="saveRcComment('${esc(s.id)}','${esc(c.id)}',this.value)" placeholder="${esc(L('Comment', 'تعليق', 'Commentaire'))}">${esc(cm ? cm.text : '')}</textarea><div class="print-only">${esc(cm ? cm.text : '')}</div>` : esc(cm ? cm.text : '')}</td></tr>`; }).join('');
     const at = rcData.att.filter(a => a.studentId === s.id), pres = at.filter(a => a.status === 'present' || a.status === 'late').length;
     return `<div class="reportcard"><div class="reporthead"><img src="icons/roots-sprout.svg" width="40" height="40" alt=""><div><h2>${L('Report card', 'الشهادة', 'Bulletin')} · ${esc(rcTerm)}</h2><div><b>${esc(s.name)}</b> · ${esc(s.grade)} ${esc(s.class)} · ${esc(school ? school.name : '')}</div><div class="hint">${fmtDate(rcFrom)} – ${fmtDate(rcTo)}</div></div></div>
       ${uniMode() ? `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Credits', 'الساعات', 'Crédits')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Grade', 'التقدير', 'Lettre')}</th><th>${L('Points', 'النقاط', 'Points')}</th><th>${L('Lecturer comment', 'تعليق المحاضر', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="6">—</td></tr>'}</tbody></table><p class="gpa"><b>${L('Term GPA', 'المعدل الفصلي', 'Moyenne (GPA)')}:</b> ${gpaCr ? (Math.round(gpaPts / gpaCr * 100) / 100).toFixed(2) + ' / 4.00' : '—'} · <b>${L('Credits counted', 'الساعات المحتسبة', 'Crédits comptés')}:</b> ${gpaCr}</p>` : `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Teacher comment', 'تعليق المعلم', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="3">—</td></tr>'}</tbody></table>`}
       <p><b>${navLabel('attendance')}:</b> ${at.length ? `${pct(pres, at.length)}% (${pres}/${at.length})` : '—'}</p>
+      ${rows.includes(' ✱') ? `<p class="hint">✱ ${L('includes extra marks the school allowed as an exception', 'يشمل درجات إضافية سمحت بها المدرسة استثناءً', 'comprend des points en plus accordés par exception')}</p>` : ''}
       <div class="rcsign"><span>${L('Class teacher', 'معلم الفصل', 'Professeur principal')}: ____________</span><span>${L('Principal', 'مدير المدرسة', 'Direction')}: ____________</span>${uniMode() ? '' : `<span>${L('Parent', 'ولي الأمر', 'Parent')}: ____________</span>`}</div></div>`; }).join('');
   return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), `${esc(rcClass.g)} · ${esc(rcClass.c)} · ${roster.length} ${L('students', 'طالب', 'élèves')}`) + ctl + (cards || `<div class="panel empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</div>`);
 }
@@ -2900,11 +3006,11 @@ Object.assign(window, {
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
-  saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, setTheme, saveSchool, copyText,
+  saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, setTheme, saveSchool, saveGrading, weightSum, copyText,
   doSignIn, doSignUp, doReset, setUseUsername, changePass, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
   setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
-  submitWork, markOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
+  submitWork, markOne, exToggle, excuseOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
 render();
