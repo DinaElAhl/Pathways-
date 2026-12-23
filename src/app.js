@@ -273,6 +273,7 @@ function ensureTeacherSubs() {
 function render() {
   pendingRender = false;
   ensureTeacherSubs();
+  scheduleFeedSync();
   if (authState === 'ready') watchKnocks();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -1490,8 +1491,61 @@ function calendarPage() {
       ${du.map(a => `<div class="item calitem" style="--cc:${courseColor(courseOf(a.courseId))}"><b>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</b><div class="hint">${esc(a.course || '')}${a.who ? ' · ' + esc(a.who) : ''} · ${L('due', 'موعد التسليم', 'à rendre')}</div></div>`).join('')}
       ${!cl.length && !du.length ? `<p class="hint">${L('Nothing on this day.', 'لا شيء في هذا اليوم.', 'Rien ce jour-là.')}${canTeach() ? ' ' + L('Tap the button to add a class. You can make it repeat on the days you choose.', 'اضغطي الزر لإضافة حصة، ويمكن تكرارها في الأيام التي تختارينها.', 'Ajoutez un cours répété les jours choisis.') : ''}</p>` : ''}</div>`;
   })();
-  return viewTitle(navLabel('calendar'), L('Classes and due work, day by day', 'الحصص ومواعيد التسليم يوماً بيوم', 'Cours et travaux, jour par jour'), `<button class="secondary" onclick="downloadIcs()">📅 ${L('Add to my phone calendar', 'إضافة إلى تقويم هاتفي', 'Ajouter à mon agenda')}</button>`)
+  return viewTitle(navLabel('calendar'), L('Classes and due work, day by day', 'الحصص ومواعيد التسليم يوماً بيوم', 'Cours et travaux, jour par jour'), `<div class="row"><button onclick="linkCalendar()">🔗 ${L('Link to my calendar', 'ربط بتقويمي', 'Lier à mon agenda')}</button><button class="secondary" onclick="downloadIcs()">📅 ${L('Download for my phone', 'تنزيل لهاتفي', 'Télécharger')}</button></div>`)
     + `<div class="panel calwrap"><div class="calbar"><button class="secondary tablebtn" onclick="calShift(-1)" aria-label="${esc(L('Previous month', 'الشهر السابق', 'Mois précédent'))}">${lang === 'ar' ? '›' : '‹'}</button><h2>${esc(monthName)}</h2><button class="secondary tablebtn" onclick="calShift(1)" aria-label="${esc(L('Next month', 'الشهر التالي', 'Mois suivant'))}">${lang === 'ar' ? '‹' : '›'}</button><button class="secondary tablebtn" onclick="calToday()">${L('Today', 'اليوم', 'Aujourd’hui')}</button></div>${grid}</div>` + dayList;
+}
+/* Linked calendars: each class has a secret feed (classes and due work only, no meeting links or names of students).
+   Teachers' and admins' apps keep it up to date; Google, Outlook or Apple read it through pathwayslearn.com/api/cal. */
+const CAL_FEED = 'https://www.pathwayslearn.com/api/cal';
+const feedKey = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(20)); return Array.from(r, b => a[b % a.length]).join(''); };
+const strHash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h >>> 0); };
+function courseFeedIcs(c) {
+  const clean = x => String(x || '').replace(/[\\,;]/g, ' ').replace(/[\r\n]+/g, ' ');
+  const lines = ttIcsLines(clean, (S.timetable || []).filter(x => x.courseId === c.id), true);
+  const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  (S.assignments || []).filter(a => a.courseId === c.id && a.due && a.due >= from && a.published !== false).forEach(a => {
+    const d = a.due.replace(/-/g, ''), n = new Date(a.due + 'T12:00:00'); n.setDate(n.getDate() + 1);
+    lines.push('BEGIN:VEVENT', 'UID:due-' + a.id + '@pathways-lms', 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + ymd(n).replace(/-/g, ''), 'SUMMARY:' + clean(L('Due', 'تسليم', 'À rendre') + ': ' + a.title + ' (' + c.title + ')'), 'DESCRIPTION:' + clean(L('Open Pathways LMS to see the work.', 'افتحي Pathways LMS لرؤية العمل.', 'Ouvrez Pathways LMS.')), 'END:VEVENT');
+  });
+  return lines.join('\r\n');
+}
+let feedTimer = null, feedBusy = false;
+function scheduleFeedSync() { if (!canTeach() || !fb || !me) return; clearTimeout(feedTimer); feedTimer = setTimeout(syncFeeds, 4000); }
+async function syncFeeds() {
+  if (feedBusy || !canTeach()) return; feedBusy = true;
+  try {
+    for (const c of myCourses()) {
+      const ics = courseFeedIcs(c); if (ics.length > 180000) continue;
+      const k = 'pwfeed:' + sid() + ':' + c.id, h = strHash(ics) + ':' + (c.feedId || '');
+      if (c.feedId && localStorage.getItem(k) === h) continue;
+      let fid = c.feedId;
+      if (!fid) { fid = feedKey(); await F.updateDoc(sdoc('courses', c.id), { feedId: fid }); c.feedId = fid; }
+      await F.setDoc(F.doc(fb.fs, 'calfeeds', fid), { schoolId: sid(), courseId: c.id, ics, updatedBy: uid(), updatedAt: F.serverTimestamp() });
+      localStorage.setItem(k, strHash(ics) + ':' + fid);
+    }
+  } catch (e) { console.warn('calendar feed', e && e.code); }
+  feedBusy = false;
+}
+function myFeedIds() {
+  const cs = isParent() ? Object.values(S.kidCourses || {}).flat() : isTeacher() ? myCourses() : (S.courses || []);
+  return [...new Set(cs.map(c => c.feedId).filter(f => /^[A-Za-z0-9]{20}$/.test(f || '')))].slice(0, 30);
+}
+function calLinkUrl() { const ids = myFeedIds(); return ids.length ? CAL_FEED + '?f=' + ids.join('.') : ''; }
+function linkCalendar() {
+  const url = calLinkUrl(), web = url.replace(/^https:/, 'webcal:'), e = encodeURIComponent;
+  if (!url) return modal(`<h3>🔗 ${L('Link to my calendar', 'ربط بتقويمي', 'Lier à mon agenda')}</h3><p>${L('Your classes don’t have a calendar link yet. It appears once your teacher opens Pathways LMS.', 'لا يوجد رابط تقويم لحصصك بعد. سيظهر بعد أن يفتح معلمك Pathways LMS.', 'Pas encore de lien. Il apparaît quand votre enseignant ouvre Pathways LMS.')}</p><div class="row"><button class="secondary" onclick="closeModal()">${t('close')}</button></div>`);
+  modal(`<h3>🔗 ${L('Link to my calendar', 'ربط بتقويمي', 'Lier à mon agenda')}</h3>
+    <p class="hint">${L('Pick the calendar you use with your email. Your classes, repeat days and due work will show there and keep updating by themselves.', 'اختاري التقويم الذي تستخدمينه مع بريدك. ستظهر الحصص وأيام التكرار ومواعيد التسليم هناك وتتحدث تلقائياً.', 'Choisissez l’agenda de votre e-mail. Vos cours s’y afficheront et se mettront à jour seuls.')}</p>
+    <div class="callinks">
+      <a class="bigopt" href="https://calendar.google.com/calendar/render?cid=${e(web)}" target="_blank" rel="noopener"><b>Google Calendar</b><span>${L('Gmail or school Google account', 'Gmail أو حساب Google المدرسي', 'Gmail ou compte Google de l’école')}</span></a>
+      <a class="bigopt" href="https://outlook.live.com/calendar/0/addfromweb?url=${e(url)}&name=${e('Pathways LMS')}" target="_blank" rel="noopener"><b>Outlook</b><span>Outlook.com · Hotmail · Live</span></a>
+      <a class="bigopt" href="https://outlook.office.com/calendar/0/addfromweb?url=${e(url)}&name=${e('Pathways LMS')}" target="_blank" rel="noopener"><b>Outlook ${L('work or school', 'للعمل أو المدرسة', 'pro ou école')}</b><span>Microsoft 365</span></a>
+      <a class="bigopt" href="${esc(web)}"><b>iPhone · Mac</b><span>${L('Apple Calendar', 'تقويم Apple', 'Calendrier Apple')}</span></a>
+    </div>
+    <p class="hint">${L('Other calendar? Copy this link and add it as a calendar “from URL”.', 'تقويم آخر؟ انسخي الرابط وأضيفيه كتقويم «من رابط».', 'Autre agenda ? Copiez ce lien et ajoutez-le « par URL ».')}</p>
+    <div class="row"><input id="calUrl" readonly value="${esc(url)}" style="flex:1" onclick="this.select()"/><button class="secondary tablebtn" onclick="copyText(document.getElementById('calUrl').value, this)">${L('Copy', 'نسخ', 'Copier')}</button></div>
+    <p class="hint">${L('Linked calendars check for changes every few hours, so a new class can take a little while to appear there. Pathways LMS always shows it straight away.', 'التقويمات المرتبطة تتحقق من التغييرات كل بضع ساعات، لذا قد تتأخر الحصة الجديدة قليلاً هناك. يعرضها Pathways LMS فوراً.', 'Les agendas liés se mettent à jour toutes les quelques heures.')} ${L('The link shows class times and due work only. Keep it to yourself.', 'الرابط يعرض مواعيد الحصص والتسليم فقط. احتفظي به لنفسك.', 'Le lien ne montre que les horaires et les échéances. Gardez-le pour vous.')}</p>
+    <div class="row"><button class="secondary" onclick="closeModal()">${t('close')}</button></div>`);
 }
 function downloadIcs() {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pathways LMS//EN'];
@@ -2059,15 +2113,16 @@ function startReminders() {
   };
   remindTimer = setInterval(tick, 30000); tick();
 }
-function ttIcsLines(clean) {
+function ttIcsLines(clean, list, feed) {
   const out = [], pad = n => String(n).padStart(2, '0'), BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-  ttAll().forEach(x => {
+  (list || ttAll()).forEach(x => {
     const first = x.repeat === 'once' ? x.date : (() => { const b = new Date((x.from || localToday()) + 'T12:00:00'); for (let i = 0; i < 7; i++) { if ((x.days || []).includes(b.getDay())) break; b.setDate(b.getDate() + 1); } return ymd(b); })();
     if (!first) return;
     const { s, e } = slotTimes(x, first), f = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-    out.push('BEGIN:VEVENT', 'UID:tt-' + x.id + '@pathways-lms', 'DTSTART:' + f(s), 'DTEND:' + f(e), 'SUMMARY:' + clean(ttTitle(x)), 'DESCRIPTION:' + clean((x.mode === 'online' ? L('Join from Pathways LMS > Timetable', 'الدخول من Pathways LMS > الجدول', 'Rejoindre depuis Pathways LMS') : (x.room || '')) + (x.link ? ' ' + x.link : '')));
-    if (x.link) out.push('URL:' + x.link);
-    if (x.repeat !== 'once' && (x.days || []).length) out.push('RRULE:FREQ=WEEKLY;BYDAY=' + x.days.map(i => BY[i]).join(',') + (x.until ? ';UNTIL=' + x.until.replace(/-/g, '') + 'T235959' : ''));
+    const tz = feed ? (() => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(z || '') ? z : ''; } catch (e) { return ''; } })() : '';
+    out.push('BEGIN:VEVENT', 'UID:tt-' + x.id + '@pathways-lms', (tz ? 'DTSTART;TZID=' + tz + ':' : 'DTSTART:') + f(s), (tz ? 'DTEND;TZID=' + tz + ':' : 'DTEND:') + f(e), 'SUMMARY:' + clean(ttTitle(x)), 'DESCRIPTION:' + clean((x.mode === 'online' ? L('Join from Pathways LMS > Timetable', 'الدخول من Pathways LMS > الجدول', 'Rejoindre depuis Pathways LMS') : (x.room || '')) + (x.link && !feed ? ' ' + x.link : '')));
+    if (feed) out.push('URL:https://app.pathwayslearn.com/'); else if (x.link) out.push('URL:' + x.link);
+    if (x.repeat !== 'once' && (x.days || []).length) out.push('RRULE:FREQ=WEEKLY;BYDAY=' + x.days.map(i => BY[i]).join(',') + (x.until ? ';UNTIL=' + x.until.replace(/-/g, '') + 'T235959' + (feed ? 'Z' : '') : ''));
     out.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + clean(ttTitle(x)), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT');
   });
   return out;
@@ -2679,7 +2734,7 @@ async function exportRecords() {
 
 Object.assign(window, {
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
-  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
+  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,

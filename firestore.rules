@@ -34,6 +34,24 @@ service cloud.firestore {
         && d.classes is list && d.classes.size() > 0 && d.classes.size() <= 20;
     }
 
+    // ---------- linked calendars ----------
+    // One secret feed per class: class times and due work only (no meeting links, no student names).
+    // Anyone holding the secret link may read it, as with any calendar link; nobody can list feeds.
+    function feedCourse(s, c) { return get(/databases/$(database)/documents/schools/$(s)/courses/$(c)).data; }
+    function feedWriter(s, c) {
+      return approvedIn(s) && (me().role == 'admin' || (me().role == 'teacher' && feedCourse(s, c).teacherId == request.auth.uid));
+    }
+    match /calfeeds/{feedId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if feedWriter(request.resource.data.schoolId, request.resource.data.courseId)
+        && feedCourse(request.resource.data.schoolId, request.resource.data.courseId).get('feedId', '') == feedId
+        && request.resource.data.keys().hasOnly(['schoolId','courseId','ics','updatedBy','updatedAt'])
+        && str(request.resource.data.ics, 180000) && stamped(request.resource.data)
+        && (resource == null || resource.data.schoolId == request.resource.data.schoolId && resource.data.courseId == request.resource.data.courseId);
+      allow delete: if feedWriter(resource.data.schoolId, resource.data.courseId);
+    }
+
     // ---------- join codes (public lookup by exact code only) ----------
     match /schoolCodes/{code} {
       allow get: if true;
@@ -165,7 +183,8 @@ service cloud.firestore {
         allow update: if (isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid))
           && !changed().hasAny(['teacherId','createdAt'])
           && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data)
-          && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'));
+          && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'))
+          && (!('feedId' in request.resource.data) || request.resource.data.feedId.matches('[A-Za-z0-9]{20}'));
         allow delete: if isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid);
       }
       function courseOwner(courseId) {
