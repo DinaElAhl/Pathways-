@@ -1455,13 +1455,43 @@ function calendarItems() {
   const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   return as.filter(a => a.due && a.due >= from && (canTeach() || a.published !== false)).map(a => ({ ...a, course: (cs.find(c => c.id === a.courseId) || {}).title || '' })).sort((a, b) => String(a.due).localeCompare(String(b.due)));
 }
+/* Month calendar: days in a grid, classes and due work on each day; teachers tap a day to schedule a class. */
+let calMonth = '', calSel = '';
+function calShift(n) { const [y, m] = (calMonth || localToday().slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + n, 1); calMonth = ymd(d).slice(0, 7); render(); }
+function calToday() { calMonth = localToday().slice(0, 7); calSel = localToday(); render(); }
+function calPick(d) { calSel = d; render(); const el = document.getElementById('calDay'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 function calendarPage() {
-  const items = calendarItems(), now = today();
-  const days = [...new Set(items.map(a => a.due))];
-  return viewTitle(navLabel('calendar'), L('Assignments and quizzes by due date', 'التكليفات والاختبارات حسب موعد التسليم', 'Devoirs et quiz par date'), (items.length || ttAll().length) ? `<button class="secondary" onclick="downloadIcs()">⤓ ${L('Add to my phone calendar', 'إضافة إلى تقويم هاتفي', 'Ajouter à mon agenda')}</button>` : '')
-    + (days.map(d => `<div class="panel" style="margin-bottom:12px"><h3>${d === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-      ${items.filter(a => a.due === d).map(a => `<div class="item"><div class="row space"><strong>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</strong>${d < now ? `<span class="pill">${L('past', 'مضى', 'passé')}</span>` : ''}</div><div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('')}</div>`).join('')
-    || `<div class="panel empty">${L('Nothing due in the coming weeks', 'لا توجد مواعيد قادمة', 'Rien à rendre prochainement')}</div>`);
+  if (!calMonth) calMonth = localToday().slice(0, 7);
+  const now = localToday(); if (!calSel || calSel.slice(0, 7) !== calMonth) calSel = calMonth === now.slice(0, 7) ? now : calMonth + '-01';
+  const items = calendarItems(), [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1), startDay = lang === 'ar' ? 6 : 0, lead = (first.getDay() - startDay + 7) % 7;
+  const daysIn = new Date(y, m, 0).getDate(), cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let d = 1; d <= daysIn; d++) cells.push(ymd(new Date(y, m - 1, d)));
+  while (cells.length % 7) cells.push(null);
+  const courseOf = id => (S.courses || []).find(c => c.id === id) || Object.values(S.kidCourses || {}).flat().find(c => c.id === id) || { id };
+  const chips = d => {
+    const cl = slotsOn(d).map(x => ({ k: 'class', tm: fmtTime(x.start), t: ttTitle(x), col: courseColor(courseOf(x.courseId)) }));
+    const du = items.filter(a => a.due === d).map(a => ({ k: 'due', t: `${a.type === 'quiz' ? '📝' : '📄'} ${a.title}`, col: courseColor(courseOf(a.courseId)) }));
+    return cl.concat(du);
+  };
+  const head = DAY_KEYS.map(i => dayName((i + startDay) % 7, 'short'));
+  const monthName = first.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
+  const grid = `<div class="calgrid">${head.map(h => `<div class="calhead">${esc(h)}</div>`).join('')}${cells.map(d => {
+    if (!d) return '<div class="calcell empty"></div>';
+    const cs = chips(d), more = cs.length - 3;
+    return `<div role="button" tabindex="0" class="calcell ${d === now ? 'today' : ''} ${d === calSel ? 'sel' : ''}" onclick="calPick('${d}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();calPick('${d}')}" aria-label="${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }))}"><span class="calnum">${Number(d.slice(8))}</span>${cs.slice(0, 3).map(c => `<span class="calchip ${c.k}" style="--cc:${c.col}">${c.tm ? `<b>${esc(c.tm)}</b>` : ''}<span class="ct" dir="auto">${esc(c.t)}</span></span>`).join('')}${more > 0 ? `<span class="calmore">+${more}</span>` : ''}</div>`;
+  }).join('')}</div>`;
+  const dayList = (() => {
+    const cl = slotsOn(calSel), du = items.filter(a => a.due === calSel);
+    const nice = new Date(calSel + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
+    return `<div class="panel" id="calDay"><div class="row space"><h3>${calSel === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(nice)}</h3>${canTeach() ? `<button onclick="scheduleClass(null,'${calSel}')">＋ ${L('Schedule a class on this day', 'جدولة حصة في هذا اليوم', 'Planifier un cours ce jour')}</button>` : ''}</div>
+      ${cl.map(x => { const c = courseOf(x.courseId); return `<div class="item calitem" style="--cc:${courseColor(c)}"><div class="row space"><div><b>🎥 ${fmtTime(x.start)} · ${esc(ttTitle(x))}</b><div class="hint">${esc(c.title || '')}${c.grade ? ` · ${esc(c.grade)} ${esc(c.class)}` : ''} · ${x.repeat === 'once' ? L('one time', 'مرة واحدة', 'une fois') : L('every', 'كل', 'chaque') + ' ' + (x.days || []).map(i => dayName(i, 'short')).join(', ')}</div></div><div class="row">${joinButton(x, calSel)}${canTeach() && (x.teacherId === uid() || isAdmin()) ? `<button class="secondary tablebtn" onclick="scheduleClass('${esc(x.id)}')">${L('Edit', 'تعديل', 'Modifier')}</button>` : ''}</div></div></div>`; }).join('')}
+      ${du.map(a => `<div class="item calitem" style="--cc:${courseColor(courseOf(a.courseId))}"><b>${a.type === 'quiz' ? '📝' : '📄'} ${esc(a.title)}</b><div class="hint">${esc(a.course || '')}${a.who ? ' · ' + esc(a.who) : ''} · ${L('due', 'موعد التسليم', 'à rendre')}</div></div>`).join('')}
+      ${!cl.length && !du.length ? `<p class="hint">${L('Nothing on this day.', 'لا شيء في هذا اليوم.', 'Rien ce jour-là.')}${canTeach() ? ' ' + L('Tap the button to add a class. You can make it repeat on the days you choose.', 'اضغطي الزر لإضافة حصة، ويمكن تكرارها في الأيام التي تختارينها.', 'Ajoutez un cours répété les jours choisis.') : ''}</p>` : ''}</div>`;
+  })();
+  return viewTitle(navLabel('calendar'), L('Classes and due work, day by day', 'الحصص ومواعيد التسليم يوماً بيوم', 'Cours et travaux, jour par jour'), `<button class="secondary" onclick="downloadIcs()">📅 ${L('Add to my phone calendar', 'إضافة إلى تقويم هاتفي', 'Ajouter à mon agenda')}</button>`)
+    + `<div class="panel calwrap"><div class="calbar"><button class="secondary tablebtn" onclick="calShift(-1)" aria-label="${esc(L('Previous month', 'الشهر السابق', 'Mois précédent'))}">${lang === 'ar' ? '›' : '‹'}</button><h2>${esc(monthName)}</h2><button class="secondary tablebtn" onclick="calShift(1)" aria-label="${esc(L('Next month', 'الشهر التالي', 'Mois suivant'))}">${lang === 'ar' ? '‹' : '›'}</button><button class="secondary tablebtn" onclick="calToday()">${L('Today', 'اليوم', 'Aujourd’hui')}</button></div>${grid}</div>` + dayList;
 }
 function downloadIcs() {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pathways LMS//EN'];
@@ -1551,7 +1581,9 @@ function newsFor(g, c) { return (S.news || []).filter(n => n.audience === 'schoo
 function newsCard(n) { return `<div class="post"><div class="row space"><strong>${esc(n.title)}</strong><span class="hint">${esc(n.date || '')}</span></div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p><div class="hint">${esc(n.authorName || '')}</div></div>`; }
 function courseStream(c) {
   const now = today(), due = S.assignments.filter(a => a.courseId === c.id && a.due && a.due >= now).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 5);
-  return `<div class="streamgrid"><div class="panel"><h3>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h3>${due.map(a => `<div class="mini" onclick="showAssign('${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}</div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}</div>
+  const times = ttAll().filter(x => x.courseId === c.id), nextDates = []; { const d0 = new Date(); for (let i = 0; i < 28 && nextDates.length < 3; i++) { const d = ymd(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)); slotsOn(d).filter(x => x.courseId === c.id).forEach(x => nextDates.length < 3 && nextDates.push([d, x])); } }
+  const timesBox = (times.length || canTeach()) ? `<div class="panel"><h3>🗓 ${L('Class times', 'مواعيد الحصص', 'Horaires')}</h3>${times.map(x => `<div class="mini"><b>${x.repeat === 'once' ? esc(fmtDate(x.date)) : (x.days || []).map(i => dayName(i, 'short')).join(' · ')}</b> <span class="hint">${fmtTime(x.start)} · ${Number(x.minutes) || 45} ${L('min', 'دقيقة', 'min')}${x.title ? ' · ' + esc(x.title) : ''}</span></div>`).join('') || `<p class="hint">${L('No class times yet.', 'لا توجد مواعيد بعد.', 'Pas encore d’horaires.')}</p>`}${nextDates.length ? `<p class="hint" style="margin-top:8px">${L('Next', 'التالي', 'Prochains')}: ${nextDates.map(([d, x]) => `${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }))} ${fmtTime(x.start)}`).join(' · ')}</p>` : ''}${canTeach() ? `<p><button class="secondary tablebtn" onclick="scheduleClass()">＋ ${L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</button></p>` : ''}</div>` : '';
+  return `<div class="streamgrid"><div>${timesBox}<div class="panel"><h3>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h3>${due.map(a => `<div class="mini" onclick="showAssign('${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}</div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}</div></div>
   <div>${(isAdmin() || isTeacher()) ? `<p><button class="secondary" onclick="editNews()">+ ${L('Post an announcement', 'نشر إعلان', 'Publier une annonce')}</button></p>` : ''}${newsFor(c.grade, c.class).map(newsCard).join('') || `<div class="panel empty">${L('No announcements yet', 'لا توجد إعلانات بعد', 'Aucune annonce')}</div>`}</div></div>`;
 }
 function coursePeople(c) {
@@ -1939,18 +1971,19 @@ function timetablePage() {
     + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Pathways LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Pathways LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Pathways LMS est ouvert.')}</p>`;
 }
 function setTtWeek(w) { ttWeek = w; render(); }
-function scheduleClass(id) {
+function scheduleClass(id, onDate) {
   const x = id ? (S.timetable || []).find(y => y.id === id) : null; ttEdit = id || null;
+  const pickDay = onDate && /^\d{4}-\d{2}-\d{2}$/.test(onDate) ? onDate : '';
   const cs = myCourses(); if (!cs.length) return notify(L('Create a course first.', 'أنشئي مقرراً أولاً.', 'Créez d’abord un cours.'));
   ttMode = x ? x.mode || 'online' : 'online'; ttRepeat = x ? x.repeat || 'weekly' : 'weekly';
-  const days = x ? x.days || [] : [new Date().getDay()];
+  const days = x ? x.days || [] : [pickDay ? new Date(pickDay + 'T12:00:00').getDay() : new Date().getDay()];
   modal(`<h2>${x ? L('Edit class', 'تعديل الحصة', 'Modifier le cours') : L('Schedule a class', 'جدولة حصة', 'Planifier un cours')}</h2>
   ${formSelect(navLabel('courses'), 'ttCourse', cs.map(c => c.id), x ? x.courseId : cs[0].id, cid => { const c = cs.find(y => y.id === cid); return c ? `${c.title} — ${c.grade} ${c.class}` : cid; })}
   ${formInput(L('Title (optional)', 'العنوان (اختياري)', 'Titre (facultatif)'), 'ttTitle', x ? x.title || '' : '', 'text', `maxlength="120" placeholder="${esc(L('e.g. Tajweed revision', 'مثال: مراجعة التجويد', 'ex. Révision'))}"`)}
   <div class="tabs"><button type="button" id="ttRw" class="${ttRepeat === 'weekly' ? 'active' : ''}" onclick="setTtRepeat('weekly')">${L('Every week', 'كل أسبوع', 'Chaque semaine')}</button><button type="button" id="ttRo" class="${ttRepeat === 'once' ? 'active' : ''}" onclick="setTtRepeat('once')">${L('One time', 'مرة واحدة', 'Une fois')}</button></div>
   <div id="ttWeekly" style="display:${ttRepeat === 'weekly' ? 'block' : 'none'}"><div class="field"><label>${L('Days', 'الأيام', 'Jours')}</label><div class="daypick">${DAY_KEYS.map(i => `<label><input type="checkbox" id="ttD${i}" ${days.includes(i) ? 'checked' : ''}> ${esc(dayName(i, 'short'))}</label>`).join('')}</div></div>
-  <div class="formgrid">${formInput(L('From', 'من', 'Du'), 'ttFrom', x ? x.from || localToday() : localToday(), 'date')}${formInput(L('Until (optional)', 'حتى (اختياري)', 'Jusqu’au (facultatif)'), 'ttUntil', x ? x.until || '' : '', 'date')}</div></div>
-  <div id="ttOnce" style="display:${ttRepeat === 'once' ? 'block' : 'none'}">${formInput(t('date'), 'ttDate', x ? x.date || localToday() : localToday(), 'date')}</div>
+  <div class="formgrid">${formInput(L('From', 'من', 'Du'), 'ttFrom', x ? x.from || localToday() : pickDay || localToday(), 'date')}${formInput(L('Until (optional)', 'حتى (اختياري)', 'Jusqu’au (facultatif)'), 'ttUntil', x ? x.until || '' : '', 'date')}</div></div>
+  <div id="ttOnce" style="display:${ttRepeat === 'once' ? 'block' : 'none'}">${formInput(t('date'), 'ttDate', x ? x.date || localToday() : pickDay || localToday(), 'date')}</div>
   <div class="formgrid">${formInput(L('Starts at', 'تبدأ الساعة', 'Début'), 'ttStart', x ? x.start : '09:00', 'time')}${formSelect(L('Length', 'المدة', 'Durée'), 'ttMin', ['30', '40', '45', '50', '60', '90'], String(x ? x.minutes || 45 : 45), v => v + ' ' + L('minutes', 'دقيقة', 'minutes'))}</div>
   <div class="tabs"><button type="button" id="ttMo" class="${ttMode === 'online' ? 'active' : ''}" onclick="setTtMode('online')">🎥 ${L('Online class', 'حصة أونلاين', 'En ligne')}</button><button type="button" id="ttMr" class="${ttMode === 'room' ? 'active' : ''}" onclick="setTtMode('room')">🏫 ${L('In school', 'في المدرسة', 'En classe')}</button></div>
   <div id="ttOnline" style="display:${ttMode === 'online' ? 'block' : 'none'}"><div class="field"><label for="ttLink">${L('Video link', 'رابط الفيديو', 'Lien vidéo')}</label><div class="row"><input id="ttLink" value="${esc(x ? x.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div>
@@ -2646,7 +2679,7 @@ async function exportRecords() {
 
 Object.assign(window, {
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
-  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
+  addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, saveSchool, copyText,
