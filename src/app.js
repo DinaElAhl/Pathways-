@@ -678,6 +678,7 @@ function startProfile() {
     const prevSid = me && me.schoolId;
     me = { id: snap.id, ...snap.data() };
     if ((themeOk(me.theme) ? me.theme : 'roots') !== currentTheme) applyTheme(me.theme);
+    markSeen();
     if (addrOk(me.addr)) { addr = me.addr; try { localStorage.setItem('roots-addr', addr); } catch (e) {} }
     else if (addrOk(addr)) F.updateDoc(F.doc(fb.fs, 'users', authUser.uid), { addr }).catch(() => {});
     if (me.schoolId !== prevSid) watchSchool();
@@ -1163,6 +1164,127 @@ async function closeSchool() {
       closeModal(); notify(L(`The school and ${n} records were deleted. You can sign out now.`, `حُذفت المدرسة و${n} سجلاً. يمكنك تسجيل الخروج الآن.`, `École et ${n} dossiers supprimés.`));
     } catch (e) { console.warn(e); closeModal(); notify(L('Deleting stopped part-way (perhaps the daily free limit). Press the button again tomorrow to finish; nothing deleted comes back.', 'توقف الحذف في منتصفه (ربما بسبب الحد اليومي المجاني). اضغطي الزر مرة أخرى غداً لإكماله.', 'Suppression interrompue ; recommencez demain pour terminer.')); }
   });
+}
+
+/* ---------- recitation and speaking hand-ins ---------- */
+// Students record in the browser; the clip is kept in the school's own database (free plan, up to 5 MB, about 20 minutes
+// at the low voice quality used here). The teacher listens and marks each word of the passage.
+const REC_MAX_MIN = 10;
+let recState = { blob: null, url: '', on: false, mr: null, chunks: [], started: 0, timer: null, aid: '' };
+function recBox(a, locked) {
+  if (locked) return '';
+  const st = recState.aid === a.id ? recState : { blob: null, on: false };
+  return `<div class="field"><span class="flabel">🎙 ${L('Your recording', 'تسجيلك', 'Votre enregistrement')}</span>
+  ${st.on ? `<div class="notice" role="status">● ${L('Recording…', 'جارٍ التسجيل…', 'Enregistrement…')} <b id="recClock">0:00</b></div><button class="warn" onclick="recStop()">■ ${L('Stop', 'إيقاف', 'Arrêter')}</button>`
+    : st.blob ? `<audio controls src="${esc(st.url)}" style="width:100%"></audio><div class="row"><button class="secondary" onclick="recStart('${esc(a.id)}')">↻ ${L('Record again', 'سجّلي مرة أخرى', 'Recommencer')}</button></div><p class="hint">${L('Listen, then press Submit to hand it in.', 'استمعي ثم اضغطي «تسليم».', 'Écoutez, puis Rendre.')}</p>`
+    : `<button onclick="recStart('${esc(a.id)}')">● ${L('Start recording', 'ابدئي التسجيل', 'Enregistrer')}</button><p class="hint">${L(`Up to ${REC_MAX_MIN} minutes. Your browser will ask to use the microphone.`, `حتى ${REC_MAX_MIN} دقائق. سيطلب المتصفح استخدام الميكروفون.`, `Jusqu’à ${REC_MAX_MIN} minutes.`)}</p>`}</div>`;
+}
+async function recStart(aid) {
+  if (!navigator.mediaDevices || !window.MediaRecorder) return notify(L('This browser cannot record. Try Chrome, Edge or Safari on a phone or computer.', 'هذا المتصفح لا يسجّل. جرّبي كروم أو إيدج أو سفاري.', 'Ce navigateur ne peut pas enregistrer.'));
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(x => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || '';
+    const mr = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+    if (recState.url) URL.revokeObjectURL(recState.url);
+    recState = { blob: null, url: '', on: true, mr, chunks: [], started: Date.now(), timer: null, aid };
+    mr.ondataavailable = e => { if (e.data && e.data.size) recState.chunks.push(e.data); };
+    mr.onstop = () => { stream.getTracks().forEach(t0 => t0.stop()); clearInterval(recState.timer); const b = new Blob(recState.chunks, { type: mr.mimeType || 'audio/webm' }); recState.blob = b; recState.url = URL.createObjectURL(b); recState.on = false; render(); };
+    mr.start(1000);
+    recState.timer = setInterval(() => { const s = Math.floor((Date.now() - recState.started) / 1000), el = document.getElementById('recClock'); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (s >= REC_MAX_MIN * 60) recStop(); }, 500);
+    render();
+  } catch (e) { console.warn(e); notify(L('The microphone could not be used. Allow it in the browser and try again.', 'تعذّر استخدام الميكروفون. اسمحي به في المتصفح ثم حاولي مرة أخرى.', 'Micro indisponible. Autorisez-le puis réessayez.')); }
+}
+function recStop() { if (recState.mr && recState.mr.state !== 'inactive') recState.mr.stop(); }
+// Word marks: 0 right, 1 mistake, 2 tajweed or pronunciation, 3 left out.
+const WMARK = () => [[L('Right', 'صحيح', 'Juste'), ''], [L('Mistake', 'خطأ', 'Erreur'), 'w1'], [L('Tajweed or pronunciation', 'تجويد أو نطق', 'Tajwid ou prononciation'), 'w2'], [L('Left out', 'محذوف', 'Oublié'), 'w3']];
+const wordsOf = t0 => String(t0 || '').split(/\s+/).filter(Boolean).slice(0, 600);
+function wordStats(a, marks) {
+  const ws = wordsOf(a.reciteText), m = marks || {}, n = ws.length; let c1 = 0, c2 = 0, c3 = 0;
+  ws.forEach((_, i) => { const v = Number(m[i]) || 0; if (v === 1) c1++; else if (v === 2) c2++; else if (v === 3) c3++; });
+  const right = n - c1 - c3 - c2 * 0.5; // a tajweed slip counts half
+  return { n, c1, c2, c3, pct: n ? Math.max(0, Math.round(right / n * 100)) : null };
+}
+function wordsView(a, marks, editable) {
+  const ws = wordsOf(a.reciteText); if (!ws.length) return '';
+  const m = marks || {}, cls = WMARK();
+  return `<div class="recite" dir="auto">${ws.map((w0, i) => editable ? `<button type="button" class="wd ${cls[Number(m[i]) || 0][1]}" data-i="${i}" data-v="${Number(m[i]) || 0}" aria-label="${esc(w0)}: ${esc(cls[Number(m[i]) || 0][0])}" onclick="wordTap(this)">${esc(w0)}</button>` : `<span class="wd ${cls[Number(m[i]) || 0][1]}" title="${esc(cls[Number(m[i]) || 0][0])}">${esc(w0)}</span>`).join(' ')}</div>
+  <p class="hint">${cls.slice(1).map(([n0, c]) => `<span class="wd ${c}">${n0}</span>`).join(' ')}</p>`;
+}
+function wordTap(btn) { const v = (Number(btn.dataset.v) + 1) % 4, cls = WMARK(); btn.dataset.v = v; btn.className = 'wd ' + cls[v][1]; btn.setAttribute('aria-label', btn.textContent + ': ' + cls[v][0]); const st = document.getElementById('wStats'); if (st) { const marks = {}; document.querySelectorAll('.recite .wd[data-i]').forEach(b => { if (Number(b.dataset.v)) marks[b.dataset.i] = Number(b.dataset.v); }); st.textContent = statLine(wordStats(S.assignments.find(x => x.id === wordFor.aid), marks)); } }
+const statLine = s => L(`Accuracy ${s.pct}% · ${s.c1} mistakes · ${s.c2} tajweed · ${s.c3} left out`, `الدقة ${s.pct}% · ${s.c1} أخطاء · ${s.c2} تجويد · ${s.c3} محذوف`, `Exactitude ${s.pct} % · ${s.c1} erreurs · ${s.c2} tajwid · ${s.c3} oubliés`);
+let wordFor = { aid: '', sid: '' };
+async function openWordMarking(aid, studentId) {
+  const a = S.assignments.find(x => x.id === aid), st = (S.students.find(u => u.id === studentId) || {});
+  if (!a) return; wordFor = { aid, sid: studentId };
+  let sub = subFor(aid, studentId);
+  if (!sub) { try { const d0 = await F.getDoc(sdoc('submissions', aid + '_' + studentId)); if (d0.exists()) sub = { id: d0.id, ...d0.data() }; } catch (e) {} }
+  modal(`<h2>${esc(st.name || '')} · ${esc(a.title)}</h2><div id="wAudio">${sub && sub.file && sub.file.dbId ? `<p class="hint">${L('Loading the recording…', 'جارٍ تحميل التسجيل…', 'Chargement…')}</p>` : `<p class="hint">${L('No recording handed in. You can still mark a recitation heard in class.', 'لم يُسلَّم تسجيل. يمكنك مع ذلك تقييم تلاوة سمعتِها في الفصل.', 'Aucun enregistrement.')}</p>`}</div>
+  <p class="hint">${L('Tap a word to mark it: once for a mistake, twice for tajweed or pronunciation, three times if it was left out.', 'اضغطي على الكلمة: مرة للخطأ، ومرتين للتجويد أو النطق، وثلاث مرات إن حُذفت.', 'Touchez un mot : une fois erreur, deux fois tajwid, trois fois oublié.')}</p>
+  ${wordsView(a, sub && sub.words, true)}<p><b id="wStats">${statLine(wordStats(a, sub && sub.words))}</b></p>
+  ${formInput(L('Comment', 'ملاحظة', 'Commentaire'), 'wFb', sub ? String(sub.feedback || '').split(' ⟡ ')[0] : '', 'text', 'maxlength="600"')}
+  <div class="row"><button onclick="saveWordMarks()">${L('Save mark', 'حفظ الدرجة', 'Enregistrer')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+  if (sub && sub.file && sub.file.dbId) {
+    try {
+      const m = await F.getDoc(sdoc('files', sub.file.dbId)), x = m.data(), parts = [];
+      for (let i = 0; i < x.n; i++) { const p = await F.getDoc(F.doc(fb.fs, 'schools', sid(), 'files', sub.file.dbId, 'parts', String(i))); const b = atob(p.data().d); const u = new Uint8Array(b.length); for (let j = 0; j < b.length; j++) u[j] = b.charCodeAt(j); parts.push(u); }
+      const el = document.getElementById('wAudio'); if (el) el.innerHTML = `<audio controls style="width:100%" src="${URL.createObjectURL(new Blob(parts, { type: x.type }))}"></audio>`;
+    } catch (e) { const el = document.getElementById('wAudio'); if (el) el.innerHTML = `<p class="hint">${L('The recording could not be loaded.', 'تعذّر تحميل التسجيل.', 'Enregistrement introuvable.')}</p>`; }
+  }
+}
+async function saveWordMarks() {
+  const { aid, sid: studentId } = wordFor, a = S.assignments.find(x => x.id === aid); if (!a) return;
+  const words = {}; document.querySelectorAll('.recite .wd[data-i]').forEach(b => { if (Number(b.dataset.v)) words[b.dataset.i] = Number(b.dataset.v); });
+  const s0 = wordStats(a, words), own = val('wFb').trim();
+  const score = s0.pct === null ? 0 : Math.round(s0.pct / 100 * (a.points || 0) * 10) / 10;
+  let sub = subFor(aid, studentId); const st = rosterFor(a.grade, a.class).find(x => x.id === studentId) || {};
+  if (!sub) { try { const d0 = await F.getDoc(sdoc('submissions', aid + '_' + studentId)); if (d0.exists()) sub = d0.data(); } catch (e) {} }
+  const d = { words, score, feedback: ((own ? own + ' ⟡ ' : '') + statLine(s0)).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() };
+  closeModal();
+  await guard(() => sub ? F.updateDoc(sdoc('submissions', aid + '_' + studentId), d)
+    : F.setDoc(sdoc('submissions', aid + '_' + studentId), { ...d, assignmentId: aid, courseId: a.courseId, studentId, studentName: st.name || '', grade: a.grade, class: a.class, dueKey: a.dueKey || dueKeyOf(a.due), text: '', link: '' }));
+}
+
+/* ---------- follow-up list and translation ---------- */
+// Translate a message or announcement in Google Translate (opens only when the reader presses it).
+const trLink = text => `<a class="hint no-print" href="https://translate.google.com/?sl=auto&tl=${lang}&op=translate&text=${encodeURIComponent(String(text || '').slice(0, 4000))}" target="_blank" rel="noopener">🌐 ${L('Translate', 'ترجمة', 'Traduire')}</a>`;
+// Each time a teacher or the admin opens Home, Pathways checks their classes for students who may need a nudge:
+// two or more missing pieces of work, a course mark under 50%, or no sign-in for 7 days.
+function followUps() {
+  if (!canTeach()) return [];
+  const out = [], asOf = today(), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  for (const c of myCourses()) {
+    const as = S.assignments.filter(a => a.courseId === c.id), w = G.weightsFor(c, school);
+    for (const s0 of rosterFor(c.grade, c.class)) {
+      const mine = S.subs.filter(x => x.studentId === s0.id), r = G.courseResult(as, mine, { asOf, weights: w });
+      const why = [];
+      if (r.missing >= 2) why.push(['missing', L(`${r.missing} pieces of work missing in ${c.title}`, `${r.missing} أعمال لم تُسلَّم في ${c.title}`, `${r.missing} travaux manquants en ${c.title}`)]);
+      if (r.pct !== null && r.pct < 50 && r.marked >= 2) why.push(['low', L(`${r.pct}% in ${c.title}`, `${r.pct}% في ${c.title}`, `${r.pct} % en ${c.title}`)]);
+      if (s0.seen && s0.seen < weekAgo) why.push(['away', L('has not signed in for a week', 'لم يسجّل الدخول منذ أسبوع', 'pas connecté depuis une semaine')]);
+      if (why.length) out.push({ s: s0, c, why });
+    }
+  }
+  const by = {}; out.forEach(x => { (by[x.s.id] = by[x.s.id] || { s: x.s, items: [] }).items.push(...x.why.map(w => w[1])); });
+  return Object.values(by).map(x => ({ ...x, items: [...new Set(x.items)] })).sort((a, b) => b.items.length - a.items.length);
+}
+function followUpPanel() {
+  const list0 = followUps(); if (!list0.length) return '';
+  return `<div class="panel"><h2>🔔 ${L('Follow up', 'للمتابعة', 'À suivre')} (${list0.length})</h2><p class="hint">${L('Students who may need a word from you. A message reaches them in Pathways.', 'طلاب قد يحتاجون كلمة منكِ. تصلهم الرسالة في Pathways.', 'Élèves qui ont peut-être besoin d’un mot de votre part.')}</p>
+  ${list0.slice(0, 8).map(x => `<div class="mini"><b>${esc(x.s.name)}</b> <span class="hint">${esc(x.s.grade)} ${esc(x.s.class)}</span><div class="hint">${x.items.map(esc).join(' · ')}</div><button class="tablebtn secondary" onclick="followUpMsg('${esc(x.s.id)}')">✉ ${L('Message', 'مراسلة', 'Écrire')}</button></div>`).join('')}${list0.length > 8 ? `<p class="hint">+${list0.length - 8}</p>` : ''}</div>`;
+}
+function followUpMsg(id) {
+  const x = followUps().find(y => y.s.id === id); if (!x) return;
+  newMessage();
+  const sel = document.getElementById('mTo'); if (sel && [...sel.options].some(o => o.value === id)) sel.value = id;
+  const b = document.getElementById('mBody');
+  if (b) b.value = L(`Hi ${x.s.name.split(' ')[0]}, I noticed: ${x.items.join('; ')}. Is everything all right? Let me know if you need help catching up.`,
+    `مرحباً ${x.s.name.split(' ')[0]}، لاحظتُ: ${x.items.join('؛ ')}. هل كل شيء على ما يرام؟ أخبرني إن احتجت مساعدة لتلحق بالدروس.`,
+    `Bonjour ${x.s.name.split(' ')[0]}, j’ai remarqué : ${x.items.join(' ; ')}. Tout va bien ? Dites-moi si vous avez besoin d’aide.`);
+}
+// Remember the day each person last opened Pathways (one small write a day), so staff can see who has been away.
+function markSeen() {
+  if (!me || !authUser || me.seen === today()) return;
+  me.seen = today();
+  F.updateDoc(F.doc(fb.fs, 'users', uid()), { seen: today() }).catch(() => {});
 }
 
 /* ---------- help and support ---------- */
@@ -1675,7 +1797,7 @@ function editAssign(id, type) {
   ${quiz ? '' : `<div class="field"><label>${L('Activity type (fills in the instructions)', 'نوع النشاط (يملأ التعليمات)', 'Type d’activité')}</label>${idea('aInstr', 'activity', 'replace')}</div>`}
   ${formArea(L('Instructions', 'التعليمات', 'Consignes'), 'aInstr', a.instructions)}
   <div class="formgrid">${formInput(t('due'), 'aDue', a.due || '', 'date')}${formInput(L('Points', 'الدرجة', 'Points'), 'aPts', a.points ?? 10, 'number', 'min="0" max="1000"')}${formSelect(L('Type of work', 'نوع العمل', 'Type de travail'), 'aCat', G.CATS, G.catOf(a), catLabel0)}</div>
-  ${quiz ? quizBuilder(a) : tailoredFields(a)}
+  ${quiz ? quizBuilder(a) : tailoredFields(a) + `<div class="e2edit"><label class="opt"><input type="checkbox" id="aRec" ${a.record ? 'checked' : ''}> 🎙 ${L('Students hand in a recording (recitation, reading or speaking)', 'يسلّم الطلاب تسجيلاً صوتياً (تلاوة أو قراءة أو محادثة)', 'Les élèves rendent un enregistrement')}</label><div class="field"><label for="aRecite">${L('Text to recite, for marking word by word (optional)', 'النص المطلوب تلاوته، للتقييم كلمة بكلمة (اختياري)', 'Texte à réciter, noté mot par mot (facultatif)')}</label><textarea id="aRecite" dir="auto" maxlength="4000">${esc(a.reciteText || '')}</textarea></div></div>`}
   ${assignSkillFields(a, quiz)}
   ${releaseFields(a, true)}
   ${formSelect(L('Visible to students?', 'ظاهر للطلاب؟', 'Visible aux élèves ?'), 'aPub', ['yes', 'no'], a.published === false ? 'no' : 'yes', v => v === 'yes' ? L('Published', 'منشور', 'Publié') : L('Draft', 'مسودة', 'Brouillon'))}
@@ -1684,7 +1806,7 @@ function editAssign(id, type) {
 async function saveAssign(id, type) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('aTitle').trim(); if (!title) return notify(t('titleReq'));
-  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), category: G.CATS.includes(val('aCat')) ? val('aCat') : G.catOf({ type }), published: val('aPub') === 'yes', releaseOn: val('aRel') || '', after: (document.getElementById('aAfter') ? val('aAfter') : (S.assignments.find(x => x.id === id) || {}).after) || '', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), category: G.CATS.includes(val('aCat')) ? val('aCat') : G.catOf({ type }), published: val('aPub') === 'yes', record: type !== 'quiz' && !!(document.getElementById('aRec') || {}).checked, reciteText: type === 'quiz' ? '' : val('aRecite').slice(0, 4000), releaseOn: val('aRel') || '', after: (document.getElementById('aAfter') ? val('aAfter') : (S.assignments.find(x => x.id === id) || {}).after) || '', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
   let key = null, why = null;
   if (type === 'quiz') {
     const pq = readQuizBuilder();
@@ -1724,7 +1846,7 @@ function studentAnswer(a) {
     const gate = quizGate(a, sub, locked); if (gate !== null) return `<div class="panel">${gate}</div>`;
     form = quizForm(a, ans, locked) + quizTimer(a, sub, locked);
   }
-  else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
+  else form = (a.record ? (a.reciteText ? `<div class="panel" style="background:var(--rmint)">${wordsView(a, sub && sub.status === 'marked' ? sub.words : null, false)}</div>` : '') + recBox(a, locked) : '') + formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
     + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 5 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ٥ ميجابايت)', 'Joindre un fichier (5 Mo max)')}</label>${sub && sub.file && sub.file.dbId ? `<p class="hint">📎 <a href="#" onclick="openDbFile('${esc(sub.file.dbId)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div><p class="hint">${L('Bigger files, like videos: put them in Google Drive or OneDrive, share with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
   return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.exception ? ' ✱' : ''}${sub.extraGoal === true ? ` · ⭐ ${L('Extra goal met', 'تحقّق الهدف الإضافي', 'Objectif en plus atteint')}` : ''}${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : (a.type === 'quiz' ? L('Submitted. Your mark shows here as soon as your teacher opens the class.', 'تم التسليم. ستظهر درجتك هنا بمجرد أن يفتح معلمك الفصل.', 'Rendu. Votre note s’affiche dès que l’enseignant ouvre le cours.') : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.'))}</div>` : ''}
   ${rv}${form}${a.type === 'quiz' && locked && sub && sub.status === 'marked' && (sub.attempt || 1) < (a.attempts || 1) ? `<p class="hint">${L('Try', 'المحاولة', 'Essai')} ${sub.attempt || 1} / ${a.attempts}</p><button onclick="retryQuiz('${esc(a.id)}')">↻ ${L('Try again', 'حاولي مرة أخرى', 'Réessayer')}</button>` : ''}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
@@ -1758,6 +1880,7 @@ async function submitWork(aid, auto) {
       catch (e) { console.warn(e); return notify(L('The file could not be uploaded. Your school may not have file uploads switched on yet; you can paste a link instead.', 'تعذّر رفع الملف. ربما لم تُفعَّل خاصية رفع الملفات بعد؛ يمكنك وضع رابط بدلاً منه.', 'Envoi impossible. Collez un lien à la place.')); }
       d.file = { name: f.name.slice(0, 120), path, size: f.size };
     }
+    if (a.record && recState.aid === aid && recState.blob) { const ext = /mp4/.test(recState.blob.type) ? 'm4a' : /ogg/.test(recState.blob.type) ? 'ogg' : 'webm'; const r = await uploadDbFile(new File([recState.blob], `recording-${today()}.${ext}`, { type: recState.blob.type || 'audio/webm' }), 'private'); if (!r) return; d.file = { name: r.name, dbId: r.id, size: r.size }; recState = { blob: null, url: '', on: false, aid: '' }; }
     const de = !FILES && document.getElementById('sFile'), df = de && de.files && de.files[0];
     if (df) { const r = await uploadDbFile(df, 'private'); if (!r) return; d.file = { name: r.name, dbId: r.id, size: r.size }; }
   }
@@ -1867,7 +1990,7 @@ function markingView(c, a, editable) {
     const fbk = editable && !excused ? `<input id="fb_${sidE}" value="${esc(sub ? sub.feedback || '' : '')}" placeholder="${L('Feedback', 'ملاحظات', 'Commentaire')}">` : (sub && sub.feedback ? esc(sub.feedback) : '');
     const acts = !editable ? '' : excused ? `<button class="tablebtn secondary" onclick="excuseOne('${esc(a.id)}','${sidE}',false)">${L('Undo excuse', 'إلغاء العذر', 'Annuler l’excuse')}</button>`
       : `<button class="tablebtn" onclick="markOne('${esc(a.id)}','${sidE}')">${sub && sub.status === 'marked' ? '✓ ' : ''}${t('save')}</button>${!sub ? ` <button class="tablebtn secondary" onclick="excuseOne('${esc(a.id)}','${sidE}',true)">${L('Excuse', 'إعذار', 'Excuser')}</button>` : ''}`;
-    return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${vName(ver)}</span></div>` : ''}</td><td>${when}</td><td>${work}</td><td>${mark}</td><td>${fbk}</td><td>${acts}</td></tr>`;
+    return `<tr><td><strong>${esc(s.name)}</strong>${ver !== 'core' ? `<div><span class="pill v-${ver}">${vName(ver)}</span></div>` : ''}</td><td>${when}</td><td>${work}</td><td>${mark}</td><td>${fbk}</td><td>${acts}${editable && a.record && !excused ? ` <button class="tablebtn secondary" onclick="openWordMarking('${esc(a.id)}','${sidE}')">🎙 ${a.reciteText ? L('Mark words', 'تقييم الكلمات', 'Noter les mots') : L('Listen', 'استماع', 'Écouter')}</button>` : ''}</td></tr>`;
   }).join('');
   return `<div class="panel"><div class="row space"><h2>${L('Submissions', 'التسليمات', 'Rendus')} (${S.subs.filter(x => x.assignmentId === a.id && x.status !== 'excused' && (x.submittedOn || x.text || x.link || x.answers)).length}/${roster.length})</h2>
   ${editable && a.type === 'quiz' ? `<span class="hint">${L('Quizzes mark themselves when you open this class. You can change any mark and press Save.', 'تُصحَّح الاختبارات تلقائياً عند فتحك لهذا الفصل. يمكنك تغيير أي درجة ثم الضغط على حفظ.', 'Les quiz se corrigent seuls quand vous ouvrez ce cours. Modifiez une note puis Enregistrez.')}</span>` : ''}</div>
@@ -2020,7 +2143,7 @@ function newsPage() {
   const items = S.news.filter(relevant).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id).localeCompare(String(a.id)));
   return viewTitle(navLabel('news'), esc(school ? school.name : ''), canPost ? `<button onclick="editNews()">+ ${L('New announcement', 'إعلان جديد', 'Nouvelle annonce')}</button>` : '')
     + items.map(n => `<div class="panel" style="margin-bottom:12px"><div class="row space"><h3>${esc(n.title)}</h3><span class="pill">${n.audience === 'school' ? L('Whole school', 'المدرسة كلها', "Toute l'école") : esc(n.grade + ' · ' + n.class)}</span></div>
-      <div class="hint">${esc(n.date)} · ${esc(n.authorName || '')}</div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p>
+      <div class="hint">${esc(n.date)} · ${esc(n.authorName || '')} · ${trLink(n.title + '\n\n' + (n.body || ''))}</div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p>
       ${(isAdmin() || n.authorId === uid()) ? `<button class="tablebtn warn" onclick="deleteNews('${esc(n.id)}')">${t('del')}</button>` : ''}</div>`).join('')
     + (items.length ? '' : `<div class="panel empty">${L('No announcements yet', 'لا توجد إعلانات بعد', 'Aucune annonce')}</div>`);
 }
@@ -2176,7 +2299,7 @@ function inboxPage() {
     const thread = all.filter(m => other(m) === openChat).sort((a, b) => ts(a) - ts(b));
     thread.filter(m => m.to === uid() && !m.read).forEach(m => F.updateDoc(sdoc('messages', m.id), { read: true }).catch(() => {}));
     return `<p><a href="#" onclick="openChatWith(null);return false">← ${navLabel('inbox')}</a></p>` + viewTitle(esc(names[openChat] || ''), '')
-      + `<div class="panel">${thread.map(m => `<div class="item" style="${m.from === uid() ? 'margin-inline-start:15%' : 'margin-inline-end:15%'}"><div class="hint">${esc(m.from === uid() ? L('You', 'أنت', 'Vous') : m.fromName)} · ${esc(m.date || '')}</div><div>${esc(m.body).replace(/\n/g, '<br>')}</div></div>`).join('')}
+      + `<div class="panel">${thread.map(m => `<div class="item" style="${m.from === uid() ? 'margin-inline-start:15%' : 'margin-inline-end:15%'}"><div class="hint">${esc(m.from === uid() ? L('You', 'أنت', 'Vous') : m.fromName)} · ${esc(m.date || '')}</div><div>${esc(m.body).replace(/\n/g, '<br>')}</div>${m.from !== uid() ? trLink(m.body) : ''}</div>`).join('')}
       <div class="field"><textarea id="mBody" placeholder="${L('Write a reply…', 'اكتبي ردّاً…', 'Écrire une réponse…')}"></textarea></div><button onclick="sendMessage('${esc(openChat)}')">${L('Send', 'إرسال', 'Envoyer')}</button></div>`;
   }
   return viewTitle(navLabel('inbox'), L('Messages between teachers, students and parents in your school', 'رسائل بين المعلمين والطلاب وأولياء الأمور في مدرستك', 'Messages entre enseignants, élèves et parents'), compose)
@@ -2231,7 +2354,7 @@ function classwork(c, editable) {
   return add + e2ImportBanner() + (body || `<div class="panel empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`) + histNote();
 }
 function newsFor(g, c) { return (S.news || []).filter(n => n.audience === 'school' || (n.grade === g && n.class === c)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); }
-function newsCard(n) { return `<div class="post"><div class="row space"><strong>${esc(n.title)}</strong><span class="hint">${esc(n.date || '')}</span></div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p><div class="hint">${esc(n.authorName || '')}</div></div>`; }
+function newsCard(n) { return `<div class="post"><div class="row space"><strong>${esc(n.title)}</strong><span class="hint">${esc(n.date || '')}</span></div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p><div class="hint">${esc(n.authorName || '')} · ${trLink(n.title + '\n\n' + (n.body || ''))}</div></div>`; }
 function courseStream(c) {
   const now = today(), due = S.assignments.filter(a => a.courseId === c.id && a.due && a.due >= now).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 5);
   const times = ttAll().filter(x => x.courseId === c.id), nextDates = []; { const d0 = new Date(); for (let i = 0; i < 28 && nextDates.length < 3; i++) { const d = ymd(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)); slotsOn(d).filter(x => x.courseId === c.id && (i > 0 || String(x.start || '') > nowHM())).forEach(x => nextDates.length < 3 && nextDates.push([d, x])); } }
@@ -2271,7 +2394,7 @@ function homePage() {
   const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credits', 'ساعات', 'crédits')}` : ''}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
   return `<div class="hello"><h1>${L('Welcome', 'أهلاً', 'Bienvenue')}, ${esc(/^(ustadh|ustadha|ustaz|ustaza|mr|mrs|ms|dr|sheikh)\.?$/i.test(String(me.name || '').split(' ')[0]) ? me.name : String(me.name || '').split(' ')[0])}</h1><div class="sub">${esc(school ? school.name : '')} · ${new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
   ${liveBanner()}${lang === 'ar' && me && !addrOk(me.addr) ? `<div class="panel" role="region" aria-label="صيغة المخاطبة"><b>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</b><p class="hint" style="margin:6px 0 10px">${arAddr('اختاري مرة واحدة، ويمكنك تغييرها من «حسابي».')}</p>${addrPicker(false)}</div>` : ''}<div class="homegrid"><div>
-    ${todayClasses()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
+    ${todayClasses()}${followUpPanel()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
     ${cs.length ? `<h2 class="sectionh">${navLabel('courses')}</h2><div class="cgrid">${cs.map(card).join('')}</div>` : ''}
   </div><div>
     <div class="panel"><h2>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${up.map(a => `<div class="mini" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}<div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}<p><a href="#" onclick="go('calendar');return false">${navLabel('calendar')} →</a></p></div>
@@ -3406,7 +3529,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
-  setAddr, ssoSignIn, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
+  setAddr, ssoSignIn, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,

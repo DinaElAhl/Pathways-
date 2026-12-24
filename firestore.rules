@@ -284,7 +284,7 @@ service cloud.firestore {
           && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500)
           // A teacher can record a mark without a hand-in (participation, a paper exam) or excuse a student.
           || teacherMark(request.resource.data, subId)
-             && request.resource.data.keys().hasOnly(['assignmentId','courseId','studentId','studentName','grade','class','dueKey','text','link','status','score','feedback','markedBy','markedAt','rubric','exception','extraGoal'])
+             && request.resource.data.keys().hasOnly(['assignmentId','courseId','studentId','studentName','grade','class','dueKey','text','link','status','score','feedback','markedBy','markedAt','rubric','exception','extraGoal','words'])
              && request.resource.data.text == '' && request.resource.data.link == '' && str(request.resource.data.studentName, 120)
              && get(/databases/$(database)/documents/users/$(request.resource.data.studentId)).data.schoolId == schoolId;
         allow update: if (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'submitted'
@@ -299,7 +299,7 @@ service cloud.firestore {
           || (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'retake'
               && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file','status','timeUsed'])
               && request.resource.data.status == 'submitted' && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
-          || (changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric','exception','extraGoal'])
+          || (changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric','exception','extraGoal','words'])
               && request.resource.data.courseId == resource.data.courseId && teacherMark(request.resource.data, subId));
         // Undo an excuse: the teacher removes the placeholder so the student can hand in again.
         allow delete: if isAdmin(schoolId) || (resource.data.status == 'excused' && courseOwner(resource.data.courseId));
@@ -541,7 +541,8 @@ service cloud.firestore {
         );
 
       allow update: if signedIn() && (
-           (request.auth.uid == userId && changed().hasOnly(['name','children','studentCode','theme','addr'])
+           (request.auth.uid == userId && changed().hasOnly(['name','children','studentCode','theme','addr','seen'])
+             && (!changed().hasAny(['seen']) || (request.resource.data.seen is string && request.resource.data.seen.size() == 10))
              && (!changed().hasAny(['theme']) || request.resource.data.theme in ['roots','ocean','sunset','lavender','calm','contrast'])
              && (!changed().hasAny(['addr']) || request.resource.data.addr in ['m','f'])
              && str(request.resource.data.name, 100) && request.resource.data.name.size() > 0
