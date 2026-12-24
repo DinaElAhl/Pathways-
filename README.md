@@ -54,3 +54,19 @@ project's web config to `schools` in `public/config.js`. Members open `app.pathw
 `tools/digest/` is a Google Apps Script for the owner's Google account: paste `Code.gs` and `appsscript.json`
 into a new project at script.google.com and run `setup()`. It emails, every Sunday, only the people who switched on
 "Send me the weekly email" in My account (about 90 a week on a free Gmail account).
+
+## Staff hours and pay (Dec 2026, branch `lms/staff-hours`)
+
+School admins open **Staff hours** → **Work types and pay** and set the school's own types of work (classes, meetings,
+training, anything else), each paid per hour, half hour, 15 minutes, a set number of minutes or per session, with a
+rounding rule and a school rate. One type can count timetable classes by themselves: a class counts once it ends,
+for the substitute covering that day if there is one. Staff add other hours (date, start, length, time zone, note),
+which wait for approval. Admins can give a person their own rates, mark a class as not held, export a CSV, and choose
+HR people (teachers who see and approve everyone's hours) and HR email addresses. Only admins, HR and each staff member
+see that person's hours and pay; the app only counts and makes no payments.
+
+The weekly hours email is part of `tools/digest/` (`Hours.gs` is made from `src/hours.js` by `node tools/digest/build-hours.mjs`):
+paste `Code.gs`, `Hours.gs` and `appsscript.json` and run `setup()` again. On the morning each school's week starts, each
+staff member gets their own last week and HR get everyone's, with a CSV. A free Gmail account sends about 100 emails a day.
+
+Publish (Cloud Shell): `git clone --depth 1 -b lms/staff-hours https://github.com/DinaElAhl/Pathways- rl && cd rl && firebase deploy --only hosting,firestore:rules --project roots-parent-voice` (no new indexes).

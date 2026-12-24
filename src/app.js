@@ -4064,7 +4064,8 @@ const autoType = () => (S_hrTypes || []).find(x => x.auto);
 const typeName = id => ((S_hrTypes || []).find(x => x.id === id) || {}).name;
 function subDays() {
   const out = {};
-  (S.courses || []).forEach(c => { const l = Object.entries(c.subs || {}).map(([id, s]) => ({ id, name: s.name || '', fromDay: dayOf(s.from), lastDay: lastDayOf(s.until) })); if (l.length) out[c.id] = l; });
+  const tz = hrTz(), dayIn = ms => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(ms)); } catch (e) { return ymd(new Date(ms)); } };
+  (S.courses || []).forEach(c => { const l = Object.entries(c.subs || {}).map(([id, s]) => ({ id, name: s.name || '', fromDay: dayIn(tsMs(s.from)), lastDay: dayIn(tsMs(s.until) - 1) })); if (l.length) out[c.id] = l; });
   return out;
 }
 function hrEntries() {
