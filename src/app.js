@@ -331,7 +331,12 @@ function ensureTeacherSubs() {
   key += '|' + fullYear;
   if (key === subsKey) return;
   stopTeacherSubs(); subsKey = key; S.subs = [];
-  subsUnsub = snap(q, s => { S.subs = list(s); softRender(); autoMarkQuizzes(); }, onErr);
+  subsUnsub = snap(q, s => {
+    S.subs = list(s);
+    // Keep the follow-up list on Home exact for this course while its hand-ins are on screen.
+    if (cid) { try { const c = myCourses().find(x => x.id === cid); if (c && S.students.length) fuFromExact(c, S.assignments.filter(a => a.courseId === cid), today(), G.weightsFor(c, school)); } catch (e) {} }
+    softRender(); autoMarkQuizzes();
+  }, onErr);
   // Exception reasons are staff-only notes, loaded for the course on screen.
   if (cid) notesUnsub = snap(F.query(scol('exceptionNotes'), F.where('courseId', '==', cid)), s => { S.exNotes = list(s); softRender(); }, e => console.warn('notes', e));
 }
@@ -666,7 +671,7 @@ async function checkVerified() {
 async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {}
   // Clear this browser's saved copy of the data, so the next person who signs in here never sees the last person's.
   try { await F.clearCache(fb.fs); } catch (e) {}
-  addr = ''; try { localStorage.removeItem('roots-addr'); } catch (e) {}
+  addr = ''; fuStore = null; try { localStorage.removeItem('roots-addr'); Object.keys(localStorage).filter(k => k.startsWith('roots-fu-')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
   location.reload(); }
 
 /* ---------- live data ---------- */
@@ -1269,20 +1274,88 @@ async function setDigest(on) { if (await guard(() => F.updateDoc(F.doc(fb.fs, 'u
 const trLink = text => `<a class="hint no-print" href="https://translate.google.com/?sl=auto&tl=${lang}&op=translate&text=${encodeURIComponent(String(text || '').slice(0, 4000))}" target="_blank" rel="noopener">🌐 ${L('Translate', 'ترجمة', 'Traduire')}</a>`;
 // Each time a teacher or the admin opens Home, Pathways checks their classes for students who may need a nudge:
 // two or more missing pieces of work, a course mark under 50%, or no sign-in for 7 days.
+// Home has no copy of every hand-in (teachers load them one course at a time to keep database reads low), so
+// "missing" is counted on the server: one small count per student and course, kept for two hours on this device,
+// and counted again as soon as a new hand-in arrives. When a course's hand-ins are on screen, the exact list is used.
+// A low course mark comes only from a full copy of the course's hand-ins (the last time the teacher opened it).
+const FU_TTL = 2 * 3600e3, FU_LOW_TTL = 7 * 864e5;
+let fuStore = null, fuBusy = false, fuFailAt = 0;
+function fuData() {
+  if (fuStore && fuStore.u === uid()) return fuStore;
+  let d = null; try { d = JSON.parse(localStorage.getItem('roots-fu-' + uid()) || 'null'); } catch (e) {}
+  fuStore = d && d.u === uid() ? d : { u: uid(), miss: {}, low: {} };
+  fuStore.miss = fuStore.miss || {}; fuStore.low = fuStore.low || {};
+  return fuStore;
+}
+function fuSave() { try { localStorage.setItem('roots-fu-' + uid(), JSON.stringify(fuStore)); } catch (e) {} }
+const fuPastDue = (as, asOf) => as.filter(a => a.published !== false && a.due && asOf > a.due).map(a => a.id).sort();
+const fuToMark = cid => (S.toMark || []).filter(x => x.courseId === cid).map(x => x.id).sort();
+const fuExact = cid => subsKey.startsWith('c:' + cid + '|');
+function fuToMarkReady() { const n = Math.ceil(S.courses.filter(c => c.teacherId === uid()).length / 30); return Object.keys(workParts.m).length >= n; }
+// Is the saved count for this course still right? Same past-due work, fresh, and no hand-in arrived since.
+function fuFresh(e, ids, cid) {
+  if (!e || e.ids !== ids.join(',') || Date.now() - e.at > FU_TTL) return false;
+  const seen = new Set(e.tm || []); return fuToMark(cid).every(id => seen.has(id));
+}
+async function countFollowUps() {
+  if (fuBusy || !canTeach() || !fuToMarkReady() || Date.now() - fuFailAt < 10 * 60e3) return;
+  const d = fuData(), asOf = today(), jobs = [];
+  for (const c of myCourses()) {
+    if (fuExact(c.id)) continue;
+    const ids = fuPastDue(S.assignments.filter(a => a.courseId === c.id), asOf), roster = rosterFor(c.grade, c.class);
+    if (!ids.length || !roster.length || fuFresh(d.miss[c.id], ids, c.id)) continue;
+    jobs.push({ c, ids, roster, tm: fuToMark(c.id) });
+  }
+  if (!jobs.length) return;
+  fuBusy = true;
+  try {
+    for (const j of jobs) {
+      const miss = {};
+      await Promise.all(j.roster.map(async s0 => {
+        let got = 0;
+        for (let i = 0; i < j.ids.length; i += 30) {
+          const q = F.query(scol('submissions'), F.where('studentId', '==', s0.id), F.where('assignmentId', 'in', j.ids.slice(i, i + 30)));
+          got += (await F.getCountFromServer(q)).data().count;
+        }
+        miss[s0.id] = Math.max(0, j.ids.length - got);
+      }));
+      d.miss[j.c.id] = { ids: j.ids.join(','), at: Date.now(), tm: j.tm, by: miss };
+    }
+    fuSave();
+  } catch (e) { console.warn('follow-up counts', e); fuFailAt = Date.now(); fuBusy = false; return; }
+  fuBusy = false;
+  softRender();
+}
+// With the course's hand-ins on screen, save the exact results so Home can use them later.
+function fuFromExact(c, as, asOf, w) {
+  const d = fuData(), ids = fuPastDue(as, asOf), by = {}, low = {};
+  for (const s0 of rosterFor(c.grade, c.class)) {
+    const r = G.courseResult(as, S.subs.filter(x => x.studentId === s0.id && x.courseId === c.id), { asOf, weights: w });
+    by[s0.id] = r.missing; if (r.pct !== null && r.marked >= 2) low[s0.id] = r.pct;
+  }
+  const prev = d.miss[c.id], prevLow = d.low[c.id], next = { ids: ids.join(','), at: Date.now(), tm: fuToMark(c.id), by };
+  const same = prev && prev.ids === next.ids && JSON.stringify(prev.by) === JSON.stringify(by) && prevLow && JSON.stringify(prevLow.by) === JSON.stringify(low) && Date.now() - prev.at < FU_TTL / 2;
+  if (!same) { d.miss[c.id] = next; d.low[c.id] = { at: Date.now(), by: low }; fuSave(); }
+}
 function followUps() {
   if (!canTeach()) return [];
-  const out = [], asOf = today(), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const out = [], asOf = today(), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), d = fuData();
+  let need = false;
   for (const c of myCourses()) {
     const as = S.assignments.filter(a => a.courseId === c.id), w = G.weightsFor(c, school);
+    if (fuExact(c.id)) fuFromExact(c, as, asOf, w);
+    const ids = fuPastDue(as, asOf), e = d.miss[c.id], okMiss = !ids.length || fuFresh(e, ids, c.id);
+    if (!okMiss) need = true;
+    const low = d.low[c.id] && Date.now() - d.low[c.id].at < FU_LOW_TTL ? d.low[c.id].by : {};
     for (const s0 of rosterFor(c.grade, c.class)) {
-      const mine = S.subs.filter(x => x.studentId === s0.id), r = G.courseResult(as, mine, { asOf, weights: w });
-      const why = [];
-      if (r.missing >= 2) why.push(['missing', L(`${r.missing} pieces of work missing in ${c.title}`, `${r.missing} أعمال لم تُسلَّم في ${c.title}`, `${r.missing} travaux manquants en ${c.title}`)]);
-      if (r.pct !== null && r.pct < 50 && r.marked >= 2) why.push(['low', L(`${r.pct}% in ${c.title}`, `${r.pct}% في ${c.title}`, `${r.pct} % en ${c.title}`)]);
+      const why = [], missing = ids.length && okMiss && e ? (e.by[s0.id] || 0) : 0, pct = low[s0.id];
+      if (missing >= 2) why.push(['missing', L(`${missing} pieces of work missing in ${c.title}`, `${missing} أعمال لم تُسلَّم في ${c.title}`, `${missing} travaux manquants en ${c.title}`)]);
+      if (pct !== undefined && pct < 50) why.push(['low', L(`${pct}% in ${c.title}`, `${pct}% في ${c.title}`, `${pct} % en ${c.title}`)]);
       if (s0.seen && s0.seen < weekAgo) why.push(['away', L('has not signed in for a week', 'لم يسجّل الدخول منذ أسبوع', 'pas connecté depuis une semaine')]);
       if (why.length) out.push({ s: s0, c, why });
     }
   }
+  if (need && page === 'home') setTimeout(countFollowUps, 0);
   const by = {}; out.forEach(x => { (by[x.s.id] = by[x.s.id] || { s: x.s, items: [] }).items.push(...x.why.map(w => w[1])); });
   return Object.values(by).map(x => ({ ...x, items: [...new Set(x.items)] })).sort((a, b) => b.items.length - a.items.length);
 }
