@@ -192,8 +192,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 // so each sign-in reads about the same number of records in June as in January. "Show the whole year" loads the rest.
 const WIN_DAYS = 30;
 let fullYear = false;
-const winSince = () => new Date(Date.now() - (fullYear ? 400 : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
-const attSince = () => new Date(Date.now() - (fullYear ? 400 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week by default
+// Students and parents start light: Home loads work due in the last 14 days and later, and only today's and
+// yesterday's attendance (the thermometer needs no more). Opening Progress, a child's page, a report or the calendar
+// widens it to the usual 30 days and a week of attendance, so those pages show exactly what they did before.
+let familyWide = false;
+const famLite = () => !fullYear && !familyWide && !!me && (me.role === 'student' || me.role === 'parent');
+const FAM_DAYS = 14, WIDE_PAGES = ['progress', 'children', 'report', 'calendar', 'reportcards'];
+function widenFamily(p) { if (familyWide || !famLite() || !WIDE_PAGES.includes(p)) return; familyWide = true; subKey = ''; if (me && me.approved) startData(); }
+const winSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? FAM_DAYS : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
+const attSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? 1 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week (Home: today and yesterday)
 const dueKeyOf = d => d || '9999-12-31';
 const win = () => fullYear ? [] : [F.where('dueKey', '>=', winSince())];
 function showWholeYear() { fullYear = true; subKey = ''; workKey = ''; if (me && me.approved) startData(); render(); }
@@ -220,8 +227,11 @@ const counted = fn => { let first = true; return s => {
   if (!s.metadata.fromCache) { readsPending += typeof s.docChanges === 'function' ? (first ? Math.max(1, s.size) : s.docChanges().length) : 1; first = false; }
   fn(s); }; };
 const snap = (q, fn, err) => F.onSnapshot(q, counted(fn), err);
-async function flushReads() {
-  if (!fb || !me || !me.approved || !sid() || readsPending < 1) return;
+// Every device adds to the same two counters, so when a whole school signs in together those writes queue up
+// (and a phone sends its writes in order, so a hand-in can wait behind them). Each device therefore waits a random
+// part of the 5 minutes before its first add, and adds only once it has 30 or more reads to report (or the app closes).
+async function flushReads(force) {
+  if (!fb || !me || !me.approved || !sid() || readsPending < (force === true ? 1 : 30)) return;
   const raw = Math.min(readsPending, 4500); readsPending -= raw;
   const n = Math.round(raw * 1.1);
   try { await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay()), { reads: F.increment(n) }, { merge: true }); } catch (e) {}
@@ -235,9 +245,9 @@ async function checkUsage() {
   if (want !== lite) { lite = want; subKey = ''; startData(); }
   softRender();
 }
-setInterval(flushReads, 5 * 60e3);
+setTimeout(() => { flushReads(); setInterval(flushReads, 5 * 60e3); }, Math.random() * 5 * 60e3);
 setInterval(checkUsage, 15 * 60e3);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(true); });
 function usageBanner() {
   if (quotaHit) return `<div class="notice">${L('Pathways LMS is very busy, so new information can’t load right now. It works again at', 'Pathways LMS مزدحم جداً، لذلك لا يمكن تحميل معلومات جديدة الآن. يعود للعمل الساعة', 'Pathways LMS est très chargé. Retour à')} ${resetTime()}.</div>`;
   if (lite) return `<div class="notice">${L('Pathways LMS is very busy today, so announcements and Parent Voice are paused until', 'Pathways LMS مزدحم جداً اليوم، لذلك توقفت الإعلانات وصوت أولياء الأمور مؤقتاً حتى الساعة', 'Pathways LMS est très chargé : annonces et Voix des parents en pause jusqu’à')} ${resetTime()}.</div>`;
@@ -571,7 +581,7 @@ function authError(e) {
   if (c.includes('email-already-in-use')) return L('An account with this email already exists. Sign in instead.', 'يوجد حساب بهذا البريد. سجّلي الدخول.', 'Un compte existe déjà avec cet e-mail.');
   if (c.includes('weak-password')) return L('Password must be at least 6 characters.', 'كلمة المرور 6 أحرف على الأقل.', 'Le mot de passe doit contenir au moins 6 caractères.');
   if (c.includes('invalid-email') || c.includes('missing-email')) return L('Please enter a valid email.', 'يرجى إدخال بريد صحيح.', 'Veuillez saisir un e-mail valide.');
-  if (c.includes('too-many-requests')) return L('Too many attempts. Wait a few minutes and try again.', 'محاولات كثيرة. انتظري قليلاً ثم حاولي.', 'Trop de tentatives. Réessayez dans quelques minutes.');
+  if (c.includes('too-many-requests')) return authMode === 'signup' ? L('Too many new accounts from this internet connection. On a shared school network this can take up to an hour; signing up at home, or on mobile data, works now.', 'حسابات جديدة كثيرة من هذا الاتصال بالإنترنت. على شبكة المدرسة المشتركة قد يستغرق ذلك حتى ساعة؛ التسجيل من البيت أو عبر بيانات الهاتف يعمل الآن.', 'Trop de nouveaux comptes depuis cette connexion. Sur le réseau de l’école, cela peut prendre jusqu’à une heure ; inscrivez-vous à la maison ou avec les données mobiles.') : L('Too many attempts. Wait a few minutes and try again.', 'محاولات كثيرة. انتظري قليلاً ثم حاولي.', 'Trop de tentatives. Réessayez dans quelques minutes.');
   if (c.includes('network')) return L('No connection. Check your internet.', 'لا يوجد اتصال بالإنترنت.', 'Pas de connexion internet.');
   return (e && e.message) || String(e);
 }
@@ -730,7 +740,7 @@ function watchSchool() {
 
 function startData() {
   try { if (localStorage.getItem('roots-remind') === '1' && window.Notification && Notification.permission === 'granted') startReminders(); } catch (e) {}
-  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite].join('|');
+  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite, familyWide].join('|');
   if (key === subKey) return;
   stopData(); subKey = key;
   const inSchool = F.where('schoolId', '==', sid());
@@ -746,7 +756,8 @@ function startData() {
     sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(40)), s => { S.msgOut = list(s); });
   }
   if (isAdmin()) sub(scol('invites'), s => { S.invites = list(s); });
-  if (canTeach()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (isAdmin()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (isTeacher()) sub(F.query(scol('timetable'), F.where('teacherId', '==', uid())), s => { ttParts.own = list(s); mergeTT(); });
   if (isStudent()) sub(F.query(scol('timetable'), ...mine), s => { S.timetable = list(s); });
   if (canTeach()) {
     sub(scol('courses'), s => { S.courses = list(s); if (isTeacher()) { watchCourseWork(); watchMyStudents(); } });
@@ -760,7 +771,7 @@ function startData() {
     sub(F.query(scol('courses'), ...pub), s => { S.courses = list(s); });
     sub(F.query(scol('assignments'), ...pub, ...win()), s => { S.assignments = list(s).filter(released); });
     sub(F.query(scol('submissions'), F.where('studentId', '==', uid()), ...win()), s => { S.subs = list(s); });
-    sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
+    if (!famLite()) sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
   }
   if (isParent()) (me.children || []).slice(0, 6).forEach(cid => {
     sub(F.doc(fb.fs, 'users', cid), d => {
@@ -798,18 +809,25 @@ function startData() {
 // A teacher loads only the students in the grades they teach (not the whole school).
 let studKey = null, studUnsub = null;
 function watchMyStudents() {
-  const gs = [...new Set(S.courses.filter(c => teachesCourse(c)).map(c => c.grade))].sort().slice(0, 30);
-  const key = gs.join('|'); if (key === studKey) return;
+  // Only the classes taught (grade + class), up to 30 in one query; more than that falls back to whole grades.
+  const pairs = [...new Set(S.courses.filter(c => teachesCourse(c)).map(c => c.grade + '\u0001' + c.class))].sort();
+  const gs = [...new Set(pairs.map(p => p.split('\u0001')[0]))].slice(0, 30);
+  const key = pairs.join('|'); if (key === studKey) return;
   if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; }
   studKey = key; S.students = []; S.users = [];
   const users = F.collection(fb.fs, 'users'), base = [F.where('schoolId', '==', sid()), F.where('role', '==', 'student')];
   // With no courses yet, show the whole school's students so new sign-ups can still be approved.
-  studUnsub = snap(F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : [])), s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
+  const byClass = pairs.length && pairs.length <= 30 ? F.or(...pairs.map(p => { const [g, c] = p.split('\u0001'); return F.and(F.where('grade', '==', g), F.where('class', '==', c)); })) : null;
+  const q = byClass ? F.query(users, F.and(...base, byClass)) : F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : []));
+  studUnsub = snap(q, s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
 }
 // A teacher loads assignments and submissions for their own courses only, so a 500-student school
 // doesn't make every teacher download every submission in the school (keeps database reads low).
 let workKey = null, workUnsubs = [], workParts = { a: {}, s: {}, m: {} };
-function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {}, m: {} }; S.toMark = []; workKey = null; }
+function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {}, m: {} }; ttParts = { own: ttParts.own || [] }; S.toMark = []; workKey = null; }
+// A teacher loads only the timetable of their own classes (and slots that name them), not the whole school's.
+let ttParts = {};
+function mergeTT() { const seen = new Set(); S.timetable = Object.values(ttParts).flat().filter(x => !seen.has(x.id) && seen.add(x.id)); softRender(); }
 function watchCourseWork() {
   const ids = S.courses.filter(c => teachesCourse(c, true)).map(c => c.id).sort();
   const key = ids.join(',') + '|' + fullYear;
@@ -820,12 +838,13 @@ function watchCourseWork() {
   for (let i = 0; i < ids.length; i += 30) {
     const chunk = ids.slice(i, i + 30), n = i / 30;
     workUnsubs.push(snap(F.query(scol('assignments'), F.where('courseId', 'in', chunk), ...win()), s => { workParts.a[n] = list(s); merge(); }, onErr));
+    workUnsubs.push(snap(F.query(scol('timetable'), F.where('courseId', 'in', chunk)), s => { ttParts['c' + n] = list(s); mergeTT(); }, onErr));
     workUnsubs.push(snap(F.query(scol('submissions'), F.where('courseId', 'in', chunk), F.where('status', '==', 'submitted')), s => { workParts.m[n] = list(s); S.toMark = Object.values(workParts.m).flat(); softRender(); }, onErr));
   }
 }
 
 /* ---------- navigation ---------- */
-function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); hrOpen = null; hrSetup = false; hrDraft = null; } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
+function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); hrOpen = null; hrSetup = false; hrDraft = null; } widenFamily(p); page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
 function setGrade(v) { grade = v; editing = null; checkDirty = false; render(); }
 function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
@@ -4010,7 +4029,7 @@ async function exportRecords() {
    admins, the HR people they choose and each staff member see that person's hours and pay. The app only counts. */
 const tr = k => t(k);
 let hrPeriod = 'week', hrFrom = '', hrTo = '', hrOpen = null, hrSetup = false, hrBaseKey = '', hrKey = '', hrUnsubs = [], hrBaseUnsubs = [];
-let S_hrTypes = null, S_hrPay = {}, S_hrMine = null, S_hrHours = [], S_hrStaff = { t: [], a: [] }, hrRows = null, hrEdit = null, hrSynced = '';
+let S_hrTT = null, S_hrTypes = null, S_hrPay = {}, S_hrMine = null, S_hrHours = [], S_hrStaff = { t: [], a: [] }, hrRows = null, hrEdit = null, hrSynced = '';
 const hrCfg = () => (school && school.hours) || {};
 const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
 const hrTz = () => hrCfg().tz || deviceTz();
@@ -4045,10 +4064,12 @@ function ensureHours() {
   const mgr = hoursMgr(), base = `${sid()}|${uid()}|${mgr}`, r = hrRange(), key = `${base}|${r.from}|${r.to}`;
   const hsub = (arr, q, fn) => arr.push(snap(q, s => { fn(s); softRender(); }, onErr));
   if (hrBaseKey !== base) {
-    hrBaseUnsubs.forEach(u => { try { u(); } catch (e) {} }); hrBaseUnsubs = []; hrBaseKey = base; S_hrTypes = null; S_hrPay = {}; S_hrMine = null; S_hrStaff = { t: [], a: [] }; hrKey = '';
+    hrBaseUnsubs.forEach(u => { try { u(); } catch (e) {} }); hrBaseUnsubs = []; hrBaseKey = base; S_hrTypes = null; S_hrPay = {}; S_hrMine = null; S_hrTT = null; S_hrStaff = { t: [], a: [] }; hrKey = '';
     hsub(hrBaseUnsubs, scol('workTypes'), s => { S_hrTypes = list(s).sort((a, b) => (a.order || 0) - (b.order || 0)); });
     if (mgr) {
       hsub(hrBaseUnsubs, scol('staffPay'), s => { S_hrPay = Object.fromEntries(list(s).map(x => [x.id, x])); syncEff(); });
+      // HR teachers load the whole timetable only here (teachers otherwise load just their own classes).
+      if (!isAdmin()) hsub(hrBaseUnsubs, F.query(scol('timetable'), F.limit(300)), s => { S_hrTT = list(s); });
       if (!isAdmin()) for (const role of ['teacher', 'admin']) hsub(hrBaseUnsubs, F.query(F.collection(fb.fs, 'users'), F.where('schoolId', '==', sid()), F.where('role', '==', role)), s => { S_hrStaff[role[0]] = list(s); });
     } else hrBaseUnsubs.push(snap(sdoc('staffPay', uid()), d => { S_hrMine = d.exists() ? d.data() : {}; softRender(); }, onErr));
   }
@@ -4070,7 +4091,7 @@ function subDays() {
 }
 function hrEntries() {
   const r = hrRange(), n = nowIn(hrTz()), at = autoType();
-  const auto = at ? HR.timetableHours({ timetable: S.timetable, courses: S.courses, subs: subDays(), from: r.from, to: r.to, nowDay: n.day, nowTime: n.time, typeId: at.id }) : [];
+  const auto = at ? HR.timetableHours({ timetable: isHrPerson() && S_hrTT ? S_hrTT : S.timetable, courses: S.courses, subs: subDays(), from: r.from, to: r.to, nowDay: n.day, nowTime: n.time, typeId: at.id }) : [];
   let all = HR.mergeEntries(auto, S_hrHours).filter(e => e.date >= r.from && e.date <= r.to);
   if (!hoursMgr()) all = all.filter(e => e.staffId === uid());
   return all;
