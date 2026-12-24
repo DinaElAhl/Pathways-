@@ -6,7 +6,16 @@ import * as Q from './quiz.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
-const CFG = window.ROOTS_CONFIG || {};
+const CFG0 = window.ROOTS_CONFIG || {};
+/* Room for many schools on the free plan: a large school can have its own free Firebase project (its own 50,000 reads
+   a day). config.js lists them under `schools`, each with a short key; the school's members open
+   app.pathwayslearn.com/?s=KEY once and this browser remembers it. Everyone else uses the main project. */
+const SPACE = (() => {
+  let k = '';
+  try { const q = new URLSearchParams(location.search).get('s'); if (q !== null) { k = q.trim().toLowerCase(); if (k && CFG0.schools && CFG0.schools[k]) localStorage.setItem('roots-space', k); else localStorage.removeItem('roots-space'); } else k = localStorage.getItem('roots-space') || ''; } catch (e) {}
+  return CFG0.schools && CFG0.schools[k] ? k : '';
+})();
+const CFG = SPACE ? { ...CFG0, firebase: CFG0.schools[SPACE].firebase, spaceName: CFG0.schools[SPACE].name || '' } : CFG0;
 const configured = CFG.firebase && CFG.firebase.apiKey && !String(CFG.firebase.apiKey).startsWith('PASTE');
 const DEFAULT_GRADES = ['KG1', 'KG2', ...Array.from({ length: 12 }, (_, i) => 'Grade ' + (i + 1))];
 const DEFAULT_CLASSES = ['A', 'B', 'C', 'D'];
@@ -256,7 +265,7 @@ const tag = s => `<span class="pill ${s === 'High' || s === 'Urgent' ? 'red' : [
 const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
 const scol = name => F.collection(fb.fs, 'schools', sid(), name);
 const sdoc = (name, id) => F.doc(fb.fs, 'schools', sid(), name, id);
-const joinUrl = code => location.origin + location.pathname + '?join=' + code;
+const joinUrl = code => location.origin + location.pathname + '?join=' + code + (SPACE ? '&s=' + SPACE : '');
 function pagesFor() {
   let p;
   if (isAdmin()) p = ['home', 'dashboard', 'courses', 'gradebook', 'attendance', 'timetable', 'recordings', 'offices', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
@@ -416,7 +425,7 @@ function authScreen() {
   const msg = flash ? `<div class="notice">${esc(flash)}</div>` : '';
   if (authState === 'signedOut') {
     if (authMode === 'signup') return `<h2>${t('signUp')}</h2>${msg}${SSO.google || SSO.microsoft ? `<p class="hint">${L('Staff and older students can create their account with Google or Microsoft, then choose their school.', 'يمكن للمعلمين والطلاب الأكبر سناً إنشاء الحساب بحساب Google أو Microsoft ثم اختيار المدرسة.', 'Le personnel et les élèves plus âgés peuvent utiliser Google ou Microsoft, puis choisir leur école.')}</p>${ssoButtons()}` : ''}${schoolChoice(true)}<p><a href="#" onclick="setAuthMode('signin');return false">${t('haveAccount')}</a></p>`;
-    return `<h2>${t('signIn')}</h2>${msg}${ssoButtons()}
+    return `<h2>${t('signIn')}</h2>${SPACE ? `<p class="notice">🏫 ${esc(CFG.spaceName || SPACE)} · <a href="?s=">${L('Not your school?', 'ليست مدرستك؟', 'Pas votre école ?')}</a></p>` : ''}${msg}${ssoButtons()}
       ${formInput(L('Email or student username', 'البريد الإلكتروني أو اسم مستخدم الطالب', 'E-mail ou identifiant élève'), 'aEmail', '', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false"')}
       ${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="current-password" onkeydown="if(event.key===\'Enter\')doSignIn()"')}
       <button style="width:100%" onclick="doSignIn()">${t('signIn')}</button>
@@ -1244,6 +1253,16 @@ async function saveWordMarks() {
     : F.setDoc(sdoc('submissions', aid + '_' + studentId), { ...d, assignmentId: aid, courseId: a.courseId, studentId, studentName: st.name || '', grade: a.grade, class: a.class, dueKey: a.dueKey || dueKeyOf(a.due), text: '', link: '' }));
 }
 
+/* ---------- reminders outside the app ---------- */
+// A weekly email summary (due this week, missing, new marks) for parents and students who switch it on.
+// It is sent by a free weekly job on the Pathways team's own Google account (tools/weekly-digest.gs).
+function digestPanel() {
+  if (!['parent', 'student', 'teacher'].includes(me.role) || isUserAcct(authUser.email)) return '';
+  return `<div class="panel"><h2>📧 ${L('Weekly email', 'رسالة أسبوعية بالبريد', 'E-mail hebdomadaire')}</h2><p class="hint">${me.role === 'teacher' ? L('Every Sunday: work waiting for you to mark and students who may need a word.', 'كل أحد: الأعمال التي تنتظر التصحيح والطلاب الذين قد يحتاجون كلمة منكِ.', 'Chaque dimanche : travaux à corriger et élèves à suivre.') : L('Every Sunday: work due this week, anything missing and new marks.', 'كل أحد: الأعمال المطلوبة هذا الأسبوع وما لم يُسلَّم والدرجات الجديدة.', 'Chaque dimanche : travaux de la semaine, manquants et nouvelles notes.')} ${L('Sent to', 'تُرسل إلى', 'Envoyé à')} ${esc(authUser.email)}.</p>
+  <label class="opt"><input type="checkbox" id="acDigest" ${me.digest ? 'checked' : ''} onchange="setDigest(this.checked)"> ${L('Send me the weekly email', 'أرسلوا لي الرسالة الأسبوعية', 'M’envoyer l’e-mail hebdomadaire')}</label></div>`;
+}
+async function setDigest(on) { if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { digest: !!on }))) notify(t('saved')); }
+
 /* ---------- follow-up list and translation ---------- */
 // Translate a message or announcement in Google Translate (opens only when the reader presses it).
 const trLink = text => `<a class="hint no-print" href="https://translate.google.com/?sl=auto&tl=${lang}&op=translate&text=${encodeURIComponent(String(text || '').slice(0, 4000))}" target="_blank" rel="noopener">🌐 ${L('Translate', 'ترجمة', 'Traduire')}</a>`;
@@ -1442,7 +1461,7 @@ function account() {
     + `<div class="two"><div class="panel"><h2>${t('fullName')}</h2>${formInput(t('fullName'), 'acName', me.name, 'text', 'maxlength="100"')}<button onclick="saveName()">${t('changeName')}</button>
     <p class="hint">${esc(school ? school.name : '')} · ${t('role')}: ${esc(roleLabel(me.role))}${me.grade ? ' · ' + esc(me.grade) + ' · ' + esc(me.class) : ''}</p></div>
     <div class="panel"><h2>${t('password')}</h2>${isUserAcct(authUser.email) ? `${formInput(L('New password', 'كلمة مرور جديدة', 'Nouveau mot de passe'), 'acPass', '', 'password', 'autocomplete="new-password" minlength="6"')}<button class="secondary" onclick="changePass()">${L('Change password', 'تغيير كلمة المرور', 'Changer le mot de passe')}</button>` : `<button class="secondary" onclick="accountReset()">${t('sendReset')}</button>`}<div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
-    ${themePicker()}${addrPicker(true)}
+    ${themePicker()}${addrPicker(true)}${digestPanel()}
     <p class="hint">${L('Keep medical details and safeguarding cases out of messages and comments here, and use your official channels for those.', 'لا تكتبي بيانات طبية أو حالات حماية الطفل في الرسائل والتعليقات هنا، واستخدمي القنوات الرسمية لذلك.', 'Ne notez ni données médicales ni cas de protection de l’enfance dans les messages et commentaires ; utilisez les canaux officiels.')}</p>`;
 }
 async function saveName() { const n = val('acName').trim(); if (!n) return notify(t('nameReq')); if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { name: n.slice(0, 100) }))) notify(t('saved')); }
@@ -2250,7 +2269,7 @@ function courseFeedIcs(c) {
   const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   (S.assignments || []).filter(a => a.courseId === c.id && a.due && a.due >= from && a.published !== false).forEach(a => {
     const d = a.due.replace(/-/g, ''), n = new Date(a.due + 'T12:00:00'); n.setDate(n.getDate() + 1);
-    lines.push('BEGIN:VEVENT', 'UID:due-' + a.id + '@pathways-lms', 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + ymd(n).replace(/-/g, ''), 'SUMMARY:' + clean(L('Due', 'تسليم', 'À rendre') + ': ' + a.title + ' (' + c.title + ')'), 'DESCRIPTION:' + clean(L('Open Pathways LMS to see the work.', 'افتحي Pathways LMS لرؤية العمل.', 'Ouvrez Pathways LMS.')), 'END:VEVENT');
+    lines.push('BEGIN:VEVENT', 'UID:due-' + a.id + '@pathways-lms', 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + ymd(n).replace(/-/g, ''), 'SUMMARY:' + clean(L('Due', 'تسليم', 'À rendre') + ': ' + a.title + ' (' + c.title + ')'), 'DESCRIPTION:' + clean(L('Open Pathways LMS to see the work.', 'افتحي Pathways LMS لرؤية العمل.', 'Ouvrez Pathways LMS.')), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + clean(L('Due tomorrow', 'التسليم غداً', 'À rendre demain') + ': ' + a.title), 'TRIGGER:-PT7H', 'END:VALARM', 'END:VEVENT');
   });
   return lines.join('\r\n');
 }
@@ -3558,7 +3577,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
-  setAddr, ssoSignIn, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
+  setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,

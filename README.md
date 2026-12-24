@@ -29,3 +29,28 @@ Publish on the free plan from Cloud Shell (homework files go in as Drive links):
     git clone --depth 1 -b lms/bayaan-trial-ready https://github.com/DinaElAhl/Pathways- rl && cd rl && python3 tools/build_intl_schools.py && firebase deploy --only hosting,firestore:rules,firestore:indexes --project roots-parent-voice
 
 On the pay-as-you-go plan, set `files: true` in `public/config.js`, press Get started under Storage, and add `,storage` to the `--only` list.
+
+## Review build (Dec 2026, branch `lms/review-build`)
+
+Arabic for men and women (each person chooses), accessibility (keyboard, screen readers, focus, contrast), Google and
+Microsoft sign-in (off until switched on), quiz types (true/false, short answer with other accepted answers, matching,
+ordering), explanations, own order per student, tries, time limits, a question bank and a question report, parent
+consent, deleting a person's data, closing a school, an activity log, a Help page, course copy, release dates,
+"opens after", certificates, a follow-up list, translate links, recorded recitation with word-by-word marking, class
+questions and discussion, a weekly email, due-work alerts in linked calendars, and room for big schools.
+
+Publish (Cloud Shell): same as above with `-b lms/review-build`, `--only hosting,firestore:rules,firestore:indexes`.
+
+### Sign in with Google or Microsoft
+1. Firebase console → Authentication → Sign-in method → add **Google** (free). Then set `sso.google: true` in `public/config.js`.
+2. For **Microsoft**: register an app in Microsoft Entra (free) with the redirect URL Firebase shows, add the
+   **Microsoft** provider with its ID and secret, then set `sso.microsoft: true`.
+
+### Room for many schools on the free plan
+Each large school can have its own free Firebase project: see `tools/deploy-school-project.sh`, then add the
+project's web config to `schools` in `public/config.js`. Members open `app.pathwayslearn.com/?s=KEY` once.
+
+### Weekly email (free)
+`tools/digest/` is a Google Apps Script for the owner's Google account: paste `Code.gs` and `appsscript.json`
+into a new project at script.google.com and run `setup()`. It emails, every Sunday, only the people who switched on
+"Send me the weekly email" in My account (about 90 a week on a free Gmail account).

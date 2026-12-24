@@ -554,7 +554,8 @@ service cloud.firestore {
         );
 
       allow update: if signedIn() && (
-           (request.auth.uid == userId && changed().hasOnly(['name','children','studentCode','theme','addr','seen'])
+           (request.auth.uid == userId && changed().hasOnly(['name','children','studentCode','theme','addr','seen','digest'])
+             && (!changed().hasAny(['digest']) || request.resource.data.digest is bool)
              && (!changed().hasAny(['seen']) || (request.resource.data.seen is string && request.resource.data.seen.size() == 10))
              && (!changed().hasAny(['theme']) || request.resource.data.theme in ['roots','ocean','sunset','lavender','calm','contrast'])
              && (!changed().hasAny(['addr']) || request.resource.data.addr in ['m','f'])

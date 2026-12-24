@@ -7,6 +7,9 @@ window.ROOTS_CONFIG = {
   // Sign in with Google or Microsoft. Turn each on after its sign-in method is switched on in the Firebase console
   // (Authentication > Sign-in method). Microsoft also needs an app registered in Microsoft Entra (free).
   sso: { google: false, microsoft: false },
+  // Large schools with their own free Firebase project, opened at app.pathwayslearn.com/?s=KEY (see README):
+  // schools: { bayaan: { name: 'Bayaan Academy', firebase: { apiKey: '…', authDomain: '…', projectId: '…', storageBucket: '…', messagingSenderId: '…', appId: '…' } } },
+  schools: {},
   firebase: {
     apiKey: "AIzaSyByBv4BVs_kgE3MUUNcbGY8JX4wT7ELMzQ",
     authDomain: "roots-parent-voice.firebaseapp.com",
