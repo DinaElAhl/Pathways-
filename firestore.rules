@@ -281,8 +281,17 @@ service cloud.firestore {
              && request.resource.data.text == '' && request.resource.data.link == '' && str(request.resource.data.studentName, 120)
              && get(/databases/$(database)/documents/users/$(request.resource.data.studentId)).data.schoolId == schoolId;
         allow update: if (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'submitted'
-              && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file'])
+              && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file','timeUsed'])
               && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
+          // another try at a quiz that allows more than one: back to 'retake', then handed in again
+          || (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'marked'
+              && changed().hasOnly(['status','score','attempt','answers','submittedOn'])
+              && request.resource.data.status == 'retake' && request.resource.data.score == null
+              && request.resource.data.attempt == resource.data.get('attempt', 1) + 1
+              && request.resource.data.attempt <= get(/databases/$(database)/documents/schools/$(schoolId)/assignments/$(resource.data.assignmentId)).data.get('attempts', 1))
+          || (isStudent(schoolId) && resource.data.studentId == request.auth.uid && resource.data.status == 'retake'
+              && changed().hasOnly(['text','link','answers','submittedOn','submittedAt','file','status','timeUsed'])
+              && request.resource.data.status == 'submitted' && str(request.resource.data.text, 8000) && str(request.resource.data.link, 500))
           || (changed().hasOnly(['score','feedback','status','markedBy','markedAt','rubric','exception','extraGoal'])
               && request.resource.data.courseId == resource.data.courseId && teacherMark(request.resource.data, subId));
         // Undo an excuse: the teacher removes the placeholder so the student can hand in again.

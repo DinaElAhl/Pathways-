@@ -2,6 +2,7 @@ import * as F from './fb.js';
 import * as G from './grading.js';
 import { toMasc, toFem } from './arabic.js';
 import * as A11Y from './a11y.js';
+import * as Q from './quiz.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -1431,6 +1432,7 @@ function subStatus(a, sub) {
   if (!sub) return isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('To do', 'مطلوب', 'À faire')}</span>`;
   if (sub.status === 'excused') return `<span class="pill">${L('Excused', 'معذور', 'Excusé')}</span>`;
   if (sub.status === 'marked') return `<span class="pill">${sub.score}/${a.points || 0}${sub.exception ? ' ✱' : ''}</span>`;
+  if (sub.status === 'retake') return `<span class="pill gold">${L('Trying again', 'محاولة جديدة', 'Nouvel essai')}</span>`;
   return `<span class="pill">${L('Submitted', 'تم التسليم', 'Rendu')}</span>`;
 }
 function showAssign(id) {
@@ -1459,7 +1461,9 @@ function parseQuiz(text) {
 function quizToText(questions, key) {
   return (questions || []).map((q, i) => 'Q: ' + q.q + '\n' + (q.options && q.options.length ? q.options.map((o, j) => (key && key[i] === j ? '* ' : '- ') + o).join('\n') : 'A: ' + ((key && key[i]) || ''))).join('\n\n');
 }
+let editingAssign = null;
 function editAssign(id, type) {
+  editingAssign = id;
   const a = id === 'new' ? { type } : (S.assignments.find(x => x.id === id) || {});
   const quiz = a.type === 'quiz';
   modal(`<h2>${quiz ? L('Quiz', 'اختبار', 'Quiz') : L('Assignment', 'تكليف', 'Devoir')}</h2>
@@ -1477,20 +1481,21 @@ async function saveAssign(id, type) {
   const c = S.courses.find(x => x.id === openCourse);
   const title = val('aTitle').trim(); if (!title) return notify(t('titleReq'));
   const d = { courseId: c.id, grade: c.grade, class: c.class, type, title: title.slice(0, 160), unit: val('aUnit').trim().slice(0, 80), instructions: val('aInstr').slice(0, 8000), due: val('aDue'), dueKey: dueKeyOf(val('aDue')), points: Math.max(0, Math.min(1000, Number(val('aPts')) || 0)), category: G.CATS.includes(val('aCat')) ? val('aCat') : G.catOf({ type }), published: val('aPub') === 'yes', skill: val('aSkill').slice(0, 80), rubric: type === 'quiz' ? [] : parseRubric(val('aRubric')), versions: type === 'quiz' ? {} : { support: val('aSupport').slice(0, 8000), extension: val('aExtend').slice(0, 8000) }, updatedBy: uid(), updatedAt: F.serverTimestamp() };
-  let key = null;
+  let key = null, why = null;
   if (type === 'quiz') {
     const pq = readQuizBuilder();
     if (!pq.questions.length) return notify(L('Add at least one question.', 'أضيفي سؤالاً واحداً على الأقل.', 'Ajoutez au moins une question.'));
     if (pq.key.some(k => k === null || k === undefined || k === '')) return notify(L('Tick the right answer for every question, and fill in the answer for short questions.', 'حدّدي الإجابة الصحيحة لكل سؤال، واكتبي إجابة الأسئلة القصيرة.', 'Cochez la bonne réponse de chaque question.'));
-    d.questions = pq.questions; key = pq.key;
+    d.questions = pq.questions; key = pq.key; why = pq.why;
+    d.shuffle = val('aShuf') === 'yes'; d.attempts = Math.max(1, Math.min(5, Number(val('aTries')) || 1)); d.timeLimit = Math.max(0, Math.min(300, Math.round(Number(val('aTime')) || 0)));
   } else d.questions = [];
   closeModal();
   await guard(async () => {
     let aid = id;
     if (id === 'new') { const ref = await F.addDoc(scol('assignments'), { ...d, createdBy: uid(), createdAt: F.serverTimestamp() }); aid = ref.id; }
     else await F.updateDoc(sdoc('assignments', id), d);
-    if (key) keyCache[aid] = { answers: key };
-    if (key) await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', aid), { courseId: c.id, answers: key.map(k => typeof k === 'number' ? k : String(k).slice(0, 200)), updatedBy: uid(), updatedAt: F.serverTimestamp() });
+    if (key) keyCache[aid] = { answers: key, why: why || [] };
+    if (key) await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'answerKeys', aid), { courseId: c.id, answers: key.map(k => typeof k === 'number' ? k : String(k).slice(0, 200)), why: (why || []).map(w => String(w || '').slice(0, 300)), updatedBy: uid(), updatedAt: F.serverTimestamp() });
   });
 }
 function deleteAssign(id) { closeModal(); ask(L('Delete this assignment? Submissions stay in the gradebook export.', 'حذف هذا التكليف؟', 'Supprimer ce devoir ?'), async () => { if (await guard(() => F.deleteDoc(sdoc('assignments', id)))) { openAssign = null; render(); } }); }
@@ -1500,36 +1505,44 @@ function assignView(c, editable) {
     <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}</div>
     ${isStudent() ? (myInstructions(a) ? `<p>${esc(myInstructions(a)).replace(/\n/g, '<br>')}</p>` : '') : versionsView(a)}${appsBlock(urlsIn(isStudent() ? myInstructions(a) : a.instructions))}</div><div style="height:14px"></div>`;
   if (isStudent()) return head + studentAnswer(a);
-  if (canTeach()) return head + markingView(c, a, editable);
+  if (canTeach()) return head + markingView(c, a, editable) + quizReport(a);
   return head;
 }
 function studentAnswer(a) {
   const sub = subFor(a.id, uid());
   const rv = rubricView(a, sub);
-  const locked = sub && sub.status !== 'submitted';
+  const locked = sub && sub.status !== 'submitted' && sub.status !== 'retake';
   if (sub && sub.status === 'excused') return `<div class="panel"><div class="notice">${L('Your teacher excused you from this work. It does not count in your mark.', 'أعذرك معلمك من هذا العمل، ولا يُحتسب في درجتك.', 'Votre enseignant vous a excusé de ce travail. Il ne compte pas dans votre note.')}</div></div>`;
   const ans = (sub && sub.answers) || {};
   let form = '';
-  if (a.type === 'quiz') form = (a.questions || []).map((q, i) => `<div class="qbox"><strong>${i + 1}. ${esc(q.q)}</strong>${q.options && q.options.length
-    ? q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${String(ans[i]) === String(j) ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(o)}</label>`).join('')
-    : `<input id="q${i}" value="${esc(ans[i] || '')}" ${locked ? 'disabled' : ''}>`}</div>`).join('');
+  if (a.type === 'quiz') {
+    const gate = quizGate(a, sub, locked); if (gate !== null) return `<div class="panel">${gate}</div>`;
+    form = quizForm(a, ans, locked) + quizTimer(a, sub, locked);
+  }
   else form = formArea(L('Your answer', 'إجابتك', 'Votre réponse'), 'sText', sub ? sub.text : '') + formInput(L('Link to your work (Drive, Docs, video…)', 'رابط عملك (درايف، مستند، فيديو…)', 'Lien vers votre travail'), 'sLink', sub ? sub.link : '', 'url')
     + (FILES ? `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 10 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ١٠ ميجابايت)', 'Joindre un fichier (photo, PDF… 10 Mo max)')}</label>${sub && sub.file ? `<p class="hint">📎 <a href="#" onclick="openFile('${esc(sub.file.path)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div>` : `<div class="field"><label for="sFile">${L('Attach a file (photo, PDF, Word… up to 5 MB)', 'إرفاق ملف (صورة، PDF، وورد… حتى ٥ ميجابايت)', 'Joindre un fichier (5 Mo max)')}</label>${sub && sub.file && sub.file.dbId ? `<p class="hint">📎 <a href="#" onclick="openDbFile('${esc(sub.file.dbId)}');return false">${esc(sub.file.name)}</a></p>` : ''}${locked ? '' : '<input id="sFile" type="file">'}</div><p class="hint">${L('Bigger files, like videos: put them in Google Drive or OneDrive, share with your teacher and paste the link above.', 'لتسليم صورة أو ملف، ارفعيه على جوجل درايف أو ون درايف وشاركيه مع المعلم ثم ضعي الرابط في الأعلى.', 'Pour rendre une photo ou un fichier, partagez-le depuis Google Drive ou OneDrive et collez le lien ci-dessus.')}</p>`);
   return `<div class="panel">${sub ? `<div class="notice">${sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 0}</b>${sub.exception ? ' ✱' : ''}${sub.extraGoal === true ? ` · ⭐ ${L('Extra goal met', 'تحقّق الهدف الإضافي', 'Objectif en plus atteint')}` : ''}${sub.feedback ? ' — ' + esc(sub.feedback) : ''}` : (a.type === 'quiz' ? L('Submitted. Your mark shows here as soon as your teacher opens the class.', 'تم التسليم. ستظهر درجتك هنا بمجرد أن يفتح معلمك الفصل.', 'Rendu. Votre note s’affiche dès que l’enseignant ouvre le cours.') : L('Submitted. You can still change it until your teacher marks it.', 'تم التسليم. يمكنك التعديل حتى يصحّح المعلم.', 'Rendu. Modifiable jusqu’à la correction.'))}</div>` : ''}
-  ${rv}${form}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
+  ${rv}${form}${a.type === 'quiz' && locked && sub && sub.status === 'marked' && (sub.attempt || 1) < (a.attempts || 1) ? `<p class="hint">${L('Try', 'المحاولة', 'Essai')} ${sub.attempt || 1} / ${a.attempts}</p><button onclick="retryQuiz('${esc(a.id)}')">↻ ${L('Try again', 'حاولي مرة أخرى', 'Réessayer')}</button>` : ''}${locked ? '' : `<button onclick="submitWork('${esc(a.id)}')">${sub ? L('Update submission', 'تحديث التسليم', 'Mettre à jour') : L('Submit', 'تسليم', 'Rendre')}</button>`}</div>`;
 }
 async function openFile(path) {
   try { window.open(await F.getDownloadURL(F.sref(fb.st, path)), '_blank', 'noopener'); }
   catch (e) { notify(L('This file could not be opened.', 'تعذّر فتح الملف.', 'Impossible d’ouvrir ce fichier.')); }
 }
-async function submitWork(aid) {
+async function submitWork(aid, auto) {
   const a = S.assignments.find(x => x.id === aid);
+  if (a && a.type === 'quiz' && !auto && a.timeLimit && quizLeft(a) <= 0) auto = true;
   const id = aid + '_' + uid(), existing = subFor(aid, uid());
   const d = { text: '', link: '', answers: {}, submittedOn: today(), submittedAt: F.serverTimestamp() };
-  if (a.type === 'quiz') (a.questions || []).forEach((q, i) => {
-    if (q.options && q.options.length) { const r = document.querySelector(`input[name="q${i}"]:checked`); d.answers[i] = r ? Number(r.value) : -1; }
-    else d.answers[i] = val('q' + i).slice(0, 200);
-  });
+  if (a.type === 'quiz') {
+    (a.questions || []).forEach((q, i) => {
+      const kind = Q.kindOf(q);
+      if (kind === 'mc') { const r = document.querySelector(`input[name="q${i}"]:checked`); d.answers[i] = r ? Number(r.value) : -1; }
+      else if (kind === 'short') d.answers[i] = val('q' + i).slice(0, 200);
+      else { const n = kind === 'match' ? (q.left || []).length : (q.options || []).length; d.answers[i] = Array.from({ length: n }, (_, j) => { const v = val(`q${i}_${j}`); return v === '' ? '-1' : v; }).join(','); }
+    });
+    const st = quizStart(a.id); if (a.timeLimit && st) d.timeUsed = Math.max(1, Math.round((Date.now() - st) / 60000));
+    stopQuizTimer();
+  }
   else {
     d.text = val('sText').slice(0, 8000); const l = val('sLink').trim(); d.link = safeUrl(l) ? l.slice(0, 500) : '';
     const fe = FILES && document.getElementById('sFile'), f = fe && fe.files && fe.files[0];
@@ -1543,29 +1556,85 @@ async function submitWork(aid) {
     const de = !FILES && document.getElementById('sFile'), df = de && de.files && de.files[0];
     if (df) { const r = await uploadDbFile(df, 'private'); if (!r) return; d.file = { name: r.name, dbId: r.id, size: r.size }; }
   }
+  if (existing && existing.status === 'retake') d.status = 'submitted';
   const ok = await guard(() => existing ? F.updateDoc(sdoc('submissions', id), d)
     : F.setDoc(sdoc('submissions', id), { ...d, dueKey: a.dueKey || dueKeyOf(a.due), assignmentId: aid, courseId: a.courseId, studentId: uid(), studentName: me.name || '', grade: me.grade, class: me.class, status: 'submitted', score: null, feedback: '' }));
-  if (ok) notify(L('Submitted ✓', 'تم التسليم ✓', 'Rendu ✓'));
+  if (ok) notify(auto ? L('Time is up. Your answers were handed in ✓', 'انتهى الوقت، وسُلّمت إجاباتك ✓', 'Temps écoulé. Vos réponses ont été rendues ✓') : L('Submitted ✓', 'تم التسليم ✓', 'Rendu ✓'));
 }
-function autoScore(a, sub, key) {
-  if (!key || !key.answers) return null;
-  let right = 0; const n = (a.questions || []).length || 1;
-  (a.questions || []).forEach((q, i) => {
-    const k = key.answers[i], g = sub.answers ? sub.answers[i] : undefined;
-    if (q.options && q.options.length ? Number(g) === Number(k) : String(g || '').trim().toLowerCase() === String(k || '').trim().toLowerCase()) right++;
-  });
-  return Math.round(right / n * (a.points || 0) * 10) / 10;
+/* ---------- quiz screens for students: question types, order, time limit, tries ---------- */
+function quizForm(a, ans, locked) {
+  const qs = a.questions || [], ord = a.shuffle ? Q.order(qs.length, uid() + a.id) : qs.map((_, i) => i);
+  return ord.map((i, pos) => {
+    const q = qs[i], kind = Q.kindOf(q), dis = locked ? 'disabled' : '';
+    let body;
+    if (kind === 'mc') { const oo = a.shuffle && q.options.length > 2 ? Q.order(q.options.length, uid() + a.id + i) : q.options.map((_, j) => j); body = oo.map(j => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${String(ans[i]) === String(j) ? 'checked' : ''} ${dis}> ${esc(q.options[j])}</label>`).join(''); }
+    else if (kind === 'short') body = `<input id="q${i}" aria-label="${L('Your answer', 'إجابتك', 'Votre réponse')}" value="${esc(ans[i] || '')}" ${dis}>`;
+    else {
+      const got = String(ans[i] ?? '').split(','), rows = kind === 'match' ? (q.left || []) : q.options.map((_, j) => L('Position', 'الترتيب', 'Position') + ' ' + (j + 1));
+      body = rows.map((lab, j) => `<div class="formgrid qrow"><label for="q${i}_${j}">${esc(lab)}</label><select id="q${i}_${j}" ${dis}><option value="">${L('choose…', 'اختاري…', 'choisir…')}</option>${q.options.map((o, oi) => `<option value="${oi}" ${got[j] === String(oi) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`).join('');
+    }
+    return `<div class="qbox" role="group" aria-label="${L('Question', 'السؤال', 'Question')} ${pos + 1}"><strong>${pos + 1}. ${esc(q.q)}</strong>${body}</div>`;
+  }).join('');
+}
+const QKEY = aid => 'roots-quiz-start-' + aid + '-' + (uid() || '');
+const quizStart = aid => { try { return Number(localStorage.getItem(QKEY(aid))) || 0; } catch (e) { return 0; } };
+const quizLeft = a => { const st = quizStart(a.id); return st ? a.timeLimit * 60000 - (Date.now() - st) : a.timeLimit * 60000; };
+// With a time limit, the quiz opens only when the student presses Start; then a clock runs and hands it in at zero.
+function quizGate(a, sub, locked) {
+  if (!a.timeLimit || locked || quizStart(a.id)) return null;
+  return `<p>${L('This quiz has a time limit of', 'لهذا الاختبار وقت محدد:', 'Ce quiz dure')} <b>${a.timeLimit} ${L('minutes', 'دقيقة', 'minutes')}</b>. ${L('The clock starts when you press Start, and your answers are handed in when time is up.', 'يبدأ الوقت عند الضغط على «ابدئي»، وتُسلَّم إجاباتك عند انتهائه.', 'Le chrono démarre quand vous appuyez sur Commencer.')}</p><button onclick="startQuiz('${esc(a.id)}')">▶ ${L('Start', 'ابدئي', 'Commencer')}</button>`;
+}
+function startQuiz(aid) { try { localStorage.setItem(QKEY(aid), String(Date.now())); } catch (e) {} render(); }
+let quizTick = null;
+function stopQuizTimer() { if (quizTick) { clearInterval(quizTick); quizTick = null; } }
+function quizTimer(a, sub, locked) {
+  if (!a.timeLimit || locked || !quizStart(a.id)) return '';
+  stopQuizTimer();
+  quizTick = setInterval(() => {
+    const el = document.getElementById('qClock'), left = quizLeft(a);
+    if (!el || openAssign !== a.id) { stopQuizTimer(); return; }
+    if (left <= 0) { stopQuizTimer(); submitWork(a.id, true); return; }
+    const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000); el.textContent = m + ':' + String(s).padStart(2, '0');
+    if (left < 60000) el.parentElement.classList.add('warnclock');
+  }, 1000);
+  const left = Math.max(0, quizLeft(a));
+  return `<div class="notice" role="timer" aria-live="off">⏱ ${L('Time left', 'الوقت المتبقي', 'Temps restant')}: <b id="qClock">${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}</b></div>`;
+}
+async function retryQuiz(aid) {
+  const a = S.assignments.find(x => x.id === aid), sub = subFor(aid, uid()); if (!a || !sub) return;
+  try { localStorage.removeItem(QKEY(aid)); } catch (e) {}
+  await guard(() => F.updateDoc(sdoc('submissions', sub.id), { status: 'retake', score: null, attempt: (sub.attempt || 1) + 1, answers: {}, submittedOn: '' }));
+}
+// Which questions the class found hardest, from the answers handed in.
+function quizReport(a) {
+  if (a.type !== 'quiz' || !S_key) return '';
+  const subs = S.subs.filter(x => x.assignmentId === a.id && x.answers && x.status !== 'excused' && x.status !== 'retake');
+  if (!subs.length) return '';
+  const st = Q.itemStats(a.questions, subs, S_key);
+  const rows = (a.questions || []).map((q, i) => ({ q, i, ...st[i] })).sort((x, y) => (x.pct ?? 101) - (y.pct ?? 101));
+  const bar = p => `<span class="bar" role="img" aria-label="${p}%"><i style="width:${p}%;background:${p < 50 ? 'var(--rcoral)' : p < 75 ? '#d9a400' : 'var(--rgreen)'}"></i></span>`;
+  return `<div style="height:14px"></div><div class="panel"><h2>${L('Question report', 'تقرير الأسئلة', 'Rapport par question')}</h2><p class="hint">${L('Hardest first. A question most students missed may need reteaching, or its wording or answer may need checking.', 'الأصعب أولاً. السؤال الذي أخطأ فيه معظم الطلاب قد يحتاج إلى إعادة شرح، أو مراجعة صياغته أو إجابته.', 'Les plus difficiles d’abord.')}</p>
+  <div class="scroll"><table><thead><tr><th>#</th><th>${L('Question', 'السؤال', 'Question')}</th><th>${L('Right', 'صحيح', 'Juste')}</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.i + 1}</td><td>${esc(String(r.q.q).slice(0, 120))}</td><td>${r.pct === null ? '—' : `${bar(r.pct)} <b>${r.pct}%</b> <span class="hint">(${r.n})</span>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function autoScore(a, sub, key) { return Q.score(a.questions, sub.answers, key, a.points); }
+// Marking feedback: the teacher's own words, then the explanation for each question the student got wrong.
+function autoFeedback(a, sub, key) {
+  const why = Q.whyText(a.questions, sub.answers, key, L('Q', 'س', 'Q'));
+  const own = String(sub.feedback || '').split(' ⟡ ')[0];
+  return why ? (own ? own + ' ⟡ ' : '') + why : own;
 }
 // What each student picked, question by question, with ✓ or ✗ against the answer key.
 function quizAnswers(a, sub, key) {
   const qs = a.questions || []; if (!qs.length) return '';
   const k = key && key.answers ? key.answers : null;
   const rows = qs.map((q, i) => {
-    const g = sub.answers ? sub.answers[i] : undefined, mc = q.options && q.options.length;
-    const picked = mc ? (Number(g) >= 0 && q.options[Number(g)] !== undefined ? q.options[Number(g)] : '—') : (String(g || '').trim() || '—');
-    const right = k ? (mc ? Number(g) === Number(k[i]) : String(g || '').trim().toLowerCase() === String(k[i] || '').trim().toLowerCase()) : null;
-    const want = k && !right ? ` <span class="muted">(${L('answer', 'الإجابة', 'réponse')}: ${esc(mc ? (q.options[Number(k[i])] ?? '') : String(k[i] ?? ''))})</span>` : '';
-    return `<div class="qans">${right === null ? '' : right ? '✅' : '❌'} ${i + 1}. ${esc(String(picked).slice(0, 120))}${want}</div>`;
+    const g = sub.answers ? sub.answers[i] : undefined, kind = Q.kindOf(q);
+    const seq = v => String(v ?? '').split(',').filter(x => x !== '').map(x => q.options[Number(x)] ?? '?');
+    const show = v => kind === 'mc' ? (Number(v) >= 0 && q.options[Number(v)] !== undefined ? q.options[Number(v)] : '—') : kind === 'short' ? (String(v || '').trim() || '—')
+      : kind === 'match' ? (q.left || []).map((l, j) => l + ' → ' + (seq(v)[j] || '—')).join('; ') : (seq(v).join(' → ') || '—');
+    const cr = k ? Q.credit(q, g, k[i]) : null, right = cr === null ? null : cr === 1;
+    const want = k && !right ? ` <span class="muted">(${L('answer', 'الإجابة', 'réponse')}: ${esc(kind === 'short' ? String(k[i] ?? '').split('|')[0] : show(k[i]))})</span>` : '';
+    return `<div class="qans">${right === null ? '' : right ? '✅' : cr > 0 ? '◐' : '❌'} ${i + 1}. ${esc(String(show(g)).slice(0, 160))}${want}</div>`;
   }).join('');
   return `<details class="qanswers"><summary>${L('See answers', 'عرض الإجابات', 'Voir les réponses')}</summary>${rows}</details>`;
 }
@@ -1648,7 +1717,7 @@ async function autoMarkQuizzes() {
     const c = S.courses.find(y => y.id === a.courseId); if (!c || !canEditCourse(c)) continue;
     autoMarking.add(sub.id);
     const key = await quizKey(a.id); if (!key) { autoMarking.delete(sub.id); continue; }
-    try { await F.updateDoc(sdoc('submissions', sub.id), { score: autoScore(a, sub, key), feedback: sub.feedback || '', status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }); }
+    try { await F.updateDoc(sdoc('submissions', sub.id), { score: autoScore(a, sub, key), feedback: autoFeedback(a, sub, key).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }); }
     catch (e) { console.warn('auto-mark', e); }
   }
 }
@@ -1656,7 +1725,7 @@ async function markAllQuiz(aid) {
   const a = S.assignments.find(x => x.id === aid);
   if (!S_key) return notify(L('Answer key not loaded yet — try again in a moment.', 'لم يتم تحميل مفتاح الإجابة بعد.', 'Corrigé pas encore chargé.'));
   const subs = S.subs.filter(x => x.assignmentId === aid && x.status !== 'marked');
-  for (const sub of subs) await guard(() => F.updateDoc(sdoc('submissions', sub.id), { score: autoScore(a, sub, S_key), feedback: sub.feedback || '', status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }));
+  for (const sub of subs) await guard(() => F.updateDoc(sdoc('submissions', sub.id), { score: autoScore(a, sub, S_key), feedback: autoFeedback(a, sub, S_key).slice(0, 1000), status: 'marked', markedBy: uid(), markedAt: F.serverTimestamp() }));
   notify(`${subs.length} ${L('marked', 'تم تصحيحها', 'corrigés')}`);
 }
 
@@ -1974,7 +2043,7 @@ function courseGrades(c) {
 }
 function todoList() {
   if (isStudent()) {
-    const items = S.assignments.filter(a => !S.subs.find(x => x.assignmentId === a.id)).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 7);
+    const items = S.assignments.filter(a => { const x = S.subs.find(y => y.assignmentId === a.id); return !x || x.status === 'retake'; }).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 7);
     return items.map(a => { const c = S.courses.find(x => x.id === a.courseId) || {}; return `<div class="todo" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><span class="dot" style="background:${courseColor(c)}"></span><div class="grow"><strong>${esc(a.title)}</strong><div class="hint">${esc(c.title || '')} · ${fmtDate(a.due)}</div></div>${isLate(a) ? `<span class="pill red">${L('Missing', 'لم يُسلَّم', 'Manquant')}</span>` : `<span class="pill gold">${L('To do', 'مطلوب', 'À faire')}</span>`}</div>`; }).join('');
   }
   if (isTeacher()) {
@@ -2096,32 +2165,91 @@ async function downloadLessonPptx(id) {
 }
 /* ---------- quiz builder and tailored versions (E² Pillar 2) ---------- */
 function quizBuilder(a) {
-  const key = (a.id && S_key && S_key.answers) || [];
+  const key = (a.id && S_key && S_key.answers) || [], why = (a.id && S_key && S_key.why) || [];
   const qs = (a.questions || []).length ? a.questions : [{ q: '', options: ['', ''] }];
-  return `<div class="field"><label>${L('Questions', 'الأسئلة', 'Questions')}</label><div id="qb">${qs.map((q, i) => qCard(q, key[i])).join('')}</div>
-  <div class="row"><button type="button" class="secondary" onclick="qbAdd('mc')">+ ${L('Multiple choice', 'اختيار من متعدد', 'QCM')}</button><button type="button" class="secondary" onclick="qbAdd('short')">+ ${L('Short answer', 'إجابة قصيرة', 'Réponse courte')}</button><button type="button" class="secondary" onclick="openAI('quiz')">✨ ${L('Questions with AI', 'أسئلة بالذكاء الاصطناعي', 'Questions avec l’IA')}</button></div><div id="aiBoxquiz"></div>
-  <span class="hint">${L('Tick the right answer. Pathways marks each hand-in from these answers as soon as you or the school admin open the class, and the student then sees the mark.', 'حدّد الإجابة الصحيحة. يصحّح Pathways كل تسليم من هذه الإجابات بمجرد أن تفتح أنت أو إدارة المدرسة الفصل، ثم يرى الطالب درجته.', 'Cochez la bonne réponse. Pathways corrige chaque rendu dès que vous ouvrez le cours ; l’élève voit alors sa note.')}</span></div>`;
+  const add = (k, en, ar, fr) => `<button type="button" class="secondary" onclick="qbAdd('${k}')">+ ${L(en, ar, fr)}</button>`;
+  return `<div class="field"><label>${L('Questions', 'الأسئلة', 'Questions')}</label><div id="qb">${qs.map((q, i) => qCard(q, key[i], why[i])).join('')}</div>
+  <div class="row" style="flex-wrap:wrap">${add('mc', 'Multiple choice', 'اختيار من متعدد', 'QCM')}${add('tf', 'True or false', 'صح أو خطأ', 'Vrai ou faux')}${add('short', 'Short answer or fill the blank', 'إجابة قصيرة أو أكملي الفراغ', 'Réponse courte ou texte à trous')}${add('match', 'Matching', 'توصيل', 'Association')}${add('order', 'Put in order', 'ترتيب', 'Mettre en ordre')}<button type="button" class="secondary" onclick="openBank()">📚 ${L('From my other quizzes', 'من اختباراتي الأخرى', 'De mes autres quiz')}</button><button type="button" class="secondary" onclick="openAI('quiz')">✨ ${L('Questions with AI', 'أسئلة بالذكاء الاصطناعي', 'Questions avec l’IA')}</button></div><div id="aiBoxquiz"></div>
+  <span class="hint">${L('Tick the right answer. For short answers, separate other accepted answers with |, for example Makkah|Mecca. Pathways marks each hand-in from these answers as soon as you or the school admin open the class, and the student then sees the mark and the explanations for what they missed.', 'حدّدي الإجابة الصحيحة. في الإجابة القصيرة افصلي الإجابات المقبولة الأخرى بعلامة |، مثل مكة|مكه. يصحّح Pathways كل تسليم بمجرد أن تفتحي الفصل أنتِ أو إدارة المدرسة، ثم يرى الطالب درجته وشرح ما أخطأ فيه.', 'Cochez la bonne réponse. Pour une réponse courte, séparez les autres réponses acceptées par |. Pathways corrige chaque rendu dès que vous ouvrez le cours.')}</span></div>
+  <div class="formgrid">${formSelect(L('Question order', 'ترتيب الأسئلة', 'Ordre des questions'), 'aShuf', ['no', 'yes'], a.shuffle ? 'yes' : 'no', v => v === 'yes' ? L('Different order for each student', 'ترتيب مختلف لكل طالب', 'Ordre différent par élève') : L('Same order for everyone', 'الترتيب نفسه للجميع', 'Même ordre pour tous'))}
+  ${formSelect(L('Tries allowed', 'عدد المحاولات', 'Essais permis'), 'aTries', ['1', '2', '3', '5'], String(a.attempts || 1))}
+  ${formInput(L('Time limit in minutes (0 = none)', 'الوقت بالدقائق (٠ = بلا حد)', 'Durée en minutes (0 = aucune)'), 'aTime', a.timeLimit || 0, 'number', 'min="0" max="300"')}</div>`;
 }
 let qbN = 0;
-function qCard(q, k) {
-  const n = ++qbN, short = q.options && !q.options.length;
-  const opts = short ? [] : (q.options && q.options.length ? q.options : ['', '']);
-  return `<div class="qcard" data-n="${n}" data-kind="${short ? 'short' : 'mc'}"><div class="row"><input class="qq grow" placeholder="${L('Question', 'السؤال', 'Question')}" value="${esc(q.q || '')}" maxlength="500"><button type="button" class="tablebtn secondary" onclick="this.closest('.qcard').remove()">✕</button></div>
-  ${short ? `<input class="qa" placeholder="${L('Correct answer', 'الإجابة الصحيحة', 'Bonne réponse')}" value="${esc(k == null ? '' : String(k))}" maxlength="200">`
-    : `<div class="qopts">${opts.map((o, j) => qOpt(n, o, k === j)).join('')}</div><button type="button" class="tablebtn secondary" onclick="qbOpt(this)">+ ${L('Option', 'خيار', 'Option')}</button>`}</div>`;
+function qCard(q, k, why) {
+  const n = ++qbN, kind = Q.kindOf(q);
+  const del = `<button type="button" class="tablebtn secondary" aria-label="${L('Remove question', 'حذف السؤال', 'Retirer')}" onclick="this.closest('.qcard').remove()">✕</button>`;
+  const whyBox = `<input class="qwhy" placeholder="${L('Why (shown to students who miss it, optional)', 'لماذا (يظهر لمن أخطأ، اختياري)', 'Pourquoi (montré à qui se trompe, facultatif)')}" value="${esc(why || '')}" maxlength="300">`;
+  const head = `<div class="row"><span class="pill">${{ mc: L('Choice', 'اختيار', 'Choix'), short: L('Short', 'قصير', 'Court'), match: L('Matching', 'توصيل', 'Association'), order: L('Order', 'ترتيب', 'Ordre') }[kind]}</span><input class="qq grow" placeholder="${L('Question', 'السؤال', 'Question')}" aria-label="${L('Question', 'السؤال', 'Question')}" value="${esc(q.q || '')}" maxlength="500">${del}</div>`;
+  let body = '';
+  if (kind === 'short') body = `<input class="qa" placeholder="${L('Correct answer (other accepted answers after |)', 'الإجابة الصحيحة (وإجابات مقبولة أخرى بعد |)', 'Bonne réponse (autres après |)')}" value="${esc(k == null ? '' : String(k))}" maxlength="200">`;
+  else if (kind === 'mc') body = `<div class="qopts">${(q.options.length ? q.options : ['', '']).map((o, j) => qOpt(n, o, k === j || Number(k) === j && k !== null && k !== '')).join('')}</div><button type="button" class="tablebtn secondary" onclick="qbOpt(this)">+ ${L('Option', 'خيار', 'Option')}</button>`;
+  else if (kind === 'match') {
+    // shown in the teacher's order: each prompt next to its right answer; students see the answers shuffled
+    const ks = String(k ?? '').split(',').map(Number), left = q.left && q.left.length ? q.left : ['', ''];
+    const pairs = left.map((l, j) => [l, q.options && ks[j] >= 0 && q.options[ks[j]] !== undefined ? q.options[ks[j]] : '']);
+    body = `<div class="qpairs">${pairs.map(([l, r]) => qPair(l, r)).join('')}</div><button type="button" class="tablebtn secondary" onclick="qbPair(this)">+ ${L('Pair', 'زوج', 'Paire')}</button>`;
+  } else {
+    const ks = String(k ?? '').split(',').filter(x => x !== '').map(Number), items = ks.length && q.options ? ks.map(i => q.options[i] ?? '') : (q.options && q.options.length ? q.options : ['', '', '']);
+    body = `<p class="hint">${L('Type the items in the right order. Students see them mixed up.', 'اكتبي العناصر بالترتيب الصحيح، وسيراها الطلاب مختلطة.', 'Tapez les éléments dans le bon ordre ; les élèves les verront mélangés.')}</p><div class="qitems">${items.map(x => qItem(x)).join('')}</div><button type="button" class="tablebtn secondary" onclick="qbItem(this)">+ ${L('Item', 'عنصر', 'Élément')}</button>`;
+  }
+  return `<div class="qcard" data-n="${n}" data-kind="${kind}">${head}${body}${whyBox}</div>`;
 }
-const qOpt = (n, o, on) => `<label class="qopt"><input type="radio" name="qc${n}" ${on ? 'checked' : ''}><input class="qo" value="${esc(o || '')}" maxlength="200" placeholder="${L('Option', 'خيار', 'Option')}"></label>`;
-function qbAdd(kind) { const el = document.getElementById('qb'); if (el) el.insertAdjacentHTML('beforeend', qCard(kind === 'short' ? { q: '', options: [] } : { q: '', options: ['', '', ''] })); }
+const qOpt = (n, o, on) => `<label class="qopt"><input type="radio" name="qc${n}" ${on ? 'checked' : ''} aria-label="${L('Right answer', 'الإجابة الصحيحة', 'Bonne réponse')}"><input class="qo" value="${esc(o || '')}" maxlength="200" placeholder="${L('Option', 'خيار', 'Option')}" aria-label="${L('Option', 'خيار', 'Option')}"></label>`;
+const qPair = (l, r) => `<div class="formgrid qpair"><input class="ql" value="${esc(l || '')}" maxlength="200" placeholder="${L('Prompt', 'العبارة', 'Élément')}" aria-label="${L('Prompt', 'العبارة', 'Élément')}"><input class="qr" value="${esc(r || '')}" maxlength="200" placeholder="${L('Its match', 'ما يقابلها', 'Sa réponse')}" aria-label="${L('Its match', 'ما يقابلها', 'Sa réponse')}"></div>`;
+const qItem = x => `<input class="qi" value="${esc(x || '')}" maxlength="200" placeholder="${L('Item', 'عنصر', 'Élément')}" aria-label="${L('Item', 'عنصر', 'Élément')}" style="display:block;margin:4px 0">`;
+function qbAdd(kind) {
+  const el = document.getElementById('qb'); if (!el) return;
+  const q = kind === 'short' ? { q: '', options: [] } : kind === 'tf' ? { q: '', options: [L('True', 'صح', 'Vrai'), L('False', 'خطأ', 'Faux')] }
+    : kind === 'match' ? { q: L('Match each one', 'صِلي كل عبارة بما يناسبها', 'Associez'), kind: 'match', left: ['', '', ''], options: [] }
+    : kind === 'order' ? { q: L('Put these in order', 'رتّبي هذه العناصر', 'Mettez dans l’ordre'), kind: 'order', options: ['', '', ''] } : { q: '', options: ['', '', ''] };
+  el.insertAdjacentHTML('beforeend', qCard(q));
+}
 function qbOpt(btn) { const card = btn.closest('.qcard'), box = card.querySelector('.qopts'); if (box.children.length < 8) box.insertAdjacentHTML('beforeend', qOpt(card.dataset.n, '', false)); }
+function qbPair(btn) { const box = btn.closest('.qcard').querySelector('.qpairs'); if (box.children.length < 10) box.insertAdjacentHTML('beforeend', qPair('', '')); }
+function qbItem(btn) { const box = btn.closest('.qcard').querySelector('.qitems'); if (box.children.length < 10) box.insertAdjacentHTML('beforeend', qItem('')); }
 function readQuizBuilder() {
-  const questions = [], key = [];
+  const questions = [], key = [], why = [];
   document.querySelectorAll('#qb .qcard').forEach(card => {
     const q = card.querySelector('.qq').value.trim(); if (!q) return;
-    if (card.dataset.kind === 'short') { questions.push({ q: q.slice(0, 500), options: [] }); key.push(card.querySelector('.qa').value.trim().slice(0, 200)); return; }
+    const w = ((card.querySelector('.qwhy') || {}).value || '').trim().slice(0, 300), kind = card.dataset.kind;
+    if (kind === 'short') { questions.push({ q: q.slice(0, 500), options: [] }); key.push(card.querySelector('.qa').value.trim().slice(0, 200)); why.push(w); return; }
+    if (kind === 'match') {
+      const pairs = [...card.querySelectorAll('.qpair')].map(r => [r.querySelector('.ql').value.trim(), r.querySelector('.qr').value.trim()]).filter(p => p[0] && p[1]).slice(0, 10);
+      if (pairs.length < 2) { questions.push({ q, options: [] }); key.push(null); why.push(w); return; }
+      const ord = Q.order(pairs.length, q + pairs.length); // answers stored mixed up, so the order gives nothing away
+      const opts = ord.map(i => pairs[i][1].slice(0, 200));
+      questions.push({ q: q.slice(0, 500), kind: 'match', left: pairs.map(p => p[0].slice(0, 200)), options: opts });
+      key.push(pairs.map((_, j) => ord.indexOf(j)).join(',')); why.push(w); return;
+    }
+    if (kind === 'order') {
+      const items = [...card.querySelectorAll('.qi')].map(x => x.value.trim()).filter(Boolean).slice(0, 10);
+      if (items.length < 2) { questions.push({ q, options: [] }); key.push(null); why.push(w); return; }
+      const ord = Q.order(items.length, q + items.length);
+      questions.push({ q: q.slice(0, 500), kind: 'order', options: ord.map(i => items[i].slice(0, 200)) });
+      key.push(items.map((_, j) => ord.indexOf(j)).join(',')); why.push(w); return;
+    }
     const rows = [...card.querySelectorAll('.qopt')].map(r => ({ o: r.querySelector('.qo').value.trim(), on: r.querySelector('input[type=radio]').checked })).filter(r => r.o);
-    questions.push({ q: q.slice(0, 500), options: rows.map(r => r.o.slice(0, 200)) }); const k = rows.findIndex(r => r.on); key.push(k < 0 ? null : k);
+    questions.push({ q: q.slice(0, 500), options: rows.map(r => r.o.slice(0, 200)) }); const k = rows.findIndex(r => r.on); key.push(k < 0 ? null : k); why.push(w);
   });
-  return { questions, key };
+  return { questions, key, why };
+}
+// Question bank: reuse questions (with their answers) from this teacher's other quizzes.
+async function openBank() {
+  const quizzes = S.assignments.filter(x => x.type === 'quiz' && x.id !== editingAssign && (x.questions || []).length);
+  if (!quizzes.length) return notify(L('Your other quizzes in this course will show here.', 'ستظهر هنا اختباراتك الأخرى في هذا المقرر.', 'Vos autres quiz de ce cours apparaîtront ici.'));
+  const box = document.getElementById('aiBoxquiz'); if (!box) return;
+  box.innerHTML = `<div class="panel"><b>${L('Tick the questions to copy', 'اختاري الأسئلة لنسخها', 'Cochez les questions à copier')}</b>${quizzes.map(a => `<details><summary>${esc(a.title)} (${a.questions.length})</summary>${a.questions.map((q, i) => `<label class="opt"><input type="checkbox" class="bankq" data-a="${esc(a.id)}" data-i="${i}"> ${esc(String(q.q).slice(0, 140))}</label>`).join('')}</details>`).join('')}<button type="button" onclick="useBank()">${L('Copy into this quiz', 'انسخيها إلى هذا الاختبار', 'Copier dans ce quiz')}</button></div>`;
+}
+async function useBank() {
+  const picks = [...document.querySelectorAll('.bankq:checked')].map(x => [x.dataset.a, Number(x.dataset.i)]);
+  const qb = document.getElementById('qb'); if (!qb || !picks.length) return;
+  const empty = [...qb.querySelectorAll('.qcard')].find(cd => !cd.querySelector('.qq').value.trim()); if (empty) empty.remove();
+  for (const [aid, i] of picks) {
+    const a = S.assignments.find(x => x.id === aid), k = await quizKey(aid);
+    qb.insertAdjacentHTML('beforeend', qCard(a.questions[i], k && k.answers ? k.answers[i] : null, k && k.why ? k.why[i] : ''));
+  }
+  const box = document.getElementById('aiBoxquiz'); if (box) box.innerHTML = '';
 }
 function tailoredFields(a) {
   const v = a.versions || {};
@@ -3070,7 +3198,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
-  setAddr, ssoSignIn,
+  setAddr, ssoSignIn, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
