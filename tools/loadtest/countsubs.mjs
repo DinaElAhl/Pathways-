@@ -1,0 +1,10 @@
+import fs from 'fs';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, getDocs, query, where, doc, getDoc } from 'firebase/firestore';
+import { P, FS_PORT, day } from './common.mjs';
+const env = await initializeTestEnvironment({ projectId: P, firestore: { rules: fs.readFileSync('/home/user/pathways/firestore.rules', 'utf8'), host: '127.0.0.1', port: FS_PORT } });
+await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
+  const s = await getDocs(query(collection(db, 'schools', 'sch0', 'submissions'), where('text', '==', 'My answer for the load test')));
+  const u = await getDoc(doc(db, 'usageAll', day(0)));
+  console.log(JSON.stringify({ handInsSaved: s.size, sharedCounter: u.exists() ? u.data().reads : 0 })); });
+process.exit(0);

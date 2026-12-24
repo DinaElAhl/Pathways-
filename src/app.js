@@ -192,8 +192,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 // so each sign-in reads about the same number of records in June as in January. "Show the whole year" loads the rest.
 const WIN_DAYS = 30;
 let fullYear = false;
-const winSince = () => new Date(Date.now() - (fullYear ? 400 : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
-const attSince = () => new Date(Date.now() - (fullYear ? 400 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week by default
+// Students and parents start light: Home loads work due in the last 14 days and later, and only today's and
+// yesterday's attendance (the thermometer needs no more). Opening Progress, a child's page, a report or the calendar
+// widens it to the usual 30 days and a week of attendance, so those pages show exactly what they did before.
+let familyWide = false;
+const famLite = () => !fullYear && !familyWide && !!me && (me.role === 'student' || me.role === 'parent');
+const FAM_DAYS = 14, WIDE_PAGES = ['progress', 'children', 'report', 'calendar', 'reportcards'];
+function widenFamily(p) { if (familyWide || !famLite() || !WIDE_PAGES.includes(p)) return; familyWide = true; subKey = ''; if (me && me.approved) startData(); }
+const winSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? FAM_DAYS : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
+const attSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? 1 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week (Home: today and yesterday)
 const dueKeyOf = d => d || '9999-12-31';
 const win = () => fullYear ? [] : [F.where('dueKey', '>=', winSince())];
 function showWholeYear() { fullYear = true; subKey = ''; workKey = ''; if (me && me.approved) startData(); render(); }
@@ -220,8 +227,11 @@ const counted = fn => { let first = true; return s => {
   if (!s.metadata.fromCache) { readsPending += typeof s.docChanges === 'function' ? (first ? Math.max(1, s.size) : s.docChanges().length) : 1; first = false; }
   fn(s); }; };
 const snap = (q, fn, err) => F.onSnapshot(q, counted(fn), err);
-async function flushReads() {
-  if (!fb || !me || !me.approved || !sid() || readsPending < 1) return;
+// Every device adds to the same two counters, so when a whole school signs in together those writes queue up
+// (and a phone sends its writes in order, so a hand-in can wait behind them). Each device therefore waits a random
+// part of the 5 minutes before its first add, and adds only once it has 30 or more reads to report (or the app closes).
+async function flushReads(force) {
+  if (!fb || !me || !me.approved || !sid() || readsPending < (force === true ? 1 : 30)) return;
   const raw = Math.min(readsPending, 4500); readsPending -= raw;
   const n = Math.round(raw * 1.1);
   try { await F.setDoc(F.doc(fb.fs, 'schools', sid(), 'usage', quotaDay()), { reads: F.increment(n) }, { merge: true }); } catch (e) {}
@@ -235,9 +245,9 @@ async function checkUsage() {
   if (want !== lite) { lite = want; subKey = ''; startData(); }
   softRender();
 }
-setInterval(flushReads, 5 * 60e3);
+setTimeout(() => { flushReads(); setInterval(flushReads, 5 * 60e3); }, Math.random() * 5 * 60e3);
 setInterval(checkUsage, 15 * 60e3);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushReads(true); });
 function usageBanner() {
   if (quotaHit) return `<div class="notice">${L('Pathways LMS is very busy, so new information can’t load right now. It works again at', 'Pathways LMS مزدحم جداً، لذلك لا يمكن تحميل معلومات جديدة الآن. يعود للعمل الساعة', 'Pathways LMS est très chargé. Retour à')} ${resetTime()}.</div>`;
   if (lite) return `<div class="notice">${L('Pathways LMS is very busy today, so announcements and Parent Voice are paused until', 'Pathways LMS مزدحم جداً اليوم، لذلك توقفت الإعلانات وصوت أولياء الأمور مؤقتاً حتى الساعة', 'Pathways LMS est très chargé : annonces et Voix des parents en pause jusqu’à')} ${resetTime()}.</div>`;
@@ -355,7 +365,7 @@ function render() {
     // Keep what people typed when the sign-up or sign-in screen redraws (after an error, a role change, a school pick).
     const kept = {};
     AUTH_KEEP.forEach(id => { const el = document.getElementById(id); if (el && el.value) kept[id] = el.value; });
-    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    root.innerHTML = `${demoBar()}<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
     Object.entries(kept).forEach(([id, v]) => {
       const el = document.getElementById(id); if (!el) return;
       if (el.tagName === 'SELECT') { if ([...el.options].some(o => o.value === v)) el.value = v; }
@@ -380,7 +390,7 @@ function render() {
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
   const views = { classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
-  root.innerHTML = `<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
+  root.innerHTML = `${demoBar()}<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
   <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
@@ -571,7 +581,7 @@ function authError(e) {
   if (c.includes('email-already-in-use')) return L('An account with this email already exists. Sign in instead.', 'يوجد حساب بهذا البريد. سجّلي الدخول.', 'Un compte existe déjà avec cet e-mail.');
   if (c.includes('weak-password')) return L('Password must be at least 6 characters.', 'كلمة المرور 6 أحرف على الأقل.', 'Le mot de passe doit contenir au moins 6 caractères.');
   if (c.includes('invalid-email') || c.includes('missing-email')) return L('Please enter a valid email.', 'يرجى إدخال بريد صحيح.', 'Veuillez saisir un e-mail valide.');
-  if (c.includes('too-many-requests')) return L('Too many attempts. Wait a few minutes and try again.', 'محاولات كثيرة. انتظري قليلاً ثم حاولي.', 'Trop de tentatives. Réessayez dans quelques minutes.');
+  if (c.includes('too-many-requests')) return authMode === 'signup' ? L('Too many new accounts from this internet connection. On a shared school network this can take up to an hour; signing up at home, or on mobile data, works now.', 'حسابات جديدة كثيرة من هذا الاتصال بالإنترنت. على شبكة المدرسة المشتركة قد يستغرق ذلك حتى ساعة؛ التسجيل من البيت أو عبر بيانات الهاتف يعمل الآن.', 'Trop de nouveaux comptes depuis cette connexion. Sur le réseau de l’école, cela peut prendre jusqu’à une heure ; inscrivez-vous à la maison ou avec les données mobiles.') : L('Too many attempts. Wait a few minutes and try again.', 'محاولات كثيرة. انتظري قليلاً ثم حاولي.', 'Trop de tentatives. Réessayez dans quelques minutes.');
   if (c.includes('network')) return L('No connection. Check your internet.', 'لا يوجد اتصال بالإنترنت.', 'Pas de connexion internet.');
   return (e && e.message) || String(e);
 }
@@ -730,7 +740,7 @@ function watchSchool() {
 
 function startData() {
   try { if (localStorage.getItem('roots-remind') === '1' && window.Notification && Notification.permission === 'granted') startReminders(); } catch (e) {}
-  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite].join('|');
+  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite, familyWide].join('|');
   if (key === subKey) return;
   stopData(); subKey = key;
   const inSchool = F.where('schoolId', '==', sid());
@@ -746,7 +756,8 @@ function startData() {
     sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(40)), s => { S.msgOut = list(s); });
   }
   if (isAdmin()) sub(scol('invites'), s => { S.invites = list(s); });
-  if (canTeach()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (isAdmin()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (isTeacher()) sub(F.query(scol('timetable'), F.where('teacherId', '==', uid())), s => { ttParts.own = list(s); mergeTT(); });
   if (isStudent()) sub(F.query(scol('timetable'), ...mine), s => { S.timetable = list(s); });
   if (canTeach()) {
     sub(scol('courses'), s => { S.courses = list(s); if (isTeacher()) { watchCourseWork(); watchMyStudents(); } });
@@ -760,7 +771,7 @@ function startData() {
     sub(F.query(scol('courses'), ...pub), s => { S.courses = list(s); });
     sub(F.query(scol('assignments'), ...pub, ...win()), s => { S.assignments = list(s).filter(released); });
     sub(F.query(scol('submissions'), F.where('studentId', '==', uid()), ...win()), s => { S.subs = list(s); });
-    sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
+    if (!famLite()) sub(F.query(scol('attendance'), F.where('studentId', '==', uid()), F.where('date', '>=', attSince())), s => { S.attendance = list(s); });
   }
   if (isParent()) (me.children || []).slice(0, 6).forEach(cid => {
     sub(F.doc(fb.fs, 'users', cid), d => {
@@ -798,18 +809,25 @@ function startData() {
 // A teacher loads only the students in the grades they teach (not the whole school).
 let studKey = null, studUnsub = null;
 function watchMyStudents() {
-  const gs = [...new Set(S.courses.filter(c => teachesCourse(c)).map(c => c.grade))].sort().slice(0, 30);
-  const key = gs.join('|'); if (key === studKey) return;
+  // Only the classes taught (grade + class), up to 30 in one query; more than that falls back to whole grades.
+  const pairs = [...new Set(S.courses.filter(c => teachesCourse(c)).map(c => c.grade + '\u0001' + c.class))].sort();
+  const gs = [...new Set(pairs.map(p => p.split('\u0001')[0]))].slice(0, 30);
+  const key = pairs.join('|'); if (key === studKey) return;
   if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; }
   studKey = key; S.students = []; S.users = [];
   const users = F.collection(fb.fs, 'users'), base = [F.where('schoolId', '==', sid()), F.where('role', '==', 'student')];
   // With no courses yet, show the whole school's students so new sign-ups can still be approved.
-  studUnsub = snap(F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : [])), s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
+  const byClass = pairs.length && pairs.length <= 30 ? F.or(...pairs.map(p => { const [g, c] = p.split('\u0001'); return F.and(F.where('grade', '==', g), F.where('class', '==', c)); })) : null;
+  const q = byClass ? F.query(users, F.and(...base, byClass)) : F.query(users, ...base, ...(gs.length ? [F.where('grade', 'in', gs)] : []));
+  studUnsub = snap(q, s => { S.students = list(s); S.users = S.students; softRender(); }, onErr);
 }
 // A teacher loads assignments and submissions for their own courses only, so a 500-student school
 // doesn't make every teacher download every submission in the school (keeps database reads low).
 let workKey = null, workUnsubs = [], workParts = { a: {}, s: {}, m: {} };
-function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {}, m: {} }; S.toMark = []; workKey = null; }
+function stopCourseWork() { if (studUnsub) { try { studUnsub(); } catch (e) {} studUnsub = null; } studKey = null; workUnsubs.forEach(u => { try { u(); } catch (e) {} }); workUnsubs = []; workParts = { a: {}, s: {}, m: {} }; ttParts = { own: ttParts.own || [] }; S.toMark = []; workKey = null; }
+// A teacher loads only the timetable of their own classes (and slots that name them), not the whole school's.
+let ttParts = {};
+function mergeTT() { const seen = new Set(); S.timetable = Object.values(ttParts).flat().filter(x => !seen.has(x.id) && seen.add(x.id)); softRender(); }
 function watchCourseWork() {
   const ids = S.courses.filter(c => teachesCourse(c, true)).map(c => c.id).sort();
   const key = ids.join(',') + '|' + fullYear;
@@ -820,12 +838,13 @@ function watchCourseWork() {
   for (let i = 0; i < ids.length; i += 30) {
     const chunk = ids.slice(i, i + 30), n = i / 30;
     workUnsubs.push(snap(F.query(scol('assignments'), F.where('courseId', 'in', chunk), ...win()), s => { workParts.a[n] = list(s); merge(); }, onErr));
+    workUnsubs.push(snap(F.query(scol('timetable'), F.where('courseId', 'in', chunk)), s => { ttParts['c' + n] = list(s); mergeTT(); }, onErr));
     workUnsubs.push(snap(F.query(scol('submissions'), F.where('courseId', 'in', chunk), F.where('status', '==', 'submitted')), s => { workParts.m[n] = list(s); S.toMark = Object.values(workParts.m).flat(); softRender(); }, onErr));
   }
 }
 
 /* ---------- navigation ---------- */
-function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
+function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); } widenFamily(p); page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
 function setGrade(v) { grade = v; editing = null; checkDirty = false; render(); }
 function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
@@ -872,6 +891,29 @@ async function setAddr(v) {
   addr = v; try { localStorage.setItem('roots-addr', v); } catch (e) {}
   softRender();
   if (me && authUser) await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { addr: v }));
+}
+/* ---------- preview with sample data (?demo=student|parent|teacher|admin) ----------
+   The preview runs the real app on a made-up school kept in this browser tab (src/demo-fb.js, src/demo-data.js).
+   It never talks to the school database, so it can't change anyone's records and uses none of the free daily reads. */
+const DEMO_LABEL = r => r === 'student' ? L('Student', 'طالب', 'Élève') : r === 'parent' ? L('Parent', 'وليّ أمر', 'Parent') : r === 'teacher' ? L('Teacher', 'معلّم', 'Enseignant') : L('Head of school', 'إدارة المدرسة', 'Direction');
+function demoBar() {
+  if (!F.DEMO) return '';
+  const r = F.demoRole();
+  return `<div class="demobar" role="region" aria-label="${L('Preview', 'معاينة', 'Aperçu')}"><span class="demotext">👀 <b><span class="demot1">${L('Preview with a sample school', 'معاينة بمدرسة تجريبية', 'Aperçu avec une école d’exemple')}</span><span class="demot2">${L('Sample school', 'مدرسة تجريبية', 'École d’exemple')}</span></b><span class="demolong"> · ${L('nothing you do here reaches a real school', 'لا يصل شيء مما تفعله هنا إلى مدرسة حقيقية', 'rien n’atteint une vraie école')}</span></span>
+  <label class="demopick"><span class="sr">${L('View as', 'العرض كـ', 'Voir en tant que')}</span><select aria-label="${L('View as', 'العرض كـ', 'Voir en tant que')}" onchange="demoSwitch(this.value)">${F.DEMO_ROLES.map(x => `<option value="${x}" ${x === r ? 'selected' : ''}>${L('View as', 'العرض كـ', 'Voir :')} ${DEMO_LABEL(x)}</option>`).join('')}</select></label>
+  <span class="demoroles" role="group" aria-label="${L('View as', 'العرض كـ', 'Voir en tant que')}">${F.DEMO_ROLES.map(x => `<button class="${x === r ? 'active' : 'secondary'}" aria-pressed="${x === r}" onclick="demoSwitch('${x}')">${DEMO_LABEL(x)}</button>`).join('')}</span>
+  <span class="demoacts"><button class="secondary" onclick="demoReset()" aria-label="${L('Start again', 'البدء من جديد', 'Recommencer')}">↺<span class="demolabel"> ${L('Start again', 'البدء من جديد', 'Recommencer')}</span></button>${F.demoForced() ? '' : `<button class="secondary" onclick="demoLeave()" aria-label="${L('Leave preview', 'إنهاء المعاينة', 'Quitter l’aperçu')}">✕<span class="demolabel"> ${L('Leave preview', 'إنهاء المعاينة', 'Quitter l’aperçu')}</span></button>`}</span></div>`;
+}
+function demoSwitch(r) { if (!F.DEMO || r === F.demoRole()) return; page = ''; openCourse = null; openChat = null; F.switchDemoRole(r); window.scrollTo(0, 0); }
+function demoReset() { page = ''; openCourse = null; openChat = null; F.resetDemo(); window.scrollTo(0, 0); }
+function demoLeave() { F.leaveDemo(); location.href = location.pathname; }
+function openPreview(r) { try { sessionStorage.removeItem('pathways-demo-db'); } catch (e) {} const role = (F.DEMO_ROLES || []).includes(r) ? r : 'student'; location.href = location.pathname + '?demo=' + role; }
+const canPreview = () => !F.DEMO && me && (canTeach() || isOwner);
+function previewPanel() {
+  if (!canPreview()) return '';
+  return `<div class="panel previewpanel"><h2>👀 ${L('See the app as someone else', 'شاهد التطبيق كما يراه غيرك', 'Voir l’appli comme quelqu’un d’autre')}</h2>
+  <p class="hint">${L('Opens a sample school with ready lessons, work, marks, attendance and messages, so every feature shows without typing. Your school’s real data is not used or changed.', 'تفتح مدرسة تجريبية فيها دروس وواجبات ودرجات وحضور ورسائل جاهزة، فتظهر كل الميزات دون كتابة. لا تُستخدم بيانات مدرستك الحقيقية ولا تتغيّر.', 'Ouvre une école d’exemple avec leçons, travaux, notes, présences et messages prêts. Les vraies données ne sont ni utilisées ni modifiées.')}</p>
+  <div class="row">${F.DEMO_ROLES.map(x => `<button class="${x === 'student' ? '' : 'secondary'}" onclick="openPreview('${x}')">${DEMO_LABEL(x)}</button>`).join('')}</div></div>`;
 }
 async function guard(fn) { try { await fn(); return true; } catch (e) { console.warn(e); notify(t('writeErr')); return false; } }
 
@@ -1654,7 +1696,7 @@ function helpPage() {
   items.push(qa(L('I forgot my password', 'نسيت كلمة المرور', 'Mot de passe oublié'), L('On the sign-in page press Forgot password. A student with a username asks their teacher or the school admin for help.', 'في صفحة الدخول اضغطي «نسيتِ كلمة المرور؟». الطالب الذي لديه اسم مستخدم يطلب المساعدة من المعلم أو الإدارة.', 'Sur la page de connexion, Mot de passe oublié.')));
   const body = encodeURIComponent(`\n\n---\nPathways LMS · ${roleLabel(role)} · ${uni ? 'university' : 'school'} · ${lang} · ${navigator.userAgent.slice(0, 120)}`);
   return viewTitle(navLabel('help'), L('Answers to common questions, and a way to reach the Pathways team.', 'إجابات الأسئلة الشائعة، وطريقة للتواصل مع فريق Pathways.', 'Réponses fréquentes et contact.'))
-    + items.join('')
+    + items.join('') + previewPanel()
     + `<div class="panel"><h2>${L('Still stuck?', 'ما زلتِ بحاجة إلى مساعدة؟', 'Besoin d’aide ?')}</h2><p class="hint">${L('For questions about your class or marks, message your teacher or school in Messages. For a problem with the app, write to the Pathways team.', 'لأسئلة الفصل أو الدرجات راسلي المعلم أو المدرسة من «الرسائل». لمشكلة في التطبيق راسلي فريق Pathways.', 'Pour la classe, écrivez à l’enseignant ; pour l’application, à l’équipe Pathways.')}</p>
     <div class="row"><a class="btnlink" href="mailto:${esc(SUPPORT)}?subject=${encodeURIComponent('Pathways LMS problem')}&body=${body}">🐞 ${L('Report a problem', 'الإبلاغ عن مشكلة', 'Signaler un problème')}</a><a class="btnlink secondary" href="mailto:${esc(SUPPORT)}?subject=${encodeURIComponent('Pathways LMS question')}">✉ ${L('Contact the Pathways team', 'تواصلي مع فريق Pathways', 'Contacter l’équipe')}</a><a class="btnlink secondary" href="privacy.html" target="_blank" rel="noopener">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></div></div>`;
 }
@@ -1743,7 +1785,7 @@ function schoolsPage() {
   const rows = allSchools.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
   const waiting = rows.filter(s => s.status === 'pending');
-  return viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
+  return previewPanel() + viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
     + `<div class="panel ${waiting.length ? 'waitpanel' : ''}"><h2>⏳ ${L('New schools waiting for your approval', 'مدارس جديدة بانتظار موافقتك', 'Nouvelles écoles à valider')} · ${waiting.length}</h2>${waiting.map(s => `<div class="item"><div class="row space"><div><b>${esc(s.name)}</b> <span class="hint">· ${s.country ? esc(countryName(s.country)) : '—'}${s.city ? ' · ' + esc(s.city) : ''} · ${esc(date(s.createdAt))}</span>${s.contact ? `<div>${esc(s.contact)}</div>` : ''}${s.adminEmail ? `<div class="hint">${esc(s.adminEmail)}</div>` : ''}</div><div class="row"><button onclick="reviewSchool('${esc(s.id)}','active')">✓ ${L('Approve and open', 'وافقي وافتحي الحساب', 'Valider')}</button><button class="secondary" onclick="reviewSchool('${esc(s.id)}','declined')">${L('Decline', 'رفض', 'Refuser')}</button></div></div></div>`).join('') || `<p class="hint">${L('No schools are waiting. New schools appear here as soon as they register.', 'لا توجد مدارس بانتظار الموافقة. تظهر المدارس الجديدة هنا فور تسجيلها.', 'Aucune école en attente.')}</p>`}</div>`
     + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}${ownerUsage && ownerUsage[s.id] ? `<div class="hint">${L('Today', 'اليوم', 'Aujourd’hui')}: ~${ownerUsage[s.id].toLocaleString()} ${L('reads', 'قراءة', 'lectures')}</div>` : ''}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
       <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
@@ -2849,7 +2891,7 @@ function homePage() {
     ${todayClasses()}${followUpPanel()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
     ${cs.length ? `<h2 class="sectionh">${navLabel('courses')}</h2><div class="cgrid">${cs.map(card).join('')}</div>` : ''}
   </div><div>
-    <div class="panel"><h2>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${up.map(a => `<div class="mini" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}<div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}<p><a href="#" onclick="go('calendar');return false">${navLabel('calendar')} →</a></p></div>
+    ${previewPanel()}<div class="panel"><h2>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${up.map(a => `<div class="mini" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}<div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}<p><a href="#" onclick="go('calendar');return false">${navLabel('calendar')} →</a></p></div>
     <div class="panel"><h2>${navLabel('news')}</h2>${news.map(newsCard).join('') || `<div class="hint">—</div>`}</div>
   </div></div>`;
 }
@@ -4237,7 +4279,7 @@ async function exportRecords() {
   download('roots-student-records.csv', rows.join('\r\n'), 'text/csv');
 }
 
-Object.assign(window, {
+Object.assign(window, { demoSwitch, demoReset, demoLeave, openPreview,
   openClass, closeClass, newClass, openNewClass, clsTick, clsClear, moveTicked, addStudents, asFilter, moveChosen, inviteToClass, inviteTeachers, saveTeacherInvites, newSubject, saveSubject, editStaff, saveStaff, giveAllSubjects, addSub, saveSub, endSub,
   setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,

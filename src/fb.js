@@ -1,31 +1,46 @@
-// Firebase SDK loaded from Google's CDN (keeps the app small; nothing to build on the school's side).
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
-import {
-  getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, sendEmailVerification, sendPasswordResetEmail, updatePassword,
-  GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect
-} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
-import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
-  doc, collection, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp, increment, terminate, clearIndexedDbPersistence, writeBatch, getCountFromServer, getAggregateFromServer, count, average
-} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
-
-import { getStorage, ref as sref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-storage.js';
-
-export function init(config) {
-  const app = initializeApp(config);
-  let fs;
-  try { fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
-  catch (e) { fs = getFirestore(app); }
-  return { auth: getAuth(app), fs, st: getStorage(app) };
-}
-
-// Forget this browser's saved copy of the database (used at sign-out on shared devices).
-export async function clearCache(fs) { await terminate(fs); await clearIndexedDbPersistence(fs); }
-
-export {
-  onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-  sendEmailVerification, sendPasswordResetEmail, updatePassword,
-  GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect,
-  doc, collection, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp, increment, writeBatch, getCountFromServer, getAggregateFromServer, count, average, sref, uploadBytes, getDownloadURL
-};
+// One door to the database. Normally the real Firebase (fb-real.js). In the preview (?demo=student|parent|teacher|admin)
+// every call goes to demo-fb.js instead: sample data in this browser tab, so a preview can never read or change
+// a school's real records, and it uses none of the free daily database allowance.
+import * as R from './fb-real.js';
+import * as D from './demo-fb.js';
+export const DEMO = D.active();
+const M = DEMO ? D : R;
+export const demoRole = D.demoRole, DEMO_ROLES = D.DEMO_ROLES, switchDemoRole = D.switchRole, resetDemo = D.resetDemo, leaveDemo = D.leaveDemo, demoForced = D.forced;
+export const init = M.init;
+export const clearCache = M.clearCache;
+export const onAuthStateChanged = M.onAuthStateChanged;
+export const createUserWithEmailAndPassword = M.createUserWithEmailAndPassword;
+export const signInWithEmailAndPassword = M.signInWithEmailAndPassword;
+export const signOut = M.signOut;
+export const sendEmailVerification = M.sendEmailVerification;
+export const sendPasswordResetEmail = M.sendPasswordResetEmail;
+export const updatePassword = M.updatePassword;
+export const GoogleAuthProvider = M.GoogleAuthProvider;
+export const OAuthProvider = M.OAuthProvider;
+export const signInWithPopup = M.signInWithPopup;
+export const signInWithRedirect = M.signInWithRedirect;
+export const doc = M.doc;
+export const collection = M.collection;
+export const setDoc = M.setDoc;
+export const updateDoc = M.updateDoc;
+export const addDoc = M.addDoc;
+export const deleteDoc = M.deleteDoc;
+export const getDoc = M.getDoc;
+export const getDocs = M.getDocs;
+export const onSnapshot = M.onSnapshot;
+export const query = M.query;
+export const where = M.where;
+export const or = M.or;
+export const and = M.and;
+export const orderBy = M.orderBy;
+export const limit = M.limit;
+export const serverTimestamp = M.serverTimestamp;
+export const increment = M.increment;
+export const writeBatch = M.writeBatch;
+export const getCountFromServer = M.getCountFromServer;
+export const getAggregateFromServer = M.getAggregateFromServer;
+export const count = M.count;
+export const average = M.average;
+export const sref = M.sref;
+export const uploadBytes = M.uploadBytes;
+export const getDownloadURL = M.getDownloadURL;
