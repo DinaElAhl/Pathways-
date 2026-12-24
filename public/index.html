@@ -339,7 +339,8 @@ a,button,select,input[type=checkbox],input[type=radio]{min-height:24px}
 .demobar button{padding:6px 10px;font-size:13px;min-height:34px}
 .demobar button.active{background:#1f3d2b;color:#fff;border-color:#1f3d2b}
 .previewpanel{border:2px dashed #e0b400}
-@media (max-width:600px){.demobar{padding:6px 8px;font-size:13px}.demobar .demoroles{width:100%}.demobar .demoroles button{flex:1 1 22%}}
+.demobar .demopick,.demobar .demot2{display:none}.demobar .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:700px){.demobar{flex-wrap:nowrap;gap:6px;padding:6px 8px;font-size:13px}.demobar .demolong,.demobar .demoroles,.demobar .demolabel,.demobar .demot1{display:none}.demobar .demot2{display:inline}.demobar .demotext{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.demobar .demopick{display:block;flex:1 1 auto}.demobar select{width:100%;min-height:34px;padding:4px 6px;font-size:14px}.demobar .demoacts{flex:none}.demobar .demoacts button{min-width:36px;padding:6px 8px}}
 @media print{.demobar{display:none}}
 </style><script>try{var t=localStorage.getItem("roots-theme");if(/^(ocean|sunset|lavender|calm|contrast)$/.test(t)){document.documentElement.dataset.theme=t;document.documentElement.classList.add("themed")}}catch(e){}</script></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
