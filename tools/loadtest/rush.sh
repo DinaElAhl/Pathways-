@@ -15,3 +15,4 @@ for s in $(seq 0 $((NS-1))); do
 done
 wait
 cat rush$TAG-*.json | node agg.mjs > rush$TAG.json
+sleep 60; node countsubs.mjs > count$TAG.json 2>&1

@@ -87,8 +87,10 @@ async function client(u, idx) {
     catch (e) { err(stats.writeErr, e); }
   }
 }
-const T = Date.now();
-await Promise.all(users.map(client));
+const T = Date.now(), DEADLINE = +(process.env.DEADLINE || 0) * 1000;
+const all = Promise.all(users.map(c => client(c).catch(e => err(stats.errors, e))));
+await (DEADLINE ? Promise.race([all, new Promise(r => setTimeout(r, DEADLINE))]) : all);
+stats.notReadyByDeadline = users.length - stats.ready.length;
 await new Promise(r => setTimeout(r, +(process.env.HOLD || 12000))); // keep listening to count live updates
 stats.wall = Date.now() - T;
 console.log(JSON.stringify(stats));
