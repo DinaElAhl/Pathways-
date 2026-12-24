@@ -45,6 +45,16 @@ service cloud.firestore {
         && g.mode in ['points','weights'] && validWeights(g.w) && g.teacherEdit is bool
         && g.extraCap is int && g.extraCap >= 0 && g.extraCap <= 25;
     }
+    // Staff hours setup on a school: currency, time zone, first day of the week, weekly email, HR people.
+    function validHoursCfg(h) {
+      return h is map && h.keys().hasOnly(['on','email','currency','tz','weekStart','hr','hrEmails'])
+        && h.on is bool && h.email is bool && h.currency is string && h.currency.matches('^[A-Z]{3}$')
+        && str(h.tz, 60) && h.weekStart in [0, 1, 6]
+        && h.hr is list && h.hr.size() <= 10 && h.hrEmails is list && h.hrEmails.size() <= 3;
+    }
+    // HR: teachers the school admin chose to see and approve everyone's hours and pay.
+    function isHr(s) { return isTeacher(s) && schoolDoc(s).get('hours', {}).get('hr', []).hasAny([request.auth.uid]); }
+    function hoursMgr(s) { return isAdmin(s) || isHr(s); }
     function validLists(d) {
       return d.grades is list && d.grades.size() > 0 && d.grades.size() <= 30
         && d.classes is list && d.classes.size() > 0 && d.classes.size() <= 20;
@@ -138,6 +148,7 @@ service cloud.firestore {
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
         || isAdmin(schoolId) && changed().hasOnly(['grading']) && validGrading(request.resource.data.grading)
+        || isAdmin(schoolId) && changed().hasOnly(['hours']) && validHoursCfg(request.resource.data.hours)
         || isAdmin(schoolId) && changed().hasOnly(['closing','closingAt']) && request.resource.data.closing is bool
         || isAdmin(schoolId)
         && changed().hasOnly(['name','grades','classes','country','city','kind'])
@@ -377,6 +388,50 @@ service cloud.firestore {
           && validClass(schoolId, request.resource.data);
         allow delete: if courseOwner(resource.data.courseId);
       }
+      // ----- staff hours and pay -----
+      // Work types (names and how each is paid) are seen by staff; rates are in staffPay. Each person's
+      // staffPay record (their own rates and the rates that apply to them) is seen only by them, admins and HR;
+      // '_school' holds the school's rates. The app only counts hours; it makes no payments.
+      match /workTypes/{typeId} {
+        allow read: if canTeach(schoolId);
+        allow create, update: if hoursMgr(schoolId)
+          && request.resource.data.keys().hasOnly(['name','unit','unitMin','round','auto','order','updatedBy','updatedAt'])
+          && str(request.resource.data.name, 60) && request.resource.data.name.size() > 0
+          && request.resource.data.unit in ['hour','half','quarter','minutes','session']
+          && request.resource.data.unitMin is int && request.resource.data.unitMin >= 1 && request.resource.data.unitMin <= 600
+          && request.resource.data.round in ['exact','up','down'] && request.resource.data.auto is bool
+          && request.resource.data.order is int && stamped(request.resource.data);
+        allow delete: if hoursMgr(schoolId);
+      }
+      match /staffPay/{staffId} {
+        allow read: if hoursMgr(schoolId) || (canTeach(schoolId) && staffId == request.auth.uid);
+        allow create, update: if hoursMgr(schoolId)
+          && request.resource.data.keys().hasOnly(['name','rates','eff','updatedBy','updatedAt'])
+          && str(request.resource.data.name, 100) && request.resource.data.rates is map && request.resource.data.rates.size() <= 20
+          && request.resource.data.eff is map && request.resource.data.eff.size() <= 20 && stamped(request.resource.data);
+        allow delete: if hoursMgr(schoolId);
+      }
+      function validHours(d) {
+        return d.keys().hasOnly(['staffId','staffName','typeId','typeName','date','month','start','minutes','tz','note','source','key','ttId','courseId','status','createdBy','updatedBy','updatedAt'])
+          && str(d.staffId, 128) && d.staffId.size() > 0 && str(d.staffName, 100) && str(d.typeId, 40) && str(d.typeName, 60)
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d.month is string && d.month.matches('^[0-9]{4}-[0-9]{2}$')
+          && d.start is string && d.start.matches('^([0-9]{2}:[0-9]{2})?$') && d.minutes is int && d.minutes >= 1 && d.minutes <= 1440
+          && str(d.tz, 60) && str(d.note, 300) && d.source in ['manual','timetable'] && str(d.key, 200) && str(d.ttId, 128) && str(d.courseId, 128)
+          && d.status in ['pending','approved','skipped'] && stamped(d);
+      }
+      match /hours/{entryId} {
+        allow read: if hoursMgr(schoolId) || (canTeach(schoolId) && resource.data.staffId == request.auth.uid);
+        allow create: if validHours(request.resource.data) && request.resource.data.createdBy == request.auth.uid
+          && (hoursMgr(schoolId)
+              || (canTeach(schoolId) && request.resource.data.staffId == request.auth.uid && request.resource.data.status == 'pending'
+                  && request.resource.data.source == 'manual' && schoolDoc(schoolId).get('hours', {}).get('on', false) == true));
+        allow update: if validHours(request.resource.data) && request.resource.data.createdBy == resource.data.createdBy
+          && (hoursMgr(schoolId)
+              || (canTeach(schoolId) && resource.data.staffId == request.auth.uid && resource.data.status == 'pending' && resource.data.source == 'manual'
+                  && request.resource.data.staffId == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.source == 'manual'));
+        allow delete: if hoursMgr(schoolId)
+          || (canTeach(schoolId) && resource.data.staffId == request.auth.uid && resource.data.status == 'pending' && resource.data.source == 'manual');
+      }
       // School building: rooms (offices, staff room, help desk) and who is in them.
       match /rooms/{roomId} {
         allow read: if approvedIn(schoolId);
@@ -556,6 +611,7 @@ service cloud.firestore {
         || (isRep(resource.data.schoolId) && inMyClass(resource.data))
         || (approvedIn(resource.data.schoolId) && resource.data.role == 'rep')
         || (isTeacher(resource.data.schoolId) && resource.data.role == 'student')
+        || (isHr(resource.data.schoolId) && resource.data.role in ['teacher','admin'])
         || (isParent(resource.data.schoolId) && myChild(userId)));
 
       allow create: if signedIn() && request.auth.uid == userId

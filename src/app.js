@@ -4,6 +4,7 @@ import { toMasc, toFem } from './arabic.js';
 import * as A11Y from './a11y.js';
 import * as Q from './quiz.js';
 import * as TH from './thermo.js';
+import * as HR from './hours.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -269,8 +270,8 @@ const sdoc = (name, id) => F.doc(fb.fs, 'schools', sid(), name, id);
 const joinUrl = code => location.origin + location.pathname + '?join=' + code + (SPACE ? '&s=' + SPACE : '');
 function pagesFor() {
   let p;
-  if (isAdmin()) p = ['home', 'dashboard', 'courses', 'classes', 'gradebook', 'attendance', 'timetable', 'recordings', 'offices', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
-  else if (isTeacher()) p = ['home', 'courses', 'timetable', 'recordings', 'offices', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'members'];
+  if (isAdmin()) p = ['home', 'dashboard', 'courses', 'classes', 'gradebook', 'attendance', 'timetable', 'hours', 'recordings', 'offices', 'calendar', 'inbox', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports', 'schoolSettings'];
+  else if (isTeacher()) p = ['home', 'courses', 'timetable', 'recordings', 'offices', 'gradebook', 'attendance', 'calendar', 'inbox', 'news', 'members', ...(hoursOn() ? ['hours'] : [])];
   else if (isStudent()) p = ['home', 'timetable', 'recordings', 'offices', 'courses', 'progress', 'calendar', 'inbox', 'news'];
   else if (isRep()) p = ['dashboard', 'news', 'concerns', 'checklist', 'meetings', 'representatives', 'members', 'reports'];
   else p = ['home', 'children', 'timetable', 'recordings', 'offices', 'calendar', 'inbox', 'news', 'dashboard', 'concerns', 'meetings', 'representatives'];
@@ -280,7 +281,7 @@ function pagesFor() {
   if (isOwner) p.push('schools');
   return p;
 }
-const ICONS = { classes: '🏷', help: '?', timetable: '🗓', recordings: '🎥', offices: '🏫', home: '⌂', report: '▤', calendar: '📅', inbox: '✉', courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
+const ICONS = { hours: '⏱', classes: '🏷', help: '?', timetable: '🗓', recordings: '🎥', offices: '🏫', home: '⌂', report: '▤', calendar: '📅', inbox: '✉', courses: '📘', course: '📘', gradebook: '▦', attendance: '✓', news: '📣', progress: '📈', children: '👪', dashboard: '◫', checklist: '☑', concerns: '◉', meetings: '▣', representatives: '♙', members: '☺', reports: '▤', schoolSettings: '✎', account: '⚙', schools: '❀' };
 
 /* ---------- dialogs ---------- */
 function modal(html) { const m = document.getElementById('cvModal'); m.innerHTML = '<div class="cvbox">' + html + '</div>'; m.style.display = 'flex'; }
@@ -378,7 +379,7 @@ function render() {
   if (page === 'course' && !openCourse) page = pagesFor()[0];
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
-  const views = { classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
+  const views = { hours: hoursPage, classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
   root.innerHTML = `<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
   <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
@@ -824,7 +825,7 @@ function watchCourseWork() {
 }
 
 /* ---------- navigation ---------- */
-function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
+function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); hrOpen = null; hrSetup = false; hrDraft = null; } page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
 function setGrade(v) { grade = v; editing = null; checkDirty = false; render(); }
 function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
@@ -1337,7 +1338,8 @@ async function deletePerson(id) {
     const byField = async (coll, field) => { const q = await F.getDocs(F.query(scol(coll), F.where(field, '==', id))); for (const d of q.docs) { await F.deleteDoc(d.ref); n++; } };
     try {
       for (const c of ['submissions', 'exceptionNotes', 'attendance', 'joins', 'comments']) await byField(c, 'studentId');
-      for (const [c, k] of [['records', id], ['presence', id], ['consents', id]]) { try { await F.deleteDoc(sdoc(c, k)); } catch (e) {} }
+      await byField('hours', 'staffId');
+      for (const [c, k] of [['records', id], ['presence', id], ['consents', id], ['staffPay', id]]) { try { await F.deleteDoc(sdoc(c, k)); } catch (e) {} }
       if (u.email && !isUserAcct(u.email)) { try { await F.deleteDoc(sdoc('invites', String(u.email).toLowerCase())); } catch (e) {} }
       await F.deleteDoc(F.doc(fb.fs, 'users', id));
       logAct('delete person', `${u.name} (${roleLabel(u.role)}), ${n} records`);
@@ -1398,7 +1400,7 @@ function closePanel() {
   return `<div class="panel"><h2>${L('Close the school account', 'إغلاق حساب المدرسة', 'Fermer le compte de l’école')}</h2><p class="hint">${L('Your school owns its data. To leave Pathways, download the full backup first, then delete every record: courses, work, marks, attendance, messages, members and the school itself.', 'بيانات مدرستك ملك لها. لمغادرة Pathways نزّلي النسخة الاحتياطية الكاملة أولاً، ثم احذفي كل السجلات: المقررات والأعمال والدرجات والحضور والرسائل والأعضاء والمدرسة نفسها.', 'Vos données vous appartiennent. Téléchargez la sauvegarde, puis supprimez tout.')}</p>
   <details><summary>${L('Delete the whole school', 'حذف المدرسة بالكامل', 'Supprimer toute l’école')}</summary>${formInput(L('Type the school name to confirm', 'اكتبي اسم المدرسة للتأكيد', 'Tapez le nom de l’école'), 'closeName', '', 'text', 'autocomplete="off"')}<button class="warn" onclick="closeSchool()">${L('Delete everything for good', 'حذف كل شيء نهائياً', 'Tout supprimer définitivement')}</button></details></div>`;
 }
-const SCHOOL_COLLS = ['issues', 'meetings', 'checks', 'courses', 'lessons', 'assignments', 'answerKeys', 'submissions', 'exceptionNotes', 'usage', 'attendance', 'timetable', 'rooms', 'knocks', 'presence', 'recordings', 'joins', 'comments', 'records', 'news', 'invites', 'messages', 'studentCodes', 'consents', 'log'];
+const SCHOOL_COLLS = ['issues', 'meetings', 'checks', 'courses', 'lessons', 'assignments', 'answerKeys', 'submissions', 'exceptionNotes', 'usage', 'attendance', 'timetable', 'rooms', 'knocks', 'presence', 'recordings', 'joins', 'comments', 'records', 'news', 'invites', 'messages', 'studentCodes', 'consents', 'log', 'hours', 'workTypes', 'staffPay'];
 async function closeSchool() {
   if (val('closeName').trim() !== String(school.name).trim()) return notify(L('The name does not match.', 'الاسم غير مطابق.', 'Le nom ne correspond pas.'));
   ask(L('Delete every record of this school for good? Members lose access at once.', 'حذف كل سجلات هذه المدرسة نهائياً؟ يفقد الأعضاء الوصول فوراً.', 'Tout supprimer définitivement ?'), async () => {
@@ -1806,13 +1808,13 @@ function navLabel(p) {
     home: L('Home', 'الرئيسية', 'Accueil'), calendar: L('Calendar', 'التقويم', 'Calendrier'), inbox: L('Messages', 'الرسائل', 'Messages') + (unreadCount() ? ` (${unreadCount()})` : ''),
     courses: L('Courses', 'المقررات', 'Cours'), gradebook: L('Gradebook', 'سجل الدرجات', 'Carnet de notes'),
     attendance: L('Attendance', 'الحضور', 'Présences'), news: L('Announcements', 'الإعلانات', 'Annonces'),
-    progress: L('My progress', 'تقدّمي', 'Mes progrès'), children: L('My children', 'أبنائي', 'Mes enfants'), timetable: ttLabel() + (liveNow().length ? ' 🔴' : ''), recordings: L('Recordings', 'التسجيلات', 'Enregistrements'), offices: L('School building', 'مبنى المدرسة', 'Bâtiment'), classes: clsLabel(), help: L('Help', 'المساعدة', 'Aide')
+    progress: L('My progress', 'تقدّمي', 'Mes progrès'), children: L('My children', 'أبنائي', 'Mes enfants'), timetable: ttLabel() + (liveNow().length ? ' 🔴' : ''), recordings: L('Recordings', 'التسجيلات', 'Enregistrements'), offices: L('School building', 'مبنى المدرسة', 'Bâtiment'), classes: clsLabel(), hours: hoursMgr() ? L('Staff hours', 'ساعات العاملين', 'Heures du personnel') : L('My hours', 'ساعاتي', 'Mes heures'), help: L('Help', 'المساعدة', 'Aide')
   };
   return n[p] || t(p);
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
 function setInst(k) { signupInst = k === 'university' ? 'university' : 'school'; render(); }
-function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; S_posts = []; postsKey = ''; }
+function stopView() { stopHours(); viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; S_posts = []; postsKey = ''; }
 
 const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
 async function ensureStudentCode(schoolId, name, g, c) {
@@ -3978,7 +3980,305 @@ async function exportRecords() {
   download('roots-student-records.csv', rows.join('\r\n'), 'text/csv');
 }
 
-Object.assign(window, {
+/* ---------- staff hours and pay (like the timesheets in an ERP) ----------
+   Each school sets its own work types (classes, meetings, training, anything it adds), each paid per hour, half hour,
+   quarter hour, a number of minutes it picks, or per session. Classes on the timetable count by themselves once they
+   end (for the substitute covering that day, if any); staff add other hours, which wait for approval. Only the school's
+   admins, the HR people they choose and each staff member see that person's hours and pay. The app only counts. */
+const tr = k => t(k);
+let hrPeriod = 'week', hrFrom = '', hrTo = '', hrOpen = null, hrSetup = false, hrBaseKey = '', hrKey = '', hrUnsubs = [], hrBaseUnsubs = [];
+let S_hrTypes = null, S_hrPay = {}, S_hrMine = null, S_hrHours = [], S_hrStaff = { t: [], a: [] }, hrRows = null, hrEdit = null, hrSynced = '';
+const hrCfg = () => (school && school.hours) || {};
+const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+const hrTz = () => hrCfg().tz || deviceTz();
+const isHrPerson = () => isTeacher() && (hrCfg().hr || []).includes(uid());
+const hoursMgr = () => isAdmin() || isHrPerson();
+const hoursOn = () => !!hrCfg().on || hoursMgr();
+function nowIn(tz) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  } catch (e) { const d = new Date(); return { day: ymd(d), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }; }
+}
+const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'KWD', 'SAR', 'AED', 'QAR', 'BHD', 'OMR', 'JOD', 'MAD', 'TND', 'DZD', 'LYD', 'SDG', 'TRY', 'PKR', 'INR', 'BDT', 'MYR', 'IDR', 'NGN', 'KES', 'ZAR', 'CAD', 'AUD', 'NZD', 'SGD', 'CHF', 'SEK', 'NOK', 'DKK'];
+const EURO = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK'];
+const countryCur = c => ({ EG: 'EGP', KW: 'KWD', SA: 'SAR', AE: 'AED', QA: 'QAR', BH: 'BHD', OM: 'OMR', JO: 'JOD', MA: 'MAD', TN: 'TND', DZ: 'DZD', TR: 'TRY', GB: 'GBP', PK: 'PKR', IN: 'INR', MY: 'MYR', ID: 'IDR', NG: 'NGN', KE: 'KES', ZA: 'ZAR', CA: 'CAD', AU: 'AUD', NZ: 'NZD', SG: 'SGD', CH: 'CHF' })[c] || (EURO.includes(c) ? 'EUR' : 'USD');
+const hrCur = () => hrCfg().currency || countryCur(school && school.country);
+const fmtMoney = (n, cur = hrCur()) => { try { return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : lang, { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(Number(n) || 0); } catch (e) { return (Number(n) || 0).toFixed(2) + ' ' + cur; } };
+const hrsLabel = m => `${HR.hoursText(m)} ${L('h', 'س', 'h')}`;
+const unitLabel = (u, n) => ({ hour: L('Per hour', 'بالساعة', 'Par heure'), half: L('Per half hour', 'بنصف الساعة', 'Par demi-heure'), quarter: L('Per 15 minutes', 'بربع الساعة', 'Par 15 minutes'), minutes: L(`Per ${n || 'set'} minutes`, `لكل ${n || '…'} دقيقة`, `Par ${n || '…'} minutes`), session: L('Per session (any length)', 'بالجلسة (أيّاً كانت مدتها)', 'Par séance (toute durée)') })[u] || u;
+const roundLabel = r => ({ exact: L('Exact time', 'الوقت الفعلي بالضبط', 'Temps exact'), up: L('Every started unit counts', 'كل وحدة بدأت تُحتسب كاملة', 'Toute unité commencée compte'), down: L('Whole units only', 'الوحدات الكاملة فقط', 'Unités entières seulement') })[r] || r;
+const wkName = i => dayName(i);
+function hrRange() {
+  const ws = Number(hrCfg().weekStart) || 0, d = nowIn(hrTz()).day;
+  if (hrPeriod === 'lastweek') return HR.weekRange(d, ws, -1);
+  if (hrPeriod === 'month') return HR.monthRange(d, 0);
+  if (hrPeriod === 'lastmonth') return HR.monthRange(d, -1);
+  if (hrPeriod === 'custom' && hrFrom && hrTo && hrFrom <= hrTo) return { from: hrFrom, to: HR.daysBetween(hrFrom, hrTo).slice(-1)[0] || hrTo };
+  return HR.weekRange(d, ws, 0);
+}
+function stopHours() { hrUnsubs.concat(hrBaseUnsubs).forEach(u => { try { u(); } catch (e) {} }); hrUnsubs = []; hrBaseUnsubs = []; hrBaseKey = ''; hrKey = ''; hrSynced = ''; }
+function ensureHours() {
+  const mgr = hoursMgr(), base = `${sid()}|${uid()}|${mgr}`, r = hrRange(), key = `${base}|${r.from}|${r.to}`;
+  const hsub = (arr, q, fn) => arr.push(snap(q, s => { fn(s); softRender(); }, onErr));
+  if (hrBaseKey !== base) {
+    hrBaseUnsubs.forEach(u => { try { u(); } catch (e) {} }); hrBaseUnsubs = []; hrBaseKey = base; S_hrTypes = null; S_hrPay = {}; S_hrMine = null; S_hrStaff = { t: [], a: [] }; hrKey = '';
+    hsub(hrBaseUnsubs, scol('workTypes'), s => { S_hrTypes = list(s).sort((a, b) => (a.order || 0) - (b.order || 0)); });
+    if (mgr) {
+      hsub(hrBaseUnsubs, scol('staffPay'), s => { S_hrPay = Object.fromEntries(list(s).map(x => [x.id, x])); syncEff(); });
+      if (!isAdmin()) for (const role of ['teacher', 'admin']) hsub(hrBaseUnsubs, F.query(F.collection(fb.fs, 'users'), F.where('schoolId', '==', sid()), F.where('role', '==', role)), s => { S_hrStaff[role[0]] = list(s); });
+    } else hrBaseUnsubs.push(snap(sdoc('staffPay', uid()), d => { S_hrMine = d.exists() ? d.data() : {}; softRender(); }, onErr));
+  }
+  if (hrKey !== key) {
+    hrUnsubs.forEach(u => { try { u(); } catch (e) {} }); hrUnsubs = []; hrKey = key; S_hrHours = [];
+    if (mgr) hsub(hrUnsubs, F.query(scol('hours'), F.where('date', '>=', r.from), F.where('date', '<=', r.to), F.limit(3000)), s => { S_hrHours = list(s); });
+    else { const parts = {}; HR.monthsIn(r.from, r.to).forEach(m => hsub(hrUnsubs, F.query(scol('hours'), F.where('staffId', '==', uid()), F.where('month', '==', m)), s => { parts[m] = list(s); S_hrHours = Object.values(parts).flat(); })); }
+  }
+}
+const hrStaffList = () => (isAdmin() ? staffPeople() : [...S_hrStaff.t, ...S_hrStaff.a].filter(u => u.approved).sort((a, b) => String(a.name).localeCompare(String(b.name))));
+const hrRates = id => hoursMgr() ? { own: (S_hrPay[id] || {}).rates, school: (S_hrPay._school || {}).rates } : { own: (S_hrMine || {}).eff };
+const autoType = () => (S_hrTypes || []).find(x => x.auto);
+const typeName = id => ((S_hrTypes || []).find(x => x.id === id) || {}).name;
+function subDays() {
+  const out = {};
+  (S.courses || []).forEach(c => { const l = Object.entries(c.subs || {}).map(([id, s]) => ({ id, name: s.name || '', fromDay: dayOf(s.from), lastDay: lastDayOf(s.until) })); if (l.length) out[c.id] = l; });
+  return out;
+}
+function hrEntries() {
+  const r = hrRange(), n = nowIn(hrTz()), at = autoType();
+  const auto = at ? HR.timetableHours({ timetable: S.timetable, courses: S.courses, subs: subDays(), from: r.from, to: r.to, nowDay: n.day, nowTime: n.time, typeId: at.id }) : [];
+  let all = HR.mergeEntries(auto, S_hrHours).filter(e => e.date >= r.from && e.date <= r.to);
+  if (!hoursMgr()) all = all.filter(e => e.staffId === uid());
+  return all;
+}
+// Each person's own copy of their rates (their own rate, else the school's), so they can see their pay
+// without seeing anyone else's. Written only when it changed.
+async function syncEff() {
+  if (!hoursMgr() || !S_hrTypes) return;
+  const staff = hrStaffList(), sig = JSON.stringify([S_hrTypes.map(t => t.id), S_hrPay, staff.map(u => u.id)]);
+  if (hrSynced === sig) return; hrSynced = sig;
+  const school0 = (S_hrPay._school || {}).rates || {};
+  for (const u of staff) {
+    const d = S_hrPay[u.id] || {}, eff = {};
+    S_hrTypes.forEach(t => { const v = HR.rateFor(t.id, d.rates, school0); if (v !== null) eff[t.id] = v; });
+    if (JSON.stringify(eff) !== JSON.stringify(d.eff || {}) || (u.name && d.name !== u.name))
+      try { await F.setDoc(sdoc('staffPay', u.id), { name: String(u.name || '').slice(0, 100), rates: d.rates || {}, eff, updatedBy: uid(), updatedAt: F.serverTimestamp() }); } catch (e) { console.warn('pay', e); }
+  }
+}
+function hrPeriodBar() {
+  const r = hrRange(), b = (k, l) => `<button class="${hrPeriod === k ? '' : 'secondary'} tablebtn" onclick="setHrPeriod('${k}')">${l}</button>`;
+  return `<div class="panel" style="margin-bottom:14px"><div class="row">${b('week', L('This week', 'هذا الأسبوع', 'Cette semaine'))}${b('lastweek', L('Last week', 'الأسبوع الماضي', 'Semaine dernière'))}${b('month', L('This month', 'هذا الشهر', 'Ce mois'))}${b('lastmonth', L('Last month', 'الشهر الماضي', 'Mois dernier'))}
+  <span class="row" style="gap:6px"><input type="date" id="hrF" value="${esc(hrPeriod === 'custom' ? hrFrom : r.from)}" style="width:auto" aria-label="${L('From', 'من', 'Du')}"> – <input type="date" id="hrT" value="${esc(hrPeriod === 'custom' ? hrTo : r.to)}" style="width:auto" aria-label="${L('To', 'إلى', 'Au')}"><button class="secondary tablebtn" onclick="setHrCustom()">${L('Show', 'عرض', 'Afficher')}</button></span></div>
+  <p class="hint" style="margin:8px 0 0">${esc(fmtDate(r.from))} – ${esc(fmtDate(r.to))} · ${L('Time zone', 'المنطقة الزمنية', 'Fuseau')}: ${esc(hrTz())}</p></div>`;
+}
+function setHrPeriod(k) { hrPeriod = k; render(); }
+function setHrCustom() { const f = val('hrF'), to = val('hrT'); if (!f || !to || f > to) return notify(L('Choose a start date before the end date.', 'اختاري تاريخ بداية قبل تاريخ النهاية.', 'Choisissez un début avant la fin.')); if (HR.daysBetween(f, to).length > 186) return notify(L('Choose up to six months at a time.', 'اختاري ستة أشهر كحد أقصى في المرة.', 'Six mois au plus.')); hrPeriod = 'custom'; hrFrom = f; hrTo = to; render(); }
+function hoursPage() {
+  ensureHours();
+  const mgr = hoursMgr();
+  if (mgr && hrSetup) return hoursSetupView();
+  if (mgr && hrOpen) return hoursPersonView(hrOpen);
+  const title = mgr ? L('Staff hours', 'ساعات العاملين', 'Heures du personnel') : L('My hours', 'ساعاتي', 'Mes heures');
+  const btns = `<div class="row"><button onclick="editHours()">+ ${mgr ? L('Add hours', 'إضافة ساعات', 'Ajouter des heures') : L('Log my hours', 'تسجيل ساعاتي', 'Saisir mes heures')}</button>${mgr ? `<button class="secondary" onclick="exportHours()">⬇ ${L('Download', 'تنزيل', 'Télécharger')} (CSV)</button><button class="secondary" onclick="openHrSetup()">⚙ ${L('Work types and pay', 'أنواع العمل والأجور', 'Types de travail et paie')}</button>` : ''}</div>`;
+  const desc = mgr ? L('Hours from the timetable and what staff add, with what each person is owed. The app only counts; it makes no payments.', 'الساعات من الجدول وما يضيفه العاملون، مع المستحق لكل شخص. التطبيق يحسب فقط ولا يدفع شيئاً.', 'Heures de l’emploi du temps et celles ajoutées, avec ce qui est dû. L’application compte seulement, elle ne paie pas.')
+    : L('Your classes from the timetable count by themselves. Add meetings and other work here; your school approves them.', 'تُحتسب حصصك من الجدول تلقائياً. أضيفي هنا الاجتماعات والأعمال الأخرى، وتعتمدها المدرسة.', 'Vos cours de l’emploi du temps comptent d’eux-mêmes. Ajoutez ici réunions et autres travaux ; l’école les approuve.');
+  if (S_hrTypes === null) return viewTitle(title, desc) + `<div class="panel empty">${tr('loading')}</div>`;
+  if (!S_hrTypes.length) return viewTitle(title, desc) + (mgr ? `<div class="panel"><h2>${L('Set up staff hours', 'إعداد ساعات العاملين', 'Configurer les heures')}</h2><p>${L('Choose the kinds of work your school pays for and how each is paid. Classes on the timetable can count by themselves.', 'اختاري أنواع العمل التي تدفع المدرسة مقابلها وطريقة احتساب كل منها. يمكن أن تُحتسب حصص الجدول تلقائياً.', 'Choisissez les types de travail payés et leur mode de calcul. Les cours de l’emploi du temps peuvent compter d’eux-mêmes.')}</p><button onclick="openHrSetup()">${L('Set up', 'ابدئي الإعداد', 'Configurer')}</button></div>` : `<div class="panel empty">${L('Your school hasn’t set up staff hours yet.', 'لم تُعدّ مدرستك ساعات العاملين بعد.', 'Votre école n’a pas encore configuré les heures.')}</div>`);
+  const es = hrEntries(), sum = HR.summarize(es, S_hrTypes, hrRates), tot = k => sum.reduce((x, p) => x + p[k], 0);
+  const waiting = es.filter(e => e.status === 'pending');
+  const cards = `<div class="cards"><div class="card"><div class="metric">${hrsLabel(tot('minutes'))}</div><div class="muted">${L('Counted hours', 'ساعات محتسبة', 'Heures comptées')}</div></div>
+    <div class="card"><div class="metric">${mgr || S_hrMine && S_hrMine.eff ? fmtMoney(tot('owed')) : '—'}</div><div class="muted">${mgr ? L('Owed to staff', 'المستحق للعاملين', 'Dû au personnel') : L('Your pay for these hours', 'أجرك عن هذه الساعات', 'Votre paie pour ces heures')}</div></div>
+    <div class="card"><div class="metric">${hrsLabel(tot('waitMin'))}</div><div class="muted">${L('Waiting for approval', 'بانتظار الاعتماد', 'En attente d’approbation')}</div></div>
+    <div class="card"><div class="metric">${mgr ? sum.length : es.filter(e => e.status !== 'skipped').length}</div><div class="muted">${mgr ? L('Staff with hours', 'عاملون لهم ساعات', 'Personnes avec des heures') : L('Entries', 'السجلات', 'Saisies')}</div></div></div>`;
+  const emailNote = hrCfg().email ? `<p class="hint">✉ ${L(`Every ${wkName(Number(hrCfg().weekStart) || 0)} morning, each staff member gets their own summary of last week by email, and HR get everyone’s.`, `صباح كل ${wkName(Number(hrCfg().weekStart) || 0)} يصل كلَّ عامل ملخص ساعاته للأسبوع الماضي بالبريد، ويصل الموارد البشرية ملخص الجميع.`, `Chaque ${wkName(Number(hrCfg().weekStart) || 0)} matin, chacun reçoit son résumé de la semaine passée par e-mail, et les RH celui de tous.`)}</p>` : '';
+  if (!mgr) {
+    const me0 = sum[0] || { byType: {} }, eff = (S_hrMine || {}).eff;
+    return viewTitle(title, desc, btns) + hrPeriodBar() + cards + emailNote
+      + (!eff ? `<p class="hint">${L('Your school hasn’t set your pay yet, so only hours show.', 'لم تحدد المدرسة أجرك بعد، لذلك تظهر الساعات فقط.', 'L’école n’a pas encore fixé votre paie : seules les heures s’affichent.')}</p>` : '')
+      + `<div class="panel"><h2>${L('By type of work', 'حسب نوع العمل', 'Par type de travail')}</h2>${typeTable(me0, eff ? { own: eff } : null)}</div><div style="height:14px"></div>`
+      + `<div class="panel"><h2>${L('Your entries', 'سجلاتك', 'Vos saisies')}</h2>${entryTable(es, false)}</div>`;
+  }
+  return viewTitle(title, desc, btns) + hrPeriodBar() + cards + emailNote
+    + (waiting.length ? `<div class="notice row space"><span>${L('Hours waiting for your approval', 'ساعات بانتظار اعتمادك', 'Heures à approuver')}: <b>${waiting.length}</b> (${hrsLabel(waiting.reduce((x, e) => x + (Number(e.minutes) || 0), 0))})</span><button class="tablebtn" onclick="approveAllHours()">✓ ${L('Approve all', 'اعتماد الكل', 'Tout approuver')}</button></div>` : '')
+    + `<div class="panel scroll"><table><thead><tr><th>${L('Staff member', 'العامل', 'Personne')}</th><th>${L('Hours', 'الساعات', 'Heures')}</th><th>${L('By type', 'حسب النوع', 'Par type')}</th><th>${L('Owed', 'المستحق', 'Dû')}</th><th>${L('Waiting', 'بالانتظار', 'En attente')}</th></tr></thead><tbody>
+    ${sum.map(p => `<tr style="cursor:pointer" onclick="openHrPerson('${esc(p.staffId)}')"><td><b>${esc(p.name || staffNameOf(p.staffId))}</b></td><td>${hrsLabel(p.minutes)}</td><td>${Object.entries(p.byType).filter(([, b]) => b.minutes).map(([k, b]) => `${esc(typeName(k) || '—')} ${hrsLabel(b.minutes)}`).join(' · ')}</td><td>${fmtMoney(p.owed)}${p.unpriced ? ` <span class="pill gold">${L('rate missing', 'أجر غير محدد', 'taux manquant')}</span>` : ''}</td><td>${p.waitMin ? hrsLabel(p.waitMin) : ''}</td></tr>`).join('') || `<tr><td colspan="5" class="empty">${L('No hours in these dates yet.', 'لا توجد ساعات في هذه الفترة بعد.', 'Aucune heure sur ces dates.')}</td></tr>`}</tbody></table>
+    ${!autoType() ? `<p class="hint">${L('Tip: in Work types and pay, choose which type counts timetable classes by themselves.', 'تلميح: في «أنواع العمل والأجور» اختاري النوع الذي تُحتسب به حصص الجدول تلقائياً.', 'Astuce : dans Types de travail et paie, choisissez le type qui compte les cours de l’emploi du temps.')}</p>` : ''}</div>`;
+}
+const staffNameOf = id => (hrStaffList().find(u => u.id === id) || {}).name || (S_hrPay[id] || {}).name || L('Staff member', 'عامل', 'Personne');
+function typeTable(p, rates) {
+  const rows = (S_hrTypes || []).map(t => { const b = (p.byType || {})[t.id] || { minutes: 0, units: 0, pay: 0, waitMin: 0 }, rate = rates ? HR.rateFor(t.id, rates.own, rates.school) : null; return { t, b, rate }; }).filter(x => x.b.minutes || x.b.waitMin || x.rate !== null);
+  return rows.length ? `<div class="scroll"><table><thead><tr><th>${L('Type', 'النوع', 'Type')}</th><th>${L('Rate', 'الأجر', 'Taux')}</th><th>${L('Hours', 'الساعات', 'Heures')}</th><th>${L('Pay', 'المبلغ', 'Montant')}</th></tr></thead><tbody>${rows.map(({ t, b, rate }) => `<tr><td>${esc(t.name)}${t.auto ? ' 🗓' : ''}</td><td>${rate === null ? '—' : fmtMoney(rate)}<div class="hint">${esc(unitLabel(t.unit, t.unitMin))}</div></td><td>${hrsLabel(b.minutes)}<div class="hint">${b.units} ${L('units', 'وحدة', 'unités')}</div>${b.waitMin ? `<div class="hint">+${hrsLabel(b.waitMin)} ${L('waiting', 'بالانتظار', 'en attente')}</div>` : ''}</td><td>${rate === null ? '—' : fmtMoney(b.pay)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="hint">—</p>`;
+}
+const hrStatusPill = e => e.status === 'pending' ? `<span class="pill gold">${L('Waiting', 'بالانتظار', 'En attente')}</span>` : e.status === 'skipped' ? `<span class="pill red">${L('Not counted', 'غير محتسبة', 'Non comptée')}</span>` : `<span class="pill">${e.auto && !e.edited ? L('From the timetable', 'من الجدول', 'Emploi du temps') : L('Approved', 'معتمدة', 'Approuvée')}</span>`;
+function tzNote(e) {
+  const z = e.tz || hrTz(); if (z === hrTz() || !e.start) return z === hrTz() ? '' : esc(z);
+  try { // the same moment in the school's time zone
+    const [y, m, d] = e.date.split('-').map(Number), [h, mi] = e.start.split(':').map(Number), guess = Date.UTC(y, m - 1, d, h, mi);
+    const off = tz => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(guess)).map(x => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - guess; };
+    const at = new Date(guess - off(z)), p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: hrTz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at).map(x => [x.type, x.value]));
+    return `${esc(z)} = ${fmtTime(p.hour + ':' + p.minute)} ${esc(hrTz())}`;
+  } catch (er) { return esc(z); }
+}
+function entryTable(es, mgr) {
+  hrRows = es;
+  if (!es.length) return `<p class="hint">${L('No hours in these dates yet.', 'لا توجد ساعات في هذه الفترة بعد.', 'Aucune heure sur ces dates.')}</p>`;
+  return `<div class="scroll"><table><thead><tr><th>${L('When', 'متى', 'Quand')}</th><th>${L('Work', 'العمل', 'Travail')}</th><th>${L('Pay', 'المبلغ', 'Montant')}</th><th class="no-print"></th></tr></thead><tbody>${es.map((e, i) => {
+    const pay = HR.payOf(e, S_hrTypes, hrRates), canEdit = mgr || (e.source !== 'timetable' && e.status === 'pending' && e.staffId === uid());
+    return `<tr><td><b>${esc(fmtDate(e.date))}</b>${e.start ? `<div class="hint">${fmtTime(e.start)}–${fmtTime(HR.endTime(e.start, e.minutes))}</div>` : ''}${tzNote(e) ? `<div class="hint">${tzNote(e)}</div>` : ''}</td>
+    <td>${esc(typeName(e.typeId) || e.typeName || '—')} · <b>${hrsLabel(e.minutes)}</b>${e.auto ? `<div class="hint">🗓 ${esc(e.title || '')} ${esc(e.grade || '')} ${esc(e['class'] || '')}${e.cover ? ' · ' + L('substitute', 'بديلة', 'remplaçant') : ''}</div>` : ''}${e.note ? `<div class="hint">${esc(e.note)}</div>` : ''}</td>
+    <td>${e.status === 'skipped' || pay === null ? '—' : fmtMoney(pay)}<div style="margin-top:4px">${hrStatusPill(e)}</div></td>
+    <td class="no-print">${mgr && e.status === 'pending' ? `<button class="tablebtn" onclick="approveHours(${i})" aria-label="${tr('approve')}">✓</button> ` : ''}${canEdit ? `<button class="tablebtn secondary" onclick="editHours(${i})">${tr('edit')}</button>` : ''}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+function openHrPerson(id) { hrOpen = id; render(); window.scrollTo(0, 0); }
+function hoursPersonView(id) {
+  const es = hrEntries().filter(e => e.staffId === id), p = HR.summarize(es, S_hrTypes, hrRates)[0] || { byType: {}, minutes: 0, owed: 0, waitMin: 0 }, own = (S_hrPay[id] || {}).rates || {}, sch = (S_hrPay._school || {}).rates || {};
+  return viewTitle(esc(staffNameOf(id)), L('Hours and pay', 'الساعات والأجر', 'Heures et paie'), `<div class="row"><button class="secondary" onclick="openHrPerson(null)">← ${L('All staff', 'كل العاملين', 'Tout le personnel')}</button><button onclick="editHours(null,'${esc(id)}')">+ ${L('Add hours', 'إضافة ساعات', 'Ajouter des heures')}</button></div>`)
+    + hrPeriodBar()
+    + `<div class="cards"><div class="card"><div class="metric">${hrsLabel(p.minutes)}</div><div class="muted">${L('Counted hours', 'ساعات محتسبة', 'Heures comptées')}</div></div><div class="card"><div class="metric">${fmtMoney(p.owed)}</div><div class="muted">${L('Owed', 'المستحق', 'Dû')}</div></div><div class="card"><div class="metric">${hrsLabel(p.waitMin)}</div><div class="muted">${L('Waiting for approval', 'بانتظار الاعتماد', 'En attente d’approbation')}</div></div><div class="card"><div class="metric">${es.filter(e => e.auto && e.status !== 'skipped').length}</div><div class="muted">${L('Classes from the timetable', 'حصص من الجدول', 'Cours de l’emploi du temps')}</div></div></div>`
+    + `<div class="panel"><h2>${L('By type of work', 'حسب نوع العمل', 'Par type de travail')}</h2>${typeTable(p, { own, school: sch })}</div><div style="height:14px"></div>`
+    + `<div class="panel"><h2>${L('Their rates', 'أجوره', 'Ses taux')}</h2><p class="hint">${L('Leave a box empty to use the school’s rate. Only you, HR and this person see these.', 'اتركي الخانة فارغة لاستخدام أجر المدرسة. لا يرى هذه الأجور إلا أنتِ والموارد البشرية وهذا الشخص.', 'Laissez vide pour le taux de l’école. Visible par vous, les RH et cette personne seulement.')}</p>
+    <div class="formgrid">${S_hrTypes.map(t => formInput(`${t.name} · ${unitLabel(t.unit, t.unitMin)} (${hrCur()})`, 'pr_' + t.id, own[t.id] ?? '', 'number', `min="0" step="0.01" placeholder="${sch[t.id] ?? ''}"`)).join('')}</div><button onclick="savePersonRates('${esc(id)}')">${tr('save')}</button></div><div style="height:14px"></div>`
+    + `<div class="panel"><h2>${L('Entries', 'السجلات', 'Saisies')}</h2>${entryTable(es, true)}</div>`;
+}
+const numOrNull = v => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return isFinite(n) && n >= 0 && n <= 1e6 ? Math.round(n * 100) / 100 : NaN; };
+async function savePersonRates(id) {
+  const rates = {};
+  for (const t of S_hrTypes) { const n = numOrNull(val('pr_' + t.id)); if (Number.isNaN(n)) return notify(L('Rates must be numbers of 0 or more.', 'يجب أن تكون الأجور أرقاماً من صفر فأكثر.', 'Les taux doivent être des nombres positifs.')); if (n !== null) rates[t.id] = n; }
+  const d = S_hrPay[id] || {}, eff = {}; S_hrTypes.forEach(t => { const v = HR.rateFor(t.id, rates, (S_hrPay._school || {}).rates); if (v !== null) eff[t.id] = v; });
+  if (await guard(() => F.setDoc(sdoc('staffPay', id), { name: String(staffNameOf(id)).slice(0, 100), rates, eff, updatedBy: uid(), updatedAt: F.serverTimestamp() }))) { logAct('pay rates', `${staffNameOf(id)}: rates changed`); notify(tr('saved')); }
+  void d;
+}
+// Add or change hours. A class from the timetable is changed by saving the school's own copy of it (or marking it
+// as not counted); staff can change only their own added hours while they wait for approval.
+function editHours(i, forId) {
+  const e = i === null || i === undefined ? null : hrRows[i], mgr = hoursMgr();
+  hrEdit = e ? { id: e.auto ? '' : e.id, key: e.auto ? e.key : '', e } : { id: '', key: '', e: null };
+  const x = e || { staffId: forId || (mgr ? '' : uid()), typeId: ((S_hrTypes || []).find(t => !t.auto) || (S_hrTypes || [])[0] || {}).id, date: nowIn(hrTz()).day, start: '', minutes: 60, tz: hrTz(), note: '' };
+  const staff = hrStaffList(), tzs = [...new Set([hrTz(), deviceTz(), x.tz || '', ...(Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [])].filter(Boolean))];
+  const durs = []; for (let m = 15; m <= 720; m += 15) durs.push(m); if (!durs.includes(Number(x.minutes))) durs.push(Number(x.minutes)); durs.sort((a, b) => a - b);
+  const types = (S_hrTypes || []).filter(t => !e || !e.auto || true);
+  modal(`<h2>${e ? (e.auto ? L('Class from the timetable', 'حصة من الجدول', 'Cours de l’emploi du temps') : L('Change hours', 'تعديل الساعات', 'Modifier les heures')) : L('Add hours', 'إضافة ساعات', 'Ajouter des heures')}</h2>
+  ${e && e.auto ? `<p class="hint">🗓 ${esc(e.title || '')} ${esc(e.grade || '')} ${esc(e['class'] || '')}</p>` : ''}
+  ${mgr && !(e && e.auto) ? formSelect(L('Staff member', 'العامل', 'Personne'), 'heStaff', ['', ...staff.map(u => u.id), ...(x.staffId && !staff.some(u => u.id === x.staffId) ? [x.staffId] : [])], x.staffId, v => v ? (staff.find(u => u.id === v) ? staffName(staff.find(u => u.id === v)) : (x.staffName || staffNameOf(v))) : '—') : ''}
+  <div class="formgrid">${formSelect(L('Type of work', 'نوع العمل', 'Type de travail'), 'heType', types.map(t => t.id), x.typeId, v => { const t = types.find(y => y.id === v); return t.name + ' · ' + unitLabel(t.unit, t.unitMin); })}
+  ${formInput(tr('date'), 'heDate', x.date, 'date')}
+  ${formInput(L('Start time', 'وقت البدء', 'Début'), 'heStart', x.start || '', 'time')}
+  ${formSelect(L('How long', 'المدة', 'Durée'), 'heDur', durs.map(String), String(x.minutes || 60), v => hrsLabel(Number(v)))}</div>
+  ${formSelect(L('Time zone', 'المنطقة الزمنية', 'Fuseau horaire'), 'heTz', tzs, x.tz || hrTz())}
+  ${formInput(L('Note (optional)', 'ملاحظة (اختياري)', 'Note (facultatif)'), 'heNote', x.note || '', 'text', 'maxlength="300"')}
+  ${!mgr ? `<p class="hint">${L('Your school approves hours you add before they count.', 'تعتمد المدرسة الساعات التي تضيفينها قبل احتسابها.', 'L’école approuve vos heures avant qu’elles comptent.')}</p>` : ''}
+  <div class="row"><button onclick="saveHours()">${tr('save')}</button><button class="secondary" onclick="closeModal()">${tr('cancel')}</button>
+  ${e && e.auto && e.status !== 'skipped' ? `<button class="warn" onclick="skipClass()">${L('Didn’t happen, don’t count', 'لم تتم، لا تُحتسب', 'N’a pas eu lieu')}</button>` : ''}
+  ${e && e.auto && e.edited ? `<button class="secondary" onclick="resetClass()">${L('Back to the timetable', 'العودة إلى الجدول', 'Revenir à l’emploi du temps')}</button>` : ''}
+  ${e && !e.auto ? `<button class="warn" onclick="deleteHours()">${tr('del')}</button>` : ''}</div>`);
+}
+function hoursForm() {
+  const mgr = hoursMgr(), e0 = hrEdit && hrEdit.e, staffId = mgr ? (e0 && e0.auto ? e0.staffId : val('heStaff')) : uid(), ty = (S_hrTypes || []).find(t => t.id === val('heType')), date = val('heDate'), start = val('heStart'), minutes = Number(val('heDur'));
+  if (!staffId) return notify(L('Choose the staff member.', 'اختاري العامل.', 'Choisissez la personne.'));
+  if (!ty) return notify(L('Choose the type of work.', 'اختاري نوع العمل.', 'Choisissez le type de travail.'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return notify(L('Choose the date.', 'اختاري التاريخ.', 'Choisissez la date.'));
+  if (start && !/^\d{2}:\d{2}$/.test(start)) return notify(L('Choose the start time.', 'اختاري وقت البدء.', 'Choisissez l’heure.'));
+  if (!(minutes >= 1 && minutes <= 1440)) return notify(L('Choose how long.', 'اختاري المدة.', 'Choisissez la durée.'));
+  const u = hrStaffList().find(x => x.id === staffId), e = hrEdit && hrEdit.e;
+  return { staffId, staffName: String((u && u.name) || (e && e.staffId === staffId && e.staffName) || (staffId === uid() ? me.name : staffNameOf(staffId)) || '').slice(0, 100), typeId: ty.id, typeName: String(ty.name).slice(0, 60), date, month: date.slice(0, 7), start, minutes: Math.round(minutes), tz: (val('heTz') || hrTz()).slice(0, 60), note: val('heNote').trim().slice(0, 300) };
+}
+async function saveHours() {
+  const d = hoursForm(); if (!d) return;
+  const mgr = hoursMgr(), e = hrEdit && hrEdit.e, stamp = { updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  let ok;
+  if (hrEdit.key) ok = await guard(() => F.setDoc(sdoc('hours', 'tt_' + hrEdit.key), { ...d, source: 'timetable', key: hrEdit.key, ttId: e.ttId || '', courseId: e.courseId || '', status: 'approved', createdBy: (e.edited && e.createdBy) || uid(), ...stamp }));
+  else if (hrEdit.id) ok = await guard(() => F.updateDoc(sdoc('hours', hrEdit.id), { ...d, status: mgr ? (e.status === 'pending' ? 'pending' : 'approved') : 'pending', ...stamp }));
+  else ok = await guard(() => F.addDoc(scol('hours'), { ...d, source: 'manual', key: '', ttId: '', courseId: '', status: mgr ? 'approved' : 'pending', createdBy: uid(), ...stamp }));
+  if (ok) { closeModal(); if (mgr && d.staffId !== uid()) logAct('hours', `${d.staffName}: ${d.date} ${HR.hoursText(d.minutes)} h ${d.typeName}`); }
+}
+async function skipClass() {
+  const e = hrEdit && hrEdit.e; if (!e) return;
+  if (await guard(() => F.setDoc(sdoc('hours', 'tt_' + e.key), { staffId: e.staffId, staffName: String(e.staffName || '').slice(0, 100), typeId: e.typeId, typeName: String(typeName(e.typeId) || '').slice(0, 60), date: e.date, month: e.date.slice(0, 7), start: e.start || '', minutes: Number(e.minutes) || 45, tz: hrTz(), note: '', source: 'timetable', key: e.key, ttId: e.ttId || '', courseId: e.courseId || '', status: 'skipped', createdBy: (e.edited && e.createdBy) || uid(), updatedBy: uid(), updatedAt: F.serverTimestamp() }))) { closeModal(); logAct('hours', `${e.staffName}: ${e.date} class not counted`); }
+}
+async function resetClass() { const e = hrEdit && hrEdit.e; if (e && await guard(() => F.deleteDoc(sdoc('hours', 'tt_' + e.key)))) closeModal(); }
+function deleteHours() { const id = hrEdit && hrEdit.id; if (!id) return; ask(L('Delete these hours?', 'حذف هذه الساعات؟', 'Supprimer ces heures ?'), () => guard(() => F.deleteDoc(sdoc('hours', id)))); }
+async function approveHours(i) { const e = hrRows[i]; if (e && e.id && await guard(() => F.updateDoc(sdoc('hours', e.id), { status: 'approved', updatedBy: uid(), updatedAt: F.serverTimestamp() }))) logAct('hours', `${e.staffName}: ${e.date} approved`); }
+function approveAllHours() {
+  const w = hrEntries().filter(e => e.status === 'pending' && e.id && (!hrOpen || e.staffId === hrOpen));
+  ask(L(`Approve ${w.length} entries?`, `اعتماد ${w.length} من السجلات؟`, `Approuver ${w.length} saisies ?`), async () => {
+    const r = await Promise.allSettled(w.map(e => F.updateDoc(sdoc('hours', e.id), { status: 'approved', updatedBy: uid(), updatedAt: F.serverTimestamp() })));
+    logAct('hours', `${r.filter(x => x.status === 'fulfilled').length} entries approved`);
+    if (r.some(x => x.status !== 'fulfilled')) notify(tr('writeErr'));
+  });
+}
+function exportHours() {
+  const r = hrRange(), es = hrEntries(), sum = HR.summarize(es, S_hrTypes, hrRates), c = HR.csvCell, cur = hrCur();
+  const lines = [[L('Staff hours', 'ساعات العاملين', 'Heures du personnel'), school ? school.name : '', r.from, r.to, cur].map(c).join(','), '',
+    [L('Staff member', 'العامل', 'Personne'), L('Counted hours', 'ساعات محتسبة', 'Heures comptées'), L('Owed', 'المستحق', 'Dû'), L('Waiting hours', 'ساعات بالانتظار', 'Heures en attente'), ...S_hrTypes.map(t => t.name + ' (' + L('h', 'س', 'h') + ')')].map(c).join(',')];
+  sum.forEach(p => lines.push([p.name || staffNameOf(p.staffId), (p.minutes / 60).toFixed(2), p.owed.toFixed(2), (p.waitMin / 60).toFixed(2), ...S_hrTypes.map(t => (((p.byType[t.id] || {}).minutes || 0) / 60).toFixed(2))].map(c).join(',')));
+  lines.push('', [tr('date'), L('Staff member', 'العامل', 'Personne'), L('Start', 'البدء', 'Début'), L('Time zone', 'المنطقة الزمنية', 'Fuseau'), L('Type', 'النوع', 'Type'), L('Minutes', 'الدقائق', 'Minutes'), L('Units', 'الوحدات', 'Unités'), L('Rate', 'الأجر', 'Taux'), L('Pay', 'المبلغ', 'Montant'), tr('status'), L('From', 'المصدر', 'Source'), L('Class', 'الحصة', 'Cours'), L('Note', 'ملاحظة', 'Note')].map(c).join(','));
+  es.forEach(e => { const ty = S_hrTypes.find(x => x.id === e.typeId) || { unit: 'hour' }, rr = hrRates(e.staffId), rate = HR.rateFor(e.typeId, rr.own, rr.school); lines.push([e.date, e.staffName || staffNameOf(e.staffId), e.start || '', e.tz || hrTz(), ty.name || e.typeName || '', e.minutes, HR.unitsFor(ty, e.minutes), rate ?? '', e.status === 'skipped' || rate === null ? '' : HR.money(HR.unitsFor(ty, e.minutes) * rate).toFixed(2), e.status, e.auto ? 'timetable' : 'added', e.auto ? `${e.title || ''} ${e.grade || ''} ${e['class'] || ''}`.trim() : '', e.note || ''].map(c).join(',')); });
+  download(`staff-hours-${r.from}-to-${r.to}.csv`, lines.join('\r\n'), 'text/csv');
+}
+// ----- setup: work types, the school's rates, currency, time zone, weekly email, HR people -----
+let hrDraft = null;
+function openHrSetup() {
+  const sch = (S_hrPay._school || {}).rates || {};
+  hrDraft = (S_hrTypes || []).length ? S_hrTypes.map(t => ({ ...t, rate: sch[t.id] ?? '' })) : [
+    { id: newTypeId(), name: L('Classes', 'الحصص', 'Cours'), unit: 'hour', round: 'exact', auto: true, rate: '' },
+    { id: newTypeId(), name: L('Meetings', 'الاجتماعات', 'Réunions'), unit: 'hour', round: 'exact', rate: '' },
+    { id: newTypeId(), name: L('Training', 'التدريب', 'Formation'), unit: 'hour', round: 'exact', rate: '' },
+    { id: newTypeId(), name: L('Other duties', 'مهام أخرى', 'Autres tâches'), unit: 'half', round: 'up', rate: '' }];
+  hrSetup = true; render(); window.scrollTo(0, 0);
+}
+const newTypeId = () => 'wt' + Math.random().toString(36).slice(2, 10);
+function readDraft() {
+  hrDraft = hrDraft.map((t, i) => ({ ...t, name: val('wtN' + i).trim().slice(0, 60), unit: val('wtU' + i) || 'hour', unitMin: Number(val('wtM' + i)) || 60, round: val('wtR' + i) || 'exact', rate: val('wtP' + i), auto: (document.getElementById('wtA' + i) || {}).checked || false }));
+}
+function addTypeRow() { readDraft(); if (hrDraft.length >= 20) return notify(L('Up to 20 types.', '٢٠ نوعاً كحد أقصى.', '20 types au plus.')); hrDraft.push({ id: newTypeId(), name: '', unit: 'hour', round: 'exact', rate: '' }); render(); }
+function delTypeRow(i) { readDraft(); hrDraft.splice(i, 1); render(); }
+function hoursSetupView() {
+  const c = hrCfg(), staff = hrStaffList(), admin = isAdmin();
+  return viewTitle(L('Work types and pay', 'أنواع العمل والأجور', 'Types de travail et paie'), L('Your school decides what counts and how it is paid. Changes apply to all dates shown, including past weeks.', 'تقرر مدرستك ما يُحتسب وكيف يُدفع. تنطبق التغييرات على كل التواريخ المعروضة، ومنها الأسابيع الماضية.', 'Votre école décide de ce qui compte et comment. Les changements s’appliquent à toutes les dates affichées.'), `<button class="secondary" onclick="closeHrSetup()">← ${L('Back', 'رجوع', 'Retour')}</button>`)
+    + `<div class="panel"><h2>${L('Types of work', 'أنواع العمل', 'Types de travail')}</h2>
+    ${hrDraft.map((t, i) => `<div class="item"><div class="formgrid">${formInput(L('Name', 'الاسم', 'Nom'), 'wtN' + i, t.name, 'text', 'maxlength="60"')}${formInput(`${L('School rate', 'أجر المدرسة', 'Taux de l’école')} (${hrCur()})`, 'wtP' + i, t.rate ?? '', 'number', 'min="0" step="0.01"')}
+    ${formSelect(L('Paid', 'طريقة الاحتساب', 'Payé'), 'wtU' + i, HR.UNITS, t.unit || 'hour', v => unitLabel(v, v === 'minutes' ? t.unitMin : ''), `onchange="readDraft();render()"`)}${t.unit === 'minutes' ? formInput(L('Minutes in one unit', 'عدد دقائق الوحدة', 'Minutes par unité'), 'wtM' + i, t.unitMin || 60, 'number', 'min="1" max="600" step="1"') : ''}
+    ${t.unit === 'session' ? '' : formSelect(L('Rounding', 'التقريب', 'Arrondi'), 'wtR' + i, HR.ROUNDING, t.round || 'exact', roundLabel)}</div>
+    <div class="row space"><label class="opt"><input type="radio" name="wtAuto" id="wtA${i}" ${t.auto ? 'checked' : ''}> ${L('Count timetable classes as this type by themselves', 'احتساب حصص الجدول تلقائياً بهذا النوع', 'Compter les cours de l’emploi du temps dans ce type')}</label><button class="tablebtn warn" onclick="delTypeRow(${i})">${tr('del')}</button></div></div>`).join('')}
+    <div class="row"><button class="secondary" onclick="addTypeRow()">+ ${L('Add a type', 'إضافة نوع', 'Ajouter un type')}</button><button class="secondary" onclick="noAutoType()">${L('Don’t count timetable classes by themselves', 'عدم احتساب حصص الجدول تلقائياً', 'Ne pas compter l’emploi du temps')}</button></div>
+    <p class="hint">${L('Example: classes paid per hour; meetings per half hour with every started half hour counted; a duty paid per session. A class counts once it ends, for the substitute if one covers that day.', 'مثال: الحصص بالساعة، والاجتماعات بنصف الساعة مع احتساب كل نصف ساعة بدأ، ومهمة تُدفع بالجلسة. تُحتسب الحصة بعد انتهائها، وللمعلمة البديلة إن غطّت ذلك اليوم.', 'Exemple : cours à l’heure, réunions à la demi-heure (toute demi-heure commencée), une tâche à la séance. Un cours compte une fois fini, pour le remplaçant s’il y en a un ce jour-là.')}</p></div><div style="height:14px"></div>`
+    + `<div class="panel"><h2>${L('Settings', 'الإعدادات', 'Réglages')}</h2>${admin ? `
+    <div class="formgrid">${formSelect(L('Currency', 'العملة', 'Devise'), 'hsCur', [...new Set([hrCur(), ...CURRENCIES])], hrCur())}${formSelect(L('School time zone', 'المنطقة الزمنية للمدرسة', 'Fuseau de l’école'), 'hsTz', [...new Set([hrTz(), deviceTz(), ...(Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [])])], hrTz())}
+    ${formSelect(L('Weeks start on', 'يبدأ الأسبوع يوم', 'La semaine commence le'), 'hsWk', ['0', '1', '6'], String(Number(c.weekStart) || 0), v => wkName(Number(v)))}</div>
+    <label class="opt"><input type="checkbox" id="hsOn" ${c.on ? 'checked' : ''}> ${L('Teachers see “My hours” and can add their hours', 'يرى المعلمون «ساعاتي» ويمكنهم إضافة ساعاتهم', 'Les enseignants voient « Mes heures » et ajoutent leurs heures')}</label>
+    <label class="opt"><input type="checkbox" id="hsEmail" ${c.email ? 'checked' : ''}> ${L('Send the weekly hours email: each staff member gets their own, HR get everyone’s', 'إرسال بريد الساعات الأسبوعي: يصل كل عامل ملخصه، والموارد البشرية ملخص الجميع', 'Envoyer l’e-mail hebdomadaire : chacun reçoit le sien, les RH celui de tous')}</label>
+    <h3 style="margin-top:14px">${L('HR', 'الموارد البشرية', 'RH')}</h3><p class="hint">${L('HR people see and approve everyone’s hours and pay here, and get the weekly summary of all staff. School admins always can.', 'يرى أفراد الموارد البشرية ساعات الجميع وأجورهم هنا ويعتمدونها، ويصلهم الملخص الأسبوعي لكل العاملين. مديرو المدرسة يستطيعون ذلك دائماً.', 'Les RH voient et approuvent les heures et paies de tous, et reçoivent le résumé hebdomadaire. Les administrateurs aussi.')}</p>
+    <div class="chips">${staff.filter(u => u.role === 'teacher').map(u => `<label class="chip"><input type="checkbox" class="hsHr" value="${esc(u.id)}" ${(c.hr || []).includes(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('') || `<span class="hint">${L('Teachers you approve show here.', 'يظهر هنا المعلمون الذين تعتمدينهم.', 'Les enseignants approuvés s’affichent ici.')}</span>`}</div>
+    ${formInput(L('Other HR email addresses for the weekly summary (up to 3, comma between)', 'عناوين بريد أخرى للموارد البشرية للملخص الأسبوعي (حتى ٣، بينها فاصلة)', 'Autres adresses RH pour le résumé (3 max, séparées par une virgule)'), 'hsHrE', (c.hrEmails || []).join(', '), 'text', 'maxlength="300"')}` : `<p class="hint">${L('Currency, time zone, weekly email and HR are set by the school admin.', 'تضبط مديرة المدرسة العملة والمنطقة الزمنية والبريد الأسبوعي والموارد البشرية.', 'Devise, fuseau, e-mail et RH sont réglés par l’administrateur.')}</p>`}
+    <p class="hint">🔒 ${L('Only school admins, HR and each staff member see that person’s hours and pay. The app counts; it never pays anyone.', 'لا يرى ساعات الشخص وأجره إلا مديرو المدرسة والموارد البشرية والشخص نفسه. التطبيق يحسب ولا يدفع لأحد.', 'Seuls les administrateurs, les RH et la personne voient ses heures et sa paie. L’application compte, elle ne paie personne.')}</p>
+    <button onclick="saveHrSetup()">${tr('save')}</button></div>`;
+}
+function noAutoType() { readDraft(); hrDraft.forEach(t => { t.auto = false; }); render(); }
+function closeHrSetup() { hrSetup = false; hrDraft = null; render(); }
+async function saveHrSetup() {
+  readDraft();
+  if (!hrDraft.length) return notify(L('Add at least one type of work.', 'أضيفي نوع عمل واحداً على الأقل.', 'Ajoutez au moins un type.'));
+  if (hrDraft.some(t => !t.name)) return notify(L('Give every type a name.', 'اكتبي اسماً لكل نوع.', 'Nommez chaque type.'));
+  const rates = {};
+  for (const t of hrDraft) { const n = numOrNull(t.rate); if (Number.isNaN(n)) return notify(L('Rates must be numbers of 0 or more.', 'يجب أن تكون الأجور أرقاماً من صفر فأكثر.', 'Les taux doivent être des nombres positifs.')); if (n !== null) rates[t.id] = n; if (t.unit === 'minutes' && !(t.unitMin >= 1 && t.unitMin <= 600)) return notify(L('Minutes in one unit: 1 to 600.', 'دقائق الوحدة: من ١ إلى ٦٠٠.', 'Minutes par unité : 1 à 600.')); }
+  let cfg = null;
+  if (isAdmin()) {
+    const emails = val('hsHrE').split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (emails.length > 3 || emails.some(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) || x.length > 100)) return notify(L('Up to 3 valid email addresses.', 'حتى ٣ عناوين بريد صحيحة.', 'Jusqu’à 3 adresses valides.'));
+    cfg = { on: document.getElementById('hsOn').checked, email: document.getElementById('hsEmail').checked, currency: val('hsCur'), tz: val('hsTz').slice(0, 60), weekStart: Number(val('hsWk')) || 0, hr: [...document.querySelectorAll('.hsHr:checked')].map(x => x.value).slice(0, 10), hrEmails: emails };
+  }
+  const old = new Set((S_hrTypes || []).map(t => t.id)), keep = new Set(hrDraft.map(t => t.id)), stamp = { updatedBy: uid(), updatedAt: F.serverTimestamp() };
+  const ok = await guard(async () => {
+    for (const [i, t] of hrDraft.entries()) await F.setDoc(sdoc('workTypes', t.id), { name: t.name, unit: t.unit, unitMin: t.unit === 'minutes' ? Math.round(t.unitMin) : 60, round: t.unit === 'session' ? 'exact' : t.round, auto: !!t.auto, order: i, ...stamp });
+    for (const id of old) if (!keep.has(id)) await F.deleteDoc(sdoc('workTypes', id));
+    await F.setDoc(sdoc('staffPay', '_school'), { name: '', rates, eff: {}, ...stamp });
+    if (cfg) await F.updateDoc(F.doc(fb.fs, 'schools', sid()), { hours: cfg });
+  });
+  if (ok) { logAct('pay rates', 'work types and school rates saved'); hrSetup = false; hrDraft = null; hrSynced = ''; notify(tr('saved')); render(); }
+}
+
+Object.assign(window, { setHrPeriod, setHrCustom, openHrPerson, savePersonRates, editHours, saveHours, skipClass, resetClass, deleteHours, approveHours, approveAllHours, exportHours, openHrSetup, readDraft, addTypeRow, delTypeRow, noAutoType, closeHrSetup, saveHrSetup,
   openClass, closeClass, newClass, openNewClass, clsTick, clsClear, moveTicked, addStudents, asFilter, moveChosen, inviteToClass, inviteTeachers, saveTeacherInvites, newSubject, saveSubject, editStaff, saveStaff, giveAllSubjects, addSub, saveSub, endSub,
   setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
