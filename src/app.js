@@ -1468,7 +1468,7 @@ function navLabel(p) {
 }
 function setSignupRole(r) { signupRole = r; flash = ''; render(); }
 function setInst(k) { signupInst = k === 'university' ? 'university' : 'school'; render(); }
-function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; }
+function stopView() { viewUnsubs.forEach(u => { try { u(); } catch (e) {} }); viewUnsubs = []; S_lessons = []; S_att = []; S_key = null; S_rec = []; recKey = ''; S_rooms = []; S_pres = []; roomKey = ''; S_posts = []; postsKey = ''; }
 
 const viewSub = (q, fn) => viewUnsubs.push(snap(q, s => { fn(s); softRender(); }, onErr));
 async function ensureStudentCode(schoolId, name, g, c) {
@@ -1623,18 +1623,47 @@ function certificateButtons(assigns, subs, courses, studentId) {
   return `<div class="panel"><h2>🎓 ${L('Certificates', 'الشهادات', 'Certificats')}</h2>${done.map(c => `<button class="secondary" onclick="printCertificate('${esc(c.id)}','${esc(studentId)}')">🖨 ${esc(c.title)}</button>`).join(' ')}</div>`;
 }
 
+/* ---------- class discussion and questions ---------- */
+// One board per course. Students and staff post questions and replies; the teacher can mark an answer and remove posts.
+// Only the newest 40 posts load, so the board adds little to the free daily limit.
+let S_posts = [], postsKey = '';
+function watchPosts(c) {
+  if (postsKey === c.id) return; postsKey = c.id; S_posts = [];
+  // students ask only for their own class's posts, which is what the security rules allow them to read
+  const cls0 = canTeach() ? [] : [F.where('grade', '==', c.grade), F.where('class', '==', c.class)];
+  viewSub(F.query(scol('posts'), F.where('courseId', '==', c.id), ...cls0, F.orderBy('at', 'desc'), F.limit(40)), s => { S_posts = list(s); });
+}
+function discussionTab(c) {
+  watchPosts(c);
+  const top = S_posts.filter(p => !p.parentId), replies = id => S_posts.filter(p => p.parentId === id).sort((a, b) => (a.at && b.at ? a.at.seconds - b.at.seconds : 0));
+  const canMod = canEditCourse(c);
+  const one = (p, isReply) => `<div class="${isReply ? 'reply' : 'post'}"${p.answer ? ' style="border-inline-start:4px solid var(--rgreen)"' : ''}><div class="row space"><b>${esc(p.authorName)}${p.role !== 'student' ? ` <span class="pill">${esc(roleLabel(p.role))}</span>` : ''}${p.answer ? ` <span class="pill">✓ ${L('Answer', 'الإجابة', 'Réponse')}</span>` : ''}</b><span class="hint">${p.at && p.at.toDate ? esc(p.at.toDate().toLocaleDateString(lang)) : ''}</span></div>
+    <p dir="auto">${esc(p.text).replace(/\n/g, '<br>')}</p><div class="row">${isReply && canMod ? `<button class="tablebtn secondary" onclick="markAnswer('${esc(p.id)}',${!p.answer})">${p.answer ? L('Not the answer', 'ليست الإجابة', 'Pas la réponse') : '✓ ' + L('Mark as answer', 'اعتمادها إجابة', 'Marquer comme réponse')}</button>` : ''}${canMod || p.authorId === uid() ? `<button class="tablebtn warn" onclick="deletePost('${esc(p.id)}')">${t('del')}</button>` : ''}${p.authorId !== uid() ? trLink(p.text) : ''}</div></div>`;
+  return `<div class="panel"><h2>💬 ${L('Questions and discussion', 'الأسئلة والنقاش', 'Questions et discussion')}</h2><p class="hint">${L('Ask a question about the lessons or the work. Everyone in this class can read it. Be kind, and keep personal matters to Messages.', 'اسألي عن الدروس أو الأعمال. يقرأ السؤال كل من في الفصل. كوني لطيفة، واتركي الأمور الشخصية للرسائل.', 'Posez vos questions sur le cours. Toute la classe peut lire.')}</p>
+  <div class="field"><textarea id="pNew" maxlength="2000" aria-label="${L('Your question', 'سؤالك', 'Votre question')}" placeholder="${L('Your question…', 'سؤالك…', 'Votre question…')}"></textarea></div><button onclick="addPost('')">${L('Post', 'نشر', 'Publier')}</button></div>
+  ${top.map(p => `<div class="panel">${one(p, false)}${replies(p.id).map(r => one(r, true)).join('')}<div class="row" style="margin-top:8px"><input id="pr_${esc(p.id)}" class="grow" maxlength="2000" aria-label="${L('Reply', 'رد', 'Répondre')}" placeholder="${L('Reply…', 'ردّ…', 'Répondre…')}"><button class="secondary" onclick="addPost('${esc(p.id)}')">${L('Reply', 'رد', 'Répondre')}</button></div></div>`).join('') || `<div class="panel empty">${L('No questions yet', 'لا أسئلة بعد', 'Aucune question')}</div>`}`;
+}
+async function addPost(parentId) {
+  const c = S.courses.find(x => x.id === openCourse); if (!c) return;
+  const text = (parentId ? val('pr_' + parentId) : val('pNew')).trim(); if (!text) return;
+  await guard(() => F.addDoc(scol('posts'), { courseId: c.id, grade: c.grade, class: c.class, parentId: parentId || '', text: text.slice(0, 2000), authorId: uid(), authorName: String(me.name || '').slice(0, 100), role: me.role, answer: false, at: F.serverTimestamp() }));
+}
+async function markAnswer(id, on) { await guard(() => F.updateDoc(sdoc('posts', id), { answer: !!on })); }
+function deletePost(id) { ask(L('Delete this post?', 'حذف هذه المشاركة؟', 'Supprimer ce message ?'), () => guard(() => F.deleteDoc(sdoc('posts', id)))); }
+
 /* ---------- one course ---------- */
 function coursePage() {
   const c = S.courses.find(x => x.id === openCourse); if (!c) return `<p class="muted">${t('loading')}</p>`;
   const editable = canEditCourse(c);
-  const tabs = canTeach() ? ['stream', 'classwork', 'people', 'grades'] : ['stream', 'classwork', 'grades'];
-  const tabName = k => ({ stream: L('Stream', 'المستجدات', 'Fil'), classwork: L('Classwork', 'أعمال الفصل', 'Travaux'), people: L('People', 'الأشخاص', 'Personnes'), grades: L('Grades', 'الدرجات', 'Notes') })[k];
+  const tabs = canTeach() ? ['stream', 'classwork', 'discuss', 'people', 'grades'] : isParent() ? ['stream', 'classwork', 'grades'] : ['stream', 'classwork', 'discuss', 'grades'];
+  const tabName = k => ({ stream: L('Stream', 'المستجدات', 'Fil'), classwork: L('Classwork', 'أعمال الفصل', 'Travaux'), people: L('People', 'الأشخاص', 'Personnes'), discuss: L('Questions', 'الأسئلة', 'Questions'), grades: L('Grades', 'الدرجات', 'Notes') })[k];
   if (!tabs.includes(courseTab)) courseTab = 'classwork';
   let body = '';
   if (openLesson) body = lessonView(c, editable);
   else if (openAssign) body = assignView(c, editable);
   else if (courseTab === 'stream') body = courseStream(c);
   else if (courseTab === 'people') body = coursePeople(c);
+  else if (courseTab === 'discuss') body = discussionTab(c);
   else if (courseTab === 'grades') body = courseGrades(c);
   else body = classwork(c, editable);
   return `<p class="no-print"><a href="#" onclick="go('courses');return false">← ${navLabel('courses')}</a></p>`
@@ -3529,7 +3558,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
-  setAddr, ssoSignIn, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
+  setAddr, ssoSignIn, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,

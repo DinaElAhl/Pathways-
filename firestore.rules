@@ -491,6 +491,19 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin(schoolId) || (isParent(schoolId) && myChild(studentId));
       }
+      // Class questions and discussion: the class and its staff read; students of the class and staff post.
+      match /posts/{postId} {
+        allow read: if canTeach(schoolId) || (isStudent(schoolId) && inMyClass(resource.data));
+        allow create: if request.resource.data.keys().hasOnly(['courseId','grade','class','parentId','text','authorId','authorName','role','answer','at'])
+          && request.resource.data.authorId == request.auth.uid && request.resource.data.at == request.time && request.resource.data.answer == false
+          && request.resource.data.role == me().role && str(request.resource.data.text, 2000) && request.resource.data.text.size() > 0
+          && str(request.resource.data.authorName, 100) && str(request.resource.data.parentId, 40)
+          && get(/databases/$(database)/documents/schools/$(schoolId)/courses/$(request.resource.data.courseId)).data.grade == request.resource.data.grade
+          && get(/databases/$(database)/documents/schools/$(schoolId)/courses/$(request.resource.data.courseId)).data['class'] == request.resource.data['class']
+          && (canTeach(schoolId) || (isStudent(schoolId) && inMyClass(request.resource.data)));
+        allow update: if courseOwner(resource.data.courseId) && changed().hasOnly(['answer']) && request.resource.data.answer is bool;
+        allow delete: if resource.data.authorId == request.auth.uid || courseOwner(resource.data.courseId);
+      }
       // Student codes let a parent link to their child.
       match /studentCodes/{code} {
         allow get: if approvedIn(schoolId);
