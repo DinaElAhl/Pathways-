@@ -4,6 +4,7 @@ import { toMasc, toFem } from './arabic.js';
 import * as A11Y from './a11y.js';
 import * as Q from './quiz.js';
 import * as TH from './thermo.js';
+import * as DND from './dnd.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -314,6 +315,7 @@ function shouldDefer() {
   return !!(a && a.closest && a.closest('main') && /INPUT|TEXTAREA|SELECT/.test(a.tagName));
 }
 function softRender() {
+  if (DND.dragging()) { pendingRender = true; return; }
   if (shouldDefer()) { pendingRender = true; const b = document.getElementById('cvUpdates'); if (b) b.style.display = 'block'; return; }
   render();
 }
@@ -1175,7 +1177,8 @@ function classView() {
     + viewTitle(`${esc(g)} · ${esc(c)}`, esc(school ? school.name : ''))
     + `<div class="panel"><div class="row space"><h2>${L('Teachers', 'المعلمون', 'Enseignants')}</h2><button onclick="newSubject()">+ ${L('Add a subject', 'إضافة مادة', 'Ajouter une matière')}</button></div>
     ${!staff.some(u => u.role === 'teacher') ? `<div class="notice">${L('No teachers have joined yet.', 'لم ينضم أي معلم بعد.', 'Aucun enseignant inscrit.')} <a href="#" onclick="inviteTeachers();return false">${L('Invite teachers', 'دعوة معلمين', 'Inviter des enseignants')} →</a></div>` : ''}
-    ${cs.length ? cs.map(co => { const extra = courseStaff(co).slice(1); return `<div class="item"><div class="row space"><div class="grow"><b>${esc(co.title)}</b>${co.published === false ? ` <span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>` : ''}<div class="hint">${esc(co.teacherName || '—')}${extra.length ? ' · ' + extra.map(p => esc(p.name) + (p.sub ? ' (' + L('substitute', 'بديلة', 'remplaçant') + ')' : '')).join(' · ') : ''}</div></div><button class="secondary tablebtn" onclick="editStaff('${esc(co.id)}')">${L('Change', 'تغيير', 'Modifier')}</button></div></div>`; }).join('')
+    ${cs.length && staff.length ? `<div class="dropstrip"><span class="hint">⠿ ${L('Drag a teacher onto a subject to make them its teacher, or tap Change.', 'اسحبي معلماً إلى مادة ليصبح معلمها، أو اضغطي «تغيير».', 'Glissez un enseignant sur une matière, ou touchez Modifier.')}</span><div class="row">${staff.map(u => `<span class="staffchip" data-drag="teacher" data-id="${esc(u.id)}" data-label="${esc(u.name)}" data-handle="1" data-kbd-drag="1" tabindex="0" role="button" aria-label="${esc(u.name)}: ${L('press Space, choose a subject with the arrow keys, press Space again', 'اضغطي المسافة، واختاري مادة بالأسهم، ثم اضغطي المسافة', 'Espace, flèches pour choisir, Espace')}">${avatarBubble(u.name)}<span>${esc(u.name)}</span></span>`).join('')}</div></div>` : ''}
+    ${cs.length ? cs.map(co => { const extra = courseStaff(co).slice(1); return `<div class="item" data-drop="teacher" data-target="${esc(co.id)}" data-label="${esc(co.title)}"><div class="row space"><div class="grow"><b>${esc(co.title)}</b>${co.published === false ? ` <span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>` : ''}<div class="hint">${esc(co.teacherName || '—')}${extra.length ? ' · ' + extra.map(p => esc(p.name) + (p.sub ? ' (' + L('substitute', 'بديلة', 'remplaçant') + ')' : '')).join(' · ') : ''}</div></div><button class="secondary tablebtn" onclick="editStaff('${esc(co.id)}')">${L('Change', 'تغيير', 'Modifier')}</button></div></div>`; }).join('')
       : `<p class="empty">${L('No subjects in this class yet. Add one and choose its teacher.', 'لا توجد مواد في هذا الفصل بعد. أضيفي مادة واختاري معلمها.', 'Aucune matière. Ajoutez-en une et choisissez l’enseignant.')}</p>`}
     ${cs.length > 1 && staff.length ? `<details style="margin-top:10px"><summary>${L('One teacher for every subject in this class', 'معلم واحد لكل مواد هذا الفصل', 'Un enseignant pour toutes les matières')}</summary><div class="row" style="margin-top:8px">${drawSelect('allT', staff.map(u => u.id), staff[0].id, id => staffName(staff.find(u => u.id === id)), `aria-label="${L('Teacher', 'المعلم', 'Enseignant')}"`)}<button onclick="giveAllSubjects()">${L('Give all subjects', 'إسناد كل المواد', 'Attribuer tout')}</button></div></details>` : ''}</div>`
     + `<div class="panel"><div class="row space"><h2>${L('Substitute teachers', 'المعلمون البدلاء', 'Remplaçants')}</h2>${cs.length ? `<button class="secondary" onclick="addSub()">+ ${L('Add a substitute', 'إضافة بديل', 'Ajouter un remplaçant')}</button>` : ''}</div>
@@ -1183,8 +1186,24 @@ function classView() {
       <div class="hint">${esc(fmtDate(dayOf(r.s.from)))} – ${esc(fmtDate(lastDayOf(r.s.until)))} · ${esc(subCanLabel(r.s.can))} · ${esc(r.cs.join(', '))}</div></div><button class="warn tablebtn" onclick="endSub('${esc(r.id)}')">${tsMs(r.s.until) <= Date.now() ? L('Remove', 'إزالة', 'Retirer') : L('End now', 'إنهاء الآن', 'Terminer')}</button></div></div>`; }).join('')
       : `<p class="hint">${L('When a teacher is away, add a substitute with start and end dates. Their access to this class ends by itself on the last day.', 'عند غياب معلم، أضيفي بديلاً بتاريخ بداية ونهاية. ينتهي وصوله إلى هذا الفصل تلقائياً في آخر يوم.', 'Quand un enseignant est absent, ajoutez un remplaçant avec des dates. Son accès se termine seul le dernier jour.')}</p>`}</div>`
     + `<div class="panel"><div class="row space"><h2>${L('Students', 'الطلاب', 'Élèves')} <span class="hint">${st.length}</span></h2><button onclick="addStudents()">+ ${L('Add students', 'إضافة طلاب', 'Ajouter des élèves')}</button></div>
-    ${st.length ? `<div id="clsBar" class="row" style="margin:12px 0 8px">${clsBar()}</div>` + st.map(u => `<label class="person opt" style="cursor:pointer"><input type="checkbox" ${clsSel.has(u.id) ? 'checked' : ''} onchange="clsTick('${esc(u.id)}',this.checked)"><span class="avatar">${esc(String(u.name || '?').slice(0, 1))}</span><span class="grow">${esc(u.name)}<span class="hint" style="display:block;font-weight:400">${esc(shownEmail(u.email))}</span></span>${u.approved ? '' : `<span class="pill gold">${t('waiting')}</span>`}</label>`).join('')
+    ${st.length ? `<div id="clsBar" class="row" style="margin:12px 0 8px">${clsBar()}</div>` + classDropStrip() + st.map(u => `<label class="person opt" style="cursor:pointer" data-drag="student" data-id="${esc(u.id)}" data-label="${esc(u.name)}" data-home="${esc(g + '|' + c)}"><input type="checkbox" ${clsSel.has(u.id) ? 'checked' : ''} onchange="clsTick('${esc(u.id)}',this.checked)">${avatarBubble(u.name)}<span class="grow">${esc(u.name)}<span class="hint" style="display:block;font-weight:400">${esc(shownEmail(u.email))}</span></span>${u.approved ? '' : `<span class="pill gold">${t('waiting')}</span>`}<span class="draghandle" data-handle="1" data-kbd-drag="1" tabindex="0" role="button" onclick="event.preventDefault()" aria-label="${L('Move', 'نقل', 'Déplacer')} ${esc(u.name)} ${L('to another class: press Space, then the arrow keys', 'إلى فصل آخر: اضغطي المسافة ثم الأسهم', 'vers une autre classe : Espace puis flèches')}">⠿</span></label>`).join('')
       : `<p class="empty">${L('No students in this class yet.', 'لا يوجد طلاب في هذا الفصل بعد.', 'Aucun élève dans cette classe.')}</p>`}</div>`;
+}
+// Other classes to drop students on. Moving needs a yes, because parents move with their children.
+function classDropStrip() {
+  const { g, c } = clsOpen, others = classCombos().filter(x => !(x.g === g && x.c === c)); if (!others.length) return '';
+  return `<div class="dropstrip sticky"><span class="hint">⠿ ${L('Drag a student onto a class to move them. Ticked students move together.', 'اسحبي طالباً إلى فصل لنقله. الطلاب المحددون ينتقلون معاً.', 'Glissez un élève sur une classe. Les élèves cochés suivent.')}</span><div class="row">${others.map(x => `<span class="classdrop" data-drop="student" data-target="${esc(x.g + '|' + x.c)}" data-label="${esc(x.g + ' · ' + x.c)}">🏫 ${esc(x.g)} · ${esc(x.c)}</span>`).join('')}</div></div>`;
+}
+function dropStudent(id, target) {
+  const [g, c] = String(target || '').split('|'); if (!g || !c) return;
+  const ids = clsSel.has(id) ? [...clsSel] : [id], who = ids.length === 1 ? ((S.users.find(u => u.id === id) || {}).name || '') : pl(ids.length, L('student', 'طالب', 'élève'), L('students', 'طلاب', 'élèves'));
+  ask(L(`Move ${who} to ${g} · ${c}? Parents whose children all move go with them.`, `نقل ${who} إلى ${g} · ${c}؟ ينتقل أولياء الأمور الذين ينتقل كل أبنائهم معهم.`, `Déplacer ${who} vers ${g} · ${c} ? Les parents suivent si tous leurs enfants changent.`), () => moveStudents(ids, g, c, false));
+}
+async function dropTeacher(tid, courseId) {
+  const co = S.courses.find(x => x.id === courseId), tu = staffPeople().find(u => u.id === tid); if (!co || !tu) return;
+  if (co.teacherId === tu.id) return notify(L(`${tu.name} already teaches ${co.title}.`, `${tu.name} يدرّس ${co.title} بالفعل.`, `${tu.name} enseigne déjà ${co.title}.`));
+  const ok = await guard(() => F.updateDoc(sdoc('courses', co.id), { teacherId: tu.id, teacherName: String(tu.name || '').slice(0, 100), coTeachers: (co.coTeachers || []).filter(x => x !== tu.id), updatedBy: uid(), updatedAt: F.serverTimestamp() }));
+  if (ok) { logAct('class staff', `${co.title} (${co.grade} ${co.class}): ${tu.name}`); notify(L(`${tu.name} now teaches ${co.title} in ${co.grade} · ${co.class}.`, `أصبح ${tu.name} معلم ${co.title} في ${co.grade} · ${co.class}.`, `${tu.name} enseigne maintenant ${co.title}.`)); }
 }
 function clsBar() {
   if (!clsSel.size) return `<span class="hint">${L('Tick students to move them to another class.', 'حدّدي طلاباً لنقلهم إلى فصل آخر.', 'Cochez des élèves pour les changer de classe.')}</span>`;
@@ -2746,11 +2765,35 @@ function classwork(c, editable) {
   const units = []; const unitOf = x => x.unit || '';
   ls.forEach(l => { if (!units.includes(unitOf(l))) units.push(unitOf(l)); }); as.forEach(a => { if (!units.includes(unitOf(a))) units.push(unitOf(a)); });
   units.sort((a, b) => (a === '') - (b === '') || a.localeCompare(b, undefined, { numeric: true }));
-  const add = editable ? `<div class="row addrow"><button onclick="editLesson('new')">+ ${L('Lesson', 'درس', 'Leçon')}</button><button onclick="editMaterial('new')">+ ${L('Material', 'مادة', 'Support')}</button><button onclick="editAssign('new','task')">+ ${L('Assignment', 'تكليف', 'Devoir')}</button><button onclick="editAssign('new','quiz')">+ ${L('Quiz', 'اختبار', 'Quiz')}</button><button class="secondary" onclick="openImport()">⇪ ${L('Import', 'استيراد', 'Importer')}</button></div>` : '';
-  const body = units.map(u => `<div class="unit"><h2>${u ? esc(u) : (units.length > 1 ? L('Other work', 'أعمال أخرى', 'Autres travaux') : L('Lessons and work', 'الدروس والأعمال', 'Leçons et travaux'))}</h2>
-    ${ls.filter(l => unitOf(l) === u).sort((a, b) => (a.kind === 'material') - (b.kind === 'material') || (a.order || 0) - (b.order || 0)).map(l => `<div class="workrow" onclick="showLesson('${esc(l.id)}')"><span class="wicon ${l.kind === 'material' ? 'material' : 'lesson'}">${l.kind === 'material' ? '📎' : '▶'}</span><div class="grow"><strong>${esc(l.title)}</strong>${l.kind === 'material' ? `<div class="hint">${L('Material', 'مادة', 'Support')}${l.links ? ' · ' + String(l.links).split('\n').filter(x => x.trim()).length + ' ' + L('items', 'عناصر', 'éléments') : ''}</div>` : l.objective ? `<div class="hint">${esc(l.objective)}</div>` : ''}</div>${l.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}${l.kind === 'material' ? '' : '<span class="pill e2">E²</span>'}</div>`).join('')}
+  const add = editable ? `<div class="row addrow"><button onclick="editLesson('new')">+ ${L('Lesson', 'درس', 'Leçon')}</button><button onclick="editMaterial('new')">+ ${L('Material', 'مادة', 'Support')}</button><button onclick="editAssign('new','task')">+ ${L('Assignment', 'تكليف', 'Devoir')}</button><button onclick="editAssign('new','quiz')">+ ${L('Quiz', 'اختبار', 'Quiz')}</button><button class="secondary" onclick="openImport()">⇪ ${L('Import', 'استيراد', 'Importer')}</button>${ls.length > 1 ? `<button class="secondary" aria-pressed="${cwArrange}" onclick="toggleCwArrange()">${cwArrange ? '✓ ' + L('Done arranging', 'تم الترتيب', 'Terminer') : '↕ ' + L('Arrange lessons', 'رتّب الدروس', 'Organiser')}</button>` : ''}</div>` : '';
+  const arr = editable && cwArrange;
+  const body = units.map((u, ui) => `<div class="unit"><h2>${u ? esc(u) : (units.length > 1 ? L('Other work', 'أعمال أخرى', 'Autres travaux') : L('Lessons and work', 'الدروس والأعمال', 'Leçons et travaux'))}</h2>
+    ${ls.filter(l => unitOf(l) === u).sort((a, b) => (a.kind === 'material') - (b.kind === 'material') || (a.order || 0) - (b.order || 0)).map(l => arr ? cwArrRow(l, `cw${ui}${l.kind === 'material' ? 'm' : 'l'}`) : `<div class="workrow" onclick="showLesson('${esc(l.id)}')"><span class="wicon ${l.kind === 'material' ? 'material' : 'lesson'}">${l.kind === 'material' ? '📎' : '▶'}</span><div class="grow"><strong>${esc(l.title)}</strong>${l.kind === 'material' ? `<div class="hint">${L('Material', 'مادة', 'Support')}${l.links ? ' · ' + String(l.links).split('\n').filter(x => x.trim()).length + ' ' + L('items', 'عناصر', 'éléments') : ''}</div>` : l.objective ? `<div class="hint">${esc(l.objective)}</div>` : ''}</div>${l.published ? '' : `<span class="pill gold">${L('Draft', 'مسودة', 'Brouillon')}</span>`}${l.kind === 'material' ? '' : '<span class="pill e2">E²</span>'}</div>`).join('')}
     ${as.filter(a => unitOf(a) === u).map(a => workRow(a, c)).join('')}</div>`).join('');
-  return add + e2ImportBanner() + (body || `<div class="panel empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`) + histNote();
+  return add + (arr ? `<div class="notice arrangenote">↕ ${L('Drag a lesson or material by its ⠿ handle to a new place in its unit, or use the arrows.', 'اسحب الدرس أو المادة من المقبض ⠿ إلى مكان جديد في وحدته، أو استخدم الأسهم.', 'Glissez une leçon par sa poignée ⠿, ou utilisez les flèches.')}</div>` : '') + e2ImportBanner() + (body || `<div class="panel empty">${L('Nothing here yet', 'لا شيء بعد', 'Rien pour le moment')}</div>`) + histNote();
+}
+/* Arrange lessons: drag within a unit (lessons among lessons, materials among materials), or tap the arrows. */
+let cwArrange = false;
+function toggleCwArrange() { cwArrange = !cwArrange; render(); }
+function cwArrRow(l, g) {
+  return `<div class="workrow arr" data-sort="${g}" data-id="${esc(l.id)}" data-label="${esc(l.title)}"><span class="draghandle" data-handle="1" data-kbd-drag="1" tabindex="0" role="button" aria-label="${L('Move', 'تحريك', 'Déplacer')} ${esc(l.title)}: ${L('press Space, then the arrow keys', 'اضغط المسافة ثم الأسهم', 'Espace puis flèches')}">⠿</span><span class="wicon ${l.kind === 'material' ? 'material' : 'lesson'}">${l.kind === 'material' ? '📎' : '▶'}</span><div class="grow"><strong>${esc(l.title)}</strong></div><button type="button" class="secondary tablebtn" onclick="nudgeCw('${g}','${esc(l.id)}',-1)" aria-label="${L('Move up', 'تحريك لأعلى', 'Monter')}">↑</button><button type="button" class="secondary tablebtn" onclick="nudgeCw('${g}','${esc(l.id)}',1)" aria-label="${L('Move down', 'تحريك لأسفل', 'Descendre')}">↓</button></div>`;
+}
+// The unit's own order numbers are handed out again in the new order, so other units keep their places.
+async function placeLessons(ids) {
+  const ls = ids.map(id => S_lessons.find(x => x.id === id)).filter(Boolean); if (ls.length < 2) return;
+  const vals = ls.map(l => Number(l.order) || 0).sort((a, b) => a - b);
+  for (let i = 1; i < vals.length; i++) if (vals[i] <= vals[i - 1]) vals[i] = vals[i - 1] + 1;
+  const writes = []; ls.forEach((l, i) => { if ((Number(l.order) || 0) !== vals[i]) { l.order = vals[i]; writes.push([l.id, vals[i]]); } });
+  S_lessons.sort((a, b) => (a.order || 0) - (b.order || 0)); render();
+  if (!writes.length) return;
+  const res = await Promise.allSettled(writes.map(([id, o]) => F.updateDoc(sdoc('lessons', id), { order: o, updatedBy: uid(), updatedAt: F.serverTimestamp() })));
+  if (res.some(x => x.status === 'rejected')) notify(t('writeErr'));
+}
+function nudgeCw(g, id, dir) {
+  const ids = [...document.querySelectorAll(`[data-sort="${g}"]`)].map(el => el.dataset.id), i = ids.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  ids.splice(i, 1); ids.splice(j, 0, id); placeLessons(ids);
+  setTimeout(() => { const el = document.querySelector(`[data-sort="${g}"][data-id="${CSS.escape(id)}"] .draghandle`); if (el) el.focus(); }, 60);
 }
 function newsFor(g, c) { return (S.news || []).filter(n => n.audience === 'school' || (n.grade === g && n.class === c)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); }
 function newsCard(n) { return `<div class="post"><div class="row space"><strong>${esc(n.title)}</strong><span class="hint">${esc(n.date || '')}</span></div><p>${esc(n.body || '').replace(/\n/g, '<br>')}</p><div class="hint">${esc(n.authorName || '')} · ${trLink(n.title + '\n\n' + (n.body || ''))}</div></div>`; }
@@ -3457,9 +3500,23 @@ function recordingsPage() {
 }
 
 /* ---------- school building: offices and rooms with who's in (an original Roots floor plan; video opens in Google Meet) ---------- */
-let S_rooms = [], S_pres = [], roomKey = '', myRoom = null, presTimer = null;
+let S_rooms = [], S_pres = [], roomKey = '', myRoom = null, presTimer = null, roomFilter = 'all', roomArrange = false;
 const ROOM_KINDS = { office: '🚪', staff: '☕', classroom: '🏫', library: '📚', study: '🌱', help: '🙋', meeting: '🤝' };
-const ROOM_COLORS = ['#2f8f5b', '#2f5a37', '#e0705a', '#5a9f68', '#ef8fa0', '#2f5a37'];
+// Playful Pathways colours: Roots green, watermelon, lemon, sky, lavender, orange, teal, pink, and the older greens and coral.
+const ROOM_COLORS = ['#2f8f5b', '#e06470', '#f5c518', '#3d8bd9', '#8b6cd8', '#f08a3c', '#22a39a', '#ef8fa0', '#e0705a', '#5a9f68', '#2f5a37'];
+const KIND_COLOR = { office: '#e06470', staff: '#f08a3c', classroom: '#3d8bd9', library: '#8b6cd8', study: '#2f8f5b', help: '#f5c518', meeting: '#22a39a' };
+// Rooms saved before colours were chosen on purpose all came out Roots green; they now take their kind's colour.
+const roomColor = r => r.color && ROOM_COLORS.includes(r.color) && (r.color !== '#2f8f5b' || r.colorSet) ? r.color : KIND_COLOR[r.kind] || '#2f8f5b';
+// Text colour that reads clearly on a colour (white or a dark ink, whichever has more contrast).
+function inkOn(c) {
+  const n = parseInt(String(c || '').slice(1), 16); if (isNaN(n)) return '#fff';
+  const lum = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+  return 1.05 / (lum + .05) >= (lum + .05) / .066 ? '#fff' : '#2b2300';
+}
+const AV_COLORS = ['#2f8f5b', '#e06470', '#3d8bd9', '#8b6cd8', '#f08a3c', '#22a39a', '#c2416b', '#2f5a37'];
+const avColor = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0; return AV_COLORS[h % AV_COLORS.length]; };
+const avatarBubble = (name, cls = '') => { const c = avColor(name); return `<span class="avatar ${cls}" style="--rc:${c};color:${inkOn(c)}" title="${esc(name)}">${esc(initials(name))}</span>`; };
+const KIND_NAME = k => ({ office: L('Office', 'مكتب', 'Bureau'), staff: L('Staff room', 'غرفة المعلمين', 'Salle des profs'), classroom: L('Classroom', 'فصل', 'Classe'), library: L('Library', 'المكتبة', 'Bibliothèque'), study: L('Study hall', 'قاعة مذاكرة', 'Salle d’étude'), help: L('Help desk', 'مكتب المساعدة', 'Accueil'), meeting: L('Meeting room', 'غرفة اجتماعات', 'Réunion') }[k] || k);
 const PRES_FRESH = 12 * 6e4; // someone counts as "in" for 12 minutes after their last check-in
 function ensureRoomSub() {
   if (roomKey === 'on') return; roomKey = 'on';
@@ -3469,7 +3526,9 @@ function ensureRoomSub() {
 const canSeeRoom = r => r.audience === 'all' || canTeach() || (r.audience === 'students' && me && me.role === 'student');
 const peopleIn = id => S_pres.filter(p => p.room === id && p.at && (Date.now() - (p.at.toMillis ? p.at.toMillis() : 0)) < PRES_FRESH);
 const initials = n => String(n || '?').replace(/\(.*?\)/g, ' ').split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(w => w && !/^(ustadh|ustadha|mr|mrs|ms|dr|sheikh)$/i.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-const statusPill = st => ({ open: `<span class="door open">● ${L('Open', 'مفتوح', 'Ouvert')}</span>`, busy: `<span class="door busy">● ${L('Busy', 'مشغول', 'Occupé')}</span>`, away: `<span class="door away">● ${L('Away', 'غير موجود', 'Absent')}</span>` }[st || 'open']);
+const doorInfo = st => ({ open: ['🟢', L('Open', 'مفتوح', 'Ouvert')], busy: ['✋', L('Busy', 'مشغول', 'Occupé')], away: ['🌙', L('Away', 'غير موجود', 'Absent')] }[st] || ['🟢', L('Open', 'مفتوح', 'Ouvert')]);
+const statusPill = st => { const [i, tx] = doorInfo(st || 'open'); return `<span class="door doorsign ${esc(st || 'open')}"><span aria-hidden="true">${i}</span> ${tx}</span>`; };
+const canEditRoom = r => r.ownerId === uid() || isAdmin();
 // Work to mark, leaving out hand-ins for assignments that were deleted.
 const markable = () => (S.toMark || []).filter(x => (S.assignments || []).some(a => a.id === x.assignmentId));
 function ownerTasks(r) {
@@ -3490,23 +3549,106 @@ function ownerTasks(r) {
   if (noRec) items.push(['🎥', `${noRec} ${noRec === 1 ? L('class recording to add', 'تسجيل حصة لم يُضف', 'enregistrement à ajouter') : L('class recordings to add', 'تسجيلات حصص لم تُضف', 'enregistrements à ajouter')}`, "go('timetable')"]);
   return `<div class="ownertasks"><div class="otitle">${L('Your tasks', 'مهامك', 'Vos tâches')} <span class="hint">· ${L('only you see this', 'تظهر لك وحدك', 'visible par vous seul')}</span></div>${items.map(([i, tx, go]) => `<div class="otask" ${go ? `onclick="${go}" role="button"` : ''}><span>${i}</span><span>${esc(tx)}</span></div>`).join('') || `<div class="hint">✓ ${L('Nothing waiting', 'لا شيء بانتظارك', 'Rien en attente')}</div>`}</div>`;
 }
+const ROOM_GROUPS = () => [['all', '✨', L('All rooms', 'كل الغرف', 'Toutes')], ['open', '🟢', L('Open now', 'مفتوحة الآن', 'Ouvertes')], ['office', '🚪', L('Offices', 'المكاتب', 'Bureaux')], ['classroom', '🏫', L('Classrooms', 'الفصول', 'Classes')], ['study', '📚', L('Library and study', 'المكتبة والمذاكرة', 'Bibliothèque et étude')], ['staff', '☕', L('Staff and meetings', 'المعلمون والاجتماعات', 'Personnel et réunions')], ['help', '🙋', L('Help desk', 'مكتب المساعدة', 'Accueil')]];
+const inGroup = (r, g) => g === 'all' || (g === 'open' ? (r.status || 'open') === 'open' : g === 'study' ? ['library', 'study'].includes(r.kind) : g === 'staff' ? ['staff', 'meeting'].includes(r.kind) : r.kind === g);
+const shelfCount = r => r.shelf ? r.shelf.split('\n').filter(x => x.trim()).length : 0;
+const BOOK_COLORS = ['#e06470', '#f5c518', '#3d8bd9', '#8b6cd8', '#2f8f5b', '#f08a3c'];
+function roomTile(r, arranging) {
+  const ppl = peopleIn(r.id), mine = canEditRoom(r), inHere = myRoom === r.id, st = r.status || 'open', col = roomColor(r), n = shelfCount(r);
+  const [di, dtx] = doorInfo(st);
+  const canWalk = !inHere && !(st === 'away' && !mine);
+  // where the "you" marker can be dropped: any room the person may walk into or knock on
+  const dropMe = !arranging && canWalk ? ` data-drop="me" data-target="${esc(r.id)}" data-label="${esc(r.name)}"` : '';
+  const sort = arranging ? ` data-sort="rooms" data-id="${esc(r.id)}" data-label="${esc(r.name)}"${mine ? '' : ' data-drag-off="1"'}` : '';
+  const files = !arranging && mine ? ` data-files="shelf" data-target="${esc(r.id)}"` : '';
+  const door = mine && !arranging ? `<button type="button" class="btnx doorsign ${esc(st)}" onclick="cycleDoor('${esc(r.id)}')" aria-label="${L('Door', 'الباب', 'Porte')}: ${dtx}. ${L('Tap to change', 'اضغط للتغيير', 'Toucher pour changer')}" title="${L('Tap to change the door sign', 'اضغط لتغيير لافتة الباب', 'Toucher pour changer la porte')}"><span aria-hidden="true">${di}</span> ${dtx}</button>` : `<span class="doorsign ${esc(st)}"><span aria-hidden="true">${di}</span> ${dtx}</span>`;
+  const shown = ppl.slice(0, 5), more = ppl.length - shown.length;
+  return `<div class="room kind-${esc(r.kind || 'staff')} st-${esc(st)} ${inHere ? 'here' : ''}" style="--rc:${esc(col)};--ri:${inkOn(col)}"${dropMe}${sort}${files} role="group" aria-label="${esc(r.name)}">
+    <div class="roomdoor"><span class="roomicon" aria-hidden="true">${ROOM_KINDS[r.kind] || '🚪'}</span><div class="roomname"><b>${esc(r.name)}</b><div class="hint">${esc(KIND_NAME(r.kind))} · ${r.audience === 'all' ? L('Everyone', 'الجميع', 'Tous') : r.audience === 'students' ? L('Students', 'الطلاب', 'Élèves') : L('Staff only', 'للمعلمين والإدارة', 'Personnel')}${r.ownerName ? ' · ' + esc(r.ownerName) : ''}</div></div>${door}</div>
+    ${inHere ? `<span class="herepin">📍 ${L('You’re here', 'أنت هنا', 'Vous êtes ici')}</span>` : ''}
+    ${arranging ? (mine ? `<div class="arrangebar"><span class="draghandle" data-handle="1" data-kbd-drag="1" tabindex="0" role="button" aria-label="${L('Move', 'تحريك', 'Déplacer')} ${esc(r.name)}: ${L('press Space, then the arrow keys', 'اضغط المسافة ثم الأسهم', 'Espace puis flèches')}">⠿</span><span class="hint grow">${L('Drag to a new place', 'اسحب إلى مكان جديد', 'Glissez ailleurs')}</span><button type="button" class="secondary tablebtn" onclick="nudgeRoom('${esc(r.id)}',-1)" aria-label="${L('Move earlier', 'تقديم', 'Avancer')}">${lang === 'ar' ? '→' : '←'}</button><button type="button" class="secondary tablebtn" onclick="nudgeRoom('${esc(r.id)}',1)" aria-label="${L('Move later', 'تأخير', 'Reculer')}">${lang === 'ar' ? '←' : '→'}</button></div>` : `<div class="hint">🔒 ${L('Only its owner or the school admin can move this room', 'ينقلها صاحبها أو إدارة المدرسة فقط', 'Seul son propriétaire ou l’admin peut la déplacer')}</div>`) : ownerTasks(r)}
+    ${(r.shelf || r.courseId) && !arranging ? `<button type="button" class="btnx shelfbtn" onclick="openShelf('${esc(r.id)}')"><span class="books" aria-hidden="true">${Array.from({ length: Math.max(1, Math.min(n || 1, 6)) }, (_, i) => `<i style="--b:${BOOK_COLORS[i % 6]};--h:${18 + (i * 7) % 9}px"></i>`).join('')}</span><span>${L('Shelf', 'الرف', 'Étagère')}${n ? ` · ${n}` : ''}${r.courseTitle ? ` <span class="hint">+ ${esc(r.courseTitle)}</span>` : ''}</span></button>` : ''}
+    ${!arranging && mine ? `<div class="dropfiles hint" aria-hidden="true">⇪ ${L('Drop files or links here for the shelf', 'أفلت الملفات أو الروابط هنا لتوضع على الرف', 'Déposez fichiers ou liens ici')}</div>` : ''}
+    <div class="people" aria-label="${L('Who’s in', 'من بالداخل', 'Présents')}">${shown.map(p => avatarBubble(p.name, 'pop-in')).join('')}${more > 0 ? `<span class="avatar more">+${more}</span>` : ''}${ppl.length ? `<span class="hint">${ppl.length === 1 ? L('1 inside', 'شخص واحد بالداخل', '1 présent') : L(`${ppl.length} inside`, `${ppl.length} بالداخل`, `${ppl.length} présents`)}</span>` : `<span class="hint">${L('Empty for now. Be the first 👋', 'فارغة الآن. كن أول من يدخل 👋', 'Vide pour l’instant 👋')}</span>`}</div>
+    ${arranging ? '' : `<div class="row roomacts">${inHere ? `<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button>${r.link ? `<a class="dlbtn" href="${esc(r.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}`
+      : st === 'away' && !mine ? `<span class="hint">${L('Come back later', 'عُد لاحقاً', 'Revenez plus tard')}</span>`
+      : needsKnock(r) || (st === 'busy' && !mine) ? `<button onclick="knock('${esc(r.id)}')">✊ ${L('Knock', 'اطرق الباب', 'Frapper')}</button>` : `<button onclick="enterRoom('${esc(r.id)}')">→ ${L('Walk in', 'ادخل', 'Entrer')}</button>`}
+      ${mine ? `<button class="tablebtn secondary" onclick="editRoom('${esc(r.id)}')">${t('edit')}</button>` : ''}</div>`}</div>`;
+}
 function officesPage() {
   ensureRecSub();
   ensureRoomSub();
-  const rooms = S_rooms.filter(canSeeRoom).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
-  const here = myRoom ? rooms.find(r => r.id === myRoom) : null;
-  const tile = r => { const ppl = peopleIn(r.id), mine = r.ownerId === uid() || isAdmin(), inHere = myRoom === r.id;
-    return `<div class="room ${inHere ? 'here' : ''}" style="--rc:${esc(r.color || ROOM_COLORS[0])}"><div class="roomtop"><span class="roomicon">${ROOM_KINDS[r.kind] || '🚪'}</span><div><b>${esc(r.name)}</b><div class="hint">${r.audience === 'all' ? L('Everyone', 'الجميع', 'Tous') : L('Staff only', 'للمعلمين والإدارة', 'Personnel')}${r.ownerName ? ' · ' + esc(r.ownerName) : ''}</div></div>${statusPill(r.status)}</div>
-      ${ownerTasks(r)}${(r.shelf || r.courseId) ? `<button class="shelfbtn" onclick="openShelf('${esc(r.id)}')">📚 ${L('Shelf', 'الرف', 'Étagère')}${r.shelf ? ` · ${r.shelf.split('\n').filter(x => x.trim()).length}` : ''}${r.courseTitle ? ` <span class="hint">+ ${esc(r.courseTitle)}</span>` : ''}</button>` : ''}<div class="people">${ppl.map(p => `<span class="avatar" title="${esc(p.name)}">${esc(initials(p.name))}</span>`).join('') || `<span class="hint">${L('Nobody in yet', 'لا أحد الآن', 'Personne')}</span>`}</div>
-      <div class="row">${inHere ? `<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button>${r.link ? `<a class="dlbtn" href="${esc(r.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}`
-        : r.status === 'away' && !mine ? `<span class="hint">${L('Come back later', 'عُد لاحقاً', 'Revenez plus tard')}</span>`
-        : needsKnock(r) || (r.status === 'busy' && !mine) ? `<button onclick="knock('${esc(r.id)}')">✊ ${L('Knock', 'اطرق الباب', 'Frapper')}</button>` : `<button onclick="enterRoom('${esc(r.id)}')">→ ${L('Walk in', 'ادخل', 'Entrer')}</button>`}
-      ${mine ? `<button class="tablebtn secondary" onclick="editRoom('${esc(r.id)}')">${t('edit')}</button>` : ''}</div></div>`; };
-  return viewTitle(L('School building', 'مبنى المدرسة', 'Bâtiment'), L('Offices and rooms. See who’s in, walk in, and talk on video with one tap.', 'المكاتب والغرف: شاهد من بالداخل، وادخل، وتحدّث بالفيديو بلمسة.', 'Bureaux et salles : qui est là, entrer, parler en vidéo.'),
-      canTeach() ? `<div class="row"><button onclick="editRoom()">＋ ${L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</button>${!S_rooms.some(r => r.ownerId === uid() && r.kind === 'office') ? `<button class="secondary" onclick="editRoom(null,'office')">🚪 ${L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau')}</button>` : ''}</div>` : '')
+  const all = S_rooms.filter(canSeeRoom).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
+  const arranging = roomArrange && all.some(canEditRoom) && all.length > 1;
+  if (roomArrange && !arranging) roomArrange = false;
+  const groups = ROOM_GROUPS().filter(([g]) => g === 'all' || all.some(r => inGroup(r, g)));
+  if (!groups.some(([g]) => g === roomFilter) || arranging) roomFilter = 'all';
+  const rooms = all.filter(r => inGroup(r, roomFilter));
+  const here = myRoom ? all.find(r => r.id === myRoom) : null;
+  const inside = new Set(S_pres.filter(p => p.at && (Date.now() - (p.at.toMillis ? p.at.toMillis() : 0)) < PRES_FRESH).map(p => p.id)).size;
+  const tools = canTeach() ? `<div class="row"><button onclick="editRoom()">＋ ${L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</button>${!S_rooms.some(r => r.ownerId === uid() && r.kind === 'office') ? `<button class="secondary" onclick="editRoom(null,'office')">🚪 ${L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau')}</button>` : ''}${all.length > 1 && all.some(canEditRoom) ? `<button class="secondary" aria-pressed="${arranging}" onclick="toggleArrange()">${arranging ? '✓ ' + L('Done arranging', 'تم الترتيب', 'Terminer') : '↕ ' + L('Arrange rooms', 'رتّب الغرف', 'Organiser')}</button>` : ''}</div>` : '';
+  return viewTitle(L('School building', 'مبنى المدرسة', 'Bâtiment'), L('Offices and rooms. See who’s in, walk in, and talk on video with one tap.', 'المكاتب والغرف: شاهد من بالداخل، وادخل، وتحدّث بالفيديو بلمسة.', 'Bureaux et salles : qui est là, entrer, parler en vidéo.'), tools)
     + (here ? `<div class="livebar"><div><b>📍 ${L('You’re in', 'أنت في', 'Vous êtes dans')} ${esc(here.name)}</b><div class="hint">${peopleIn(here.id).map(p => esc(p.name)).join(L(', ', '، ', ', ')) || '—'}</div></div><div class="row">${here.link ? `<a class="dlbtn big" href="${esc(here.link)}" target="_blank" rel="noopener">🎥 ${L('Open video', 'افتح الفيديو', 'Vidéo')}</a>` : ''}<button class="secondary" onclick="leaveRoom()">${L('Leave', 'خروج', 'Sortir')}</button></div></div>` : '')
-    + (rooms.length ? `<div class="floor">${rooms.map(tile).join('')}</div>` : `<div class="panel empty">${canTeach() ? L('No rooms yet. Tap “Open my office” or “Add a room”, for example a staff room, a help desk or a study hall.', 'لا توجد غرف بعد. اضغطي «افتح مكتبي» أو «إضافة غرفة» مثل غرفة المعلمين أو مكتب المساعدة أو قاعة المذاكرة.', 'Aucune salle. Touchez « Ouvrir mon bureau » ou « Ajouter une salle ».') : L('No rooms are open yet.', 'لا توجد غرف مفتوحة بعد.', 'Aucune salle ouverte.')}</div>`)
+    + (all.length ? `<div class="building">
+      <div class="roof"><span class="sign">🏫 ${esc(school && school.name ? school.name : L('Our school', 'مدرستنا', 'Notre école'))}</span><span class="roofstats"><span>🚪 ${pl(all.length, L('room', 'غرفة', 'salle'), L('rooms', 'غرف', 'salles'))}</span><span>🙂 ${inside} ${L('inside now', 'بالداخل الآن', 'présents')}</span></span></div>
+      ${arranging ? `<div class="notice arrangenote">↕ ${L('Drag a room by its ⠿ handle to a new place, or use the arrows. Everyone sees the new order.', 'اسحب الغرفة من المقبض ⠿ إلى مكان جديد، أو استخدم الأسهم. يرى الجميع الترتيب الجديد.', 'Glissez une salle par sa poignée ⠿, ou utilisez les flèches. Tout le monde voit le nouvel ordre.')}</div>`
+        : `<div class="lobby">${me && me.approved ? `<span class="metoken" data-drag="me" data-id="me" data-home="${esc(myRoom || '')}" data-label="${L('You', 'أنت', 'Vous')}" data-handle="1" data-kbd-drag="1" tabindex="0" role="button" aria-label="${L('You. Press Space to pick yourself up, choose a room with the arrow keys, and press Space again to go in.', 'أنت. اضغط المسافة لتحمل نفسك، واختر غرفة بالأسهم، ثم اضغط المسافة مرة أخرى لتدخل.', 'Vous. Espace pour vous saisir, flèches pour choisir une salle, Espace pour entrer.')}">${avatarBubble(me.name || '?', 'me')}<span class="metxt">${L('You', 'أنت', 'Vous')}</span></span><span class="lobbytxt"><b>${L('Drag yourself into a room', 'اسحب نفسك إلى غرفة', 'Glissez-vous dans une salle')}</b><span class="hint">${L('or tap Walk in or Knock on any door', 'أو اضغط «ادخل» أو «اطرق الباب» على أي غرفة', 'ou touchez Entrer ou Frapper')}</span></span>` : ''}</div>
+      ${groups.length > 2 ? `<div class="roomfilters" role="toolbar" aria-label="${L('Show rooms', 'عرض الغرف', 'Afficher')}">${groups.map(([g, i, tx]) => `<button type="button" class="chip ${roomFilter === g ? 'on' : ''}" aria-pressed="${roomFilter === g}" onclick="setRoomFilter('${g}')">${i} ${tx}${g === 'all' ? '' : ` <span class="cnt">${all.filter(r => inGroup(r, g)).length}</span>`}</button>`).join('')}</div>` : ''}`}
+      <div class="floor">${rooms.map(r => roomTile(r, arranging)).join('') || `<div class="empty">${L('No rooms of this kind yet.', 'لا توجد غرف من هذا النوع بعد.', 'Aucune salle de ce type.')}</div>`}</div></div>`
+      : `<div class="panel empty buildingempty"><div class="bigicon" aria-hidden="true">🏫</div>${canTeach() ? L('No rooms yet. Tap “Open my office” or “Add a room”, for example a staff room, a help desk or a study hall.', 'لا توجد غرف بعد. اضغطي «افتح مكتبي» أو «إضافة غرفة» مثل غرفة المعلمين أو مكتب المساعدة أو قاعة المذاكرة.', 'Aucune salle. Touchez « Ouvrir mon bureau » ou « Ajouter une salle ».') : L('No rooms are open yet.', 'لا توجد غرف مفتوحة بعد.', 'Aucune salle ouverte.')}</div>`)
     + `<p class="hint">${L('Each room keeps one Google Meet link, so walking in opens the same video room every time. Names show for 12 minutes after someone walks in while their Pathways LMS is open.', 'لكل غرفة رابط Google Meet ثابت، فيفتح الدخول غرفة الفيديو نفسها كل مرة. يظهر الاسم ١٢ دقيقة بعد الدخول طالما Pathways LMS مفتوح.', 'Chaque salle garde un lien Meet. Les noms restent 12 minutes tant que Pathways LMS est ouvert.')}</p>`;
+}
+function setRoomFilter(g) { roomFilter = g; render(); }
+function toggleArrange() { roomArrange = !roomArrange; render(); }
+// The door sign: open → busy → away → open. One small write, only when the owner taps it.
+async function cycleDoor(id) {
+  const r = S_rooms.find(x => x.id === id); if (!r || !canEditRoom(r)) return;
+  const next = { open: 'busy', busy: 'away', away: 'open' }[r.status || 'open'];
+  r.status = next; render();
+  await guard(() => F.updateDoc(sdoc('rooms', id), { status: next, updatedAt: F.serverTimestamp() }));
+}
+// New room order. Only rooms whose place changed are written. The school admin renumbers the floor; an owner
+// moving their own room writes that one room, placed between its new neighbours.
+async function placeRooms(ids, moved) {
+  const all = S_rooms.filter(canSeeRoom).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
+  const byId = Object.fromEntries(all.map(r => [r.id, r])), list2 = ids.map(i => byId[i]).filter(Boolean);
+  const writes = [];
+  if (isAdmin()) list2.forEach((r, i) => { if ((r.order || 0) !== i) { r.order = i; writes.push([r.id, i]); } });
+  else {
+    const i = list2.findIndex(r => r.id === moved), r = list2[i]; if (!r || !canEditRoom(r)) return;
+    const prev = list2[i - 1], next = list2[i + 1], a = prev ? prev.order || 0 : (next ? (next.order || 0) - 2 : 0), b = next ? next.order || 0 : a + 2;
+    const o = (a + b) / 2;
+    if (prev && next && a === b) { notify(L('Ask the school admin to arrange the floor: these rooms share a place.', 'اطلب من إدارة المدرسة ترتيب الطابق: هذه الغرف في المكان نفسه.', 'Demandez à l’admin d’organiser l’étage.')); return render(); }
+    r.order = o; writes.push([r.id, o]);
+  }
+  render();
+  if (!writes.length) return;
+  const res = await Promise.allSettled(writes.map(([id, o]) => F.updateDoc(sdoc('rooms', id), { order: o })));
+  if (res.some(x => x.status === 'rejected')) notify(t('writeErr'));
+}
+function nudgeRoom(id, dir) {
+  const ids = S_rooms.filter(canSeeRoom).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name))).map(r => r.id);
+  const i = ids.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= ids.length) return;
+  ids.splice(i, 1); ids.splice(j, 0, id); placeRooms(ids, id);
+  setTimeout(() => { const el = document.querySelector(`[data-sort="rooms"][data-id="${CSS.escape(id)}"] .draghandle`); if (el) el.focus(); }, 60);
+}
+// Dropping "you" on a room: walk in, or knock where the door asks for it.
+function dropMeIn(id) {
+  const r = S_rooms.find(x => x.id === id); if (!r || myRoom === id) return;
+  const mine = canEditRoom(r), st = r.status || 'open';
+  if (st === 'away' && !mine) return notify(L(`${r.name} is away. Come back later.`, `${r.name} غير موجود. عُد لاحقاً.`, `${r.name} : absent.`));
+  if (needsKnock(r) || (st === 'busy' && !mine)) return knock(id);
+  enterRoom(id);
+}
+// Files or a link dropped on a room the person owns go onto its shelf.
+async function dropOnShelf(files, id, el, url) {
+  const r = S_rooms.find(x => x.id === id); if (!r || !canEditRoom(r)) return;
+  const add = [];
+  if (url) { const u = safeUrl(url); if (u && /^https:\/\//.test(u)) add.push(u); else return notify(L('Only links that start with https:// can go on a shelf.', 'يمكن وضع الروابط التي تبدأ بـ https:// فقط على الرف.', 'Seuls les liens https:// peuvent aller sur l’étagère.')); }
+  for (const f of files || []) { notify('⏳ ' + L('Putting on the shelf', 'جارٍ الوضع على الرف', 'Ajout') + ': ' + f.name); const up = await uploadDbFile(f, 'school'); if (up) add.push(`${up.name.replace(/\|/g, ' ')} | file:${up.id}`); }
+  if (!add.length) return;
+  const shelf = [...String(r.shelf || '').split('\n').map(x => x.trim()).filter(Boolean), ...add].join('\n').slice(0, 4000);
+  if (await guard(() => F.updateDoc(sdoc('rooms', id), { shelf, updatedAt: F.serverTimestamp() }))) { r.shelf = shelf; notify(L(`${pl(add.length, 'item', 'items')} added to the shelf in ${r.name}.`, `أضيف ${add.length} إلى رف ${r.name}.`, `${add.length} ajouté(s) à l’étagère de ${r.name}.`)); render(); }
 }
 /* Knock first: visitors ask to come in; the owner accepts and both join the room's call at once. */
 let S_knocksIn = [], myKnock = null, knockUnsubs = [], knockKey = '', lastKnockSeen = '';
@@ -3598,29 +3740,32 @@ async function enterRoom(id) {
 }
 async function leaveRoom() { myRoom = null; if (presTimer) { clearInterval(presTimer); presTimer = null; } try { await F.deleteDoc(sdoc('presence', uid())); } catch (e) {} render(); }
 function editRoom(id, kind) {
-  const r = id ? S_rooms.find(x => x.id === id) : null; editingRoom = id || null;
+  const r = id ? S_rooms.find(x => x.id === id) : null; editingRoom = id || null; roomColourPicked = false;
   const k = r ? r.kind : kind || 'staff', mineOffice = !r && kind === 'office';
   modal(`<h2>${r ? L('Edit room', 'تعديل الغرفة', 'Modifier la salle') : mineOffice ? L('Open my office', 'افتح مكتبي', 'Ouvrir mon bureau') : L('Add a room', 'إضافة غرفة', 'Ajouter une salle')}</h2>
   ${formInput(L('Room name', 'اسم الغرفة', 'Nom'), 'rmName', r ? r.name : mineOffice ? `${me.name || ''} · ${L('Office', 'المكتب', 'Bureau')}` : '', 'text', 'maxlength="60"')}
-  <div class="formgrid">${formSelect(L('Kind', 'النوع', 'Type'), 'rmKind', Object.keys(ROOM_KINDS), k, v => ROOM_KINDS[v] + ' ' + ({ office: L('Office', 'مكتب', 'Bureau'), staff: L('Staff room', 'غرفة المعلمين', 'Salle des profs'), classroom: L('Classroom', 'فصل', 'Classe'), library: L('Library', 'المكتبة', 'Bibliothèque'), study: L('Study hall', 'قاعة مذاكرة', 'Salle d’étude'), help: L('Help desk', 'مكتب المساعدة', 'Accueil'), meeting: L('Meeting room', 'غرفة اجتماعات', 'Réunion') }[v]))}
+  <div class="formgrid">${formSelect(L('Kind', 'النوع', 'Type'), 'rmKind', Object.keys(ROOM_KINDS), k, v => ROOM_KINDS[v] + ' ' + KIND_NAME(v), 'onchange="kindColour(this.value)"')}
   ${formSelect(L('Who can walk in', 'من يمكنه الدخول', 'Qui peut entrer'), 'rmAud', ['all', 'students', 'staff'], r ? r.audience : mineOffice ? 'all' : 'staff', v => v === 'all' ? L('Everyone: staff, students and parents', 'الجميع: المعلمون والطلاب والأهل', 'Tous') : v === 'students' ? L('Students only (teachers can still look in)', 'الطلاب فقط (يمكن للمعلمين الاطلاع)', 'Élèves seulement') : L('Teachers and staff only', 'المعلمون والإدارة فقط', 'Enseignants et personnel'))}</div>
   ${formSelect(L('Coming in', 'الدخول', 'Entrée'), 'rmKnock', ['yes', 'no'], r ? (r.knock === false ? 'no' : 'yes') : 'yes', v => v === 'yes' ? L('Visitors knock and wait for my yes (offices)', 'الزوار يطرقون وينتظرون موافقتي (المكاتب)', 'Les visiteurs frappent et attendent') : L('Anyone allowed can walk straight in', 'يمكن لمن يُسمح له الدخول مباشرة', 'Entrée libre'))}
   ${formSelect(L('Door', 'الباب', 'Porte'), 'rmStatus', ['open', 'busy', 'away'], r ? r.status || 'open' : 'open', v => ({ open: L('Open: walk in', 'مفتوح: ادخل', 'Ouvert'), busy: L('Busy: knock first', 'مشغول: اطرق أولاً', 'Occupé'), away: L('Away', 'غير موجود', 'Absent') }[v]))}
   <div class="field"><label for="rmLink">${L('Google Meet link for this room', 'رابط Google Meet لهذه الغرفة', 'Lien Meet de la salle')}</label><div class="row"><input id="rmLink" value="${esc(r ? r.link || '' : '')}" placeholder="https://meet.google.com/…" style="flex:1;min-width:0"><a class="dlbtn" href="https://meet.google.com/new" target="_blank" rel="noopener">＋ ${L('New Google Meet link', 'رابط Google Meet جديد', 'Nouveau lien Meet')}</a></div></div>
   <div class="field"><label for="rmShelf">📚 ${L('Shelf: materials kept in this room, one link per line', 'الرف: المواد المحفوظة في هذه الغرفة، رابط في كل سطر', 'Étagère : supports de la salle, un lien par ligne')}</label><span class="hint">${L('Drive files, videos, worksheets, slides. To name one: Name | https://link', 'ملفات Drive وفيديوهات وأوراق عمل وشرائح. للتسمية: الاسم | https://الرابط', 'Fichiers Drive, vidéos, fiches. Nom | https://lien')}</span><textarea id="rmShelf" style="min-height:90px">${esc(r ? r.shelf || '' : '')}</textarea>${upBtn('rmShelf')}</div>
   ${formSelect(L('Also show this course’s materials on the shelf', 'اعرضي أيضاً مواد هذا المقرر على الرف', 'Afficher aussi les supports de ce cours'), 'rmCourse', ['', ...myCourses().map(c => c.id)], r ? r.courseId || '' : '', v => { if (!v) return '—'; const c = myCourses().find(x => x.id === v); return c ? `${c.title} — ${c.grade} ${c.class}` : v; })}
-  <div class="field"><span class="flabel" id="rmColorLbl">${L('Colour', 'اللون', 'Couleur')}</span><div class="swatches" role="radiogroup" aria-labelledby="rmColorLbl">${ROOM_COLORS.map((c, i) => `<label title="${esc(colourName(c))}"><input type="radio" name="rmColor" value="${c}" aria-label="${esc(colourName(c))}" ${(r ? r.color : ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+  <div class="field"><span class="flabel" id="rmColorLbl">${L('Colour', 'اللون', 'Couleur')}</span><div class="swatches" role="radiogroup" aria-labelledby="rmColorLbl">${ROOM_COLORS.map((c, i) => `<label title="${esc(colourName(c))}"><input type="radio" name="rmColor" value="${c}" onchange="colourPicked()" aria-label="${esc(colourName(c))}" ${(r ? roomColor(r) : KIND_COLOR[k] || ROOM_COLORS[0]) === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
   <div class="row"><button onclick="saveRoom()">${t('save')}</button>${r ? `<button class="warn" onclick="deleteRoom('${esc(r.id)}')">${L('Delete', 'حذف', 'Supprimer')}</button>` : ''}<button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
 }
-let editingRoom = null;
+let editingRoom = null, roomColourPicked = false;
+// A new room takes its kind's colour until the person picks one themselves.
+function colourPicked() { roomColourPicked = true; }
+function kindColour(k) { if (roomColourPicked || editingRoom) return; const el = document.querySelector(`input[name=rmColor][value="${KIND_COLOR[k] || ROOM_COLORS[0]}"]`); if (el) el.checked = true; }
 async function saveRoom() {
   const name = val('rmName').trim(); if (!name) return notify(t('titleReq'));
   const link = val('rmLink').trim(); if (link && !/^https:\/\/[^\s]+$/.test(link)) return notify(L('The video link must start with https://', 'يجب أن يبدأ رابط الفيديو بـ https://', 'Le lien doit commencer par https://'));
-  const c = (document.querySelector('input[name=rmColor]:checked') || {}).value || ROOM_COLORS[0];
+  const c = (document.querySelector('input[name=rmColor]:checked') || {}).value || KIND_COLOR[val('rmKind')] || ROOM_COLORS[0];
   const shelfLines = val('rmShelf').split('\n').map(x => x.trim()).filter(Boolean), badShelf = shelfLines.findIndex(x => !appFor(x));
   if (badShelf >= 0) return notify(L(`Shelf line ${badShelf + 1} needs a link that starts with https://`, `سطر الرف ${badShelf + 1} يحتاج رابطاً يبدأ بـ https://`, `La ligne ${badShelf + 1} de l’étagère doit contenir un lien https://`));
   const course = myCourses().find(x => x.id === val('rmCourse'));
-  const d = { knock: val('rmKnock') !== 'no', shelf: shelfLines.join('\n').slice(0, 4000), courseId: course ? course.id : '', courseTitle: course ? `${course.title} · ${course.grade} ${course.class}`.slice(0, 120) : '', name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: ['all', 'students'].includes(val('rmAud')) ? val('rmAud') : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], updatedAt: F.serverTimestamp() };
+  const d = { knock: val('rmKnock') !== 'no', shelf: shelfLines.join('\n').slice(0, 4000), courseId: course ? course.id : '', courseTitle: course ? `${course.title} · ${course.grade} ${course.class}`.slice(0, 120) : '', name: name.slice(0, 60), kind: val('rmKind') || 'staff', audience: ['all', 'students'].includes(val('rmAud')) ? val('rmAud') : 'staff', status: val('rmStatus') || 'open', link: link.slice(0, 500), color: ROOM_COLORS.includes(c) ? c : ROOM_COLORS[0], colorSet: true, updatedAt: F.serverTimestamp() };
   closeModal();
   if (editingRoom) await guard(() => F.updateDoc(sdoc('rooms', editingRoom), d));
   else await guard(() => F.addDoc(scol('rooms'), { ...d, ownerId: uid(), ownerName: me.name || '', order: S_rooms.length }));
@@ -4001,7 +4146,7 @@ async function exportRecords() {
   download('roots-student-records.csv', rows.join('\r\n'), 'text/csv');
 }
 
-Object.assign(window, { demoSwitch, demoReset, demoLeave, openPreview,
+Object.assign(window, { setRoomFilter, toggleArrange, cycleDoor, nudgeRoom, kindColour, colourPicked, toggleCwArrange, nudgeCw, demoSwitch, demoReset, demoLeave, openPreview,
   openClass, closeClass, newClass, openNewClass, clsTick, clsClear, moveTicked, addStudents, asFilter, moveChosen, inviteToClass, inviteTeachers, saveTeacherInvites, newSubject, saveSubject, editStaff, saveStaff, giveAllSubjects, addSub, saveSub, endSub,
   setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
@@ -4016,6 +4161,14 @@ Object.assign(window, { demoSwitch, demoReset, demoLeave, openPreview,
 });
 
 A11Y.setup({ lang: () => lang, closeModal: () => closeModal(), closeAlert: () => closeAlert() });
+DND.initDnd(a => L(a[0], a[1], a[2]));
+DND.onDrop('me', (id, target) => dropMeIn(target));
+DND.onSort('rooms', (ids, moved) => placeRooms(ids, moved));
+DND.onFiles('shelf', (files, id, el, url) => dropOnShelf(files, id, el, url));
+DND.onDrop('student', (id, target) => dropStudent(id, target));
+DND.onDrop('teacher', (id, target) => dropTeacher(id, target));
+DND.onSortPrefix('cw', ids => placeLessons(ids));
+DND.setAfterDrop(() => { if (pendingRender && !shouldDefer()) render(); });
 render();
 if (configured) {
   fb = F.init(CFG.firebase);
