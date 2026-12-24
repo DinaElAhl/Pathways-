@@ -68,6 +68,8 @@ const autoId = () => 'd' + Date.now().toString(36) + (autoN++).toString(36) + Ma
 export function doc(base, ...segs) { if (base && base.type === 'collection' && !segs.length) segs = [autoId()]; return mkDoc(join(base, segs)); }
 export function collection(base, ...segs) { return { type: 'collection', path: join(base, segs), id: segs[segs.length - 1] }; }
 export const where = (f, op, v) => ({ k: 'where', f, op, v });
+export const or = (...fs) => ({ k: 'or', fs });
+export const and = (...fs) => ({ k: 'and', fs });
 export const orderBy = (f, dir = 'asc') => ({ k: 'order', f, dir });
 export const limit = n => ({ k: 'limit', n });
 export function query(base, ...cs) { const b = base.type === 'query' ? base : { type: 'query', path: base.path, cs: [] }; return { type: 'query', path: b.path, cs: [...b.cs, ...cs] }; }
@@ -75,6 +77,8 @@ const get = (o, f) => f.split('.').reduce((x, k) => x == null ? undefined : x[k]
 const cmp = (a, b) => { const x = a instanceof Timestamp ? a._ms : a, y = b instanceof Timestamp ? b._ms : b; return x < y ? -1 : x > y ? 1 : 0; };
 const eq = (a, b) => cmp(a, b) === 0 && typeof (a instanceof Timestamp ? 0 : a) === typeof (b instanceof Timestamp ? 0 : b);
 function match(d, w) {
+  if (w.k === 'or') return w.fs.some(x => match(d, x));
+  if (w.k === 'and') return w.fs.every(x => match(d, x));
   const v = get(d, w.f);
   if (w.op === '!=' ) return v !== undefined && !eq(v, w.v);
   if (w.op === 'not-in') return v !== undefined && !w.v.some(x => eq(v, x));
@@ -90,7 +94,7 @@ function match(d, w) {
   return false;
 }
 function run(q) {
-  const s = load(), cs = q.cs || [], ws = cs.filter(c => c.k === 'where'), os = cs.filter(c => c.k === 'order'), lim = cs.find(c => c.k === 'limit');
+  const s = load(), cs = q.cs || [], ws = cs.filter(c => c.k === 'where' || c.k === 'or' || c.k === 'and'), os = cs.filter(c => c.k === 'order'), lim = cs.find(c => c.k === 'limit');
   let rows = [];
   for (const [p, d] of s) { const i = p.lastIndexOf('/'); if (p.slice(0, i) === q.path && ws.every(w => match(d, w))) rows.push([p, d]); }
   if (os.length) rows = rows.filter(([, d]) => os.every(o => get(d, o.f) !== undefined)).sort((a, b) => { for (const o of os) { const c = cmp(get(a[1], o.f), get(b[1], o.f)); if (c) return o.dir === 'desc' ? -c : c; } return 0; });
