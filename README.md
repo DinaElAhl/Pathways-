@@ -54,3 +54,13 @@ project's web config to `schools` in `public/config.js`. Members open `app.pathw
 `tools/digest/` is a Google Apps Script for the owner's Google account: paste `Code.gs` and `appsscript.json`
 into a new project at script.google.com and run `setup()`. It emails, every Sunday, only the people who switched on
 "Send me the weekly email" in My account (about 90 a week on a free Gmail account).
+
+## Live class participation (Dec 2026, branch `lms/participation`)
+
+After a live class (Timetable › 🙋 Participation, or from its recording), the teacher sees each student with a suggested
+score out of 10 from joining on time (the app records the first tap on Join), camera, taking part, class rules and focus,
+which the teacher ticks. The teacher changes any score; students and parents see only the final score. Each quarter's
+average becomes one "Live class participation" mark (category participation, out of 100). Students, parents, teachers
+and report cards show attendance and participation by week, quarter, mid-term and final; the school sets its quarters in
+School settings. No video, face or attention analysis. New collections `participation` (staff only) and `partScores`;
+new indexes, so deploy with `firestore:indexes` too.
