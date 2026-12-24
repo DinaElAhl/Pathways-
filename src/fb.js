@@ -2,7 +2,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, sendEmailVerification, sendPasswordResetEmail, updatePassword
+  signOut, sendEmailVerification, sendPasswordResetEmail, updatePassword,
+  GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect
 } from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
@@ -25,5 +26,6 @@ export async function clearCache(fs) { await terminate(fs); await clearIndexedDb
 export {
   onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendEmailVerification, sendPasswordResetEmail, updatePassword,
+  GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect,
   doc, collection, setDoc, updateDoc, addDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp, increment, sref, uploadBytes, getDownloadURL
 };

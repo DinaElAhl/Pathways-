@@ -4,6 +4,9 @@ window.ROOTS_CONFIG = {
   // Homework file uploads need Firebase's pay-as-you-go (Blaze) plan. Leave false on the free plan;
   // students then hand in photos and files as a Google Drive or OneDrive link.
   files: false,
+  // Sign in with Google or Microsoft. Turn each on after its sign-in method is switched on in the Firebase console
+  // (Authentication > Sign-in method). Microsoft also needs an app registered in Microsoft Entra (free).
+  sso: { google: false, microsoft: false },
   firebase: {
     apiKey: "AIzaSyByBv4BVs_kgE3MUUNcbGY8JX4wT7ELMzQ",
     authDomain: "roots-parent-voice.firebaseapp.com",

@@ -1,5 +1,7 @@
 import * as F from './fb.js';
 import * as G from './grading.js';
+import { toMasc, toFem } from './arabic.js';
+import * as A11Y from './a11y.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -158,9 +160,15 @@ const UNI_SWAP = {
   fr: [[/l’école/g, 'l’université'], [/l'école/g, "l'université"], [/écoles/g, 'universités'], [/École/g, 'Université'], [/école/g, 'université'], [/Bulletins/g, 'Relevés de notes'], [/Bulletin/g, 'Relevé de notes'], [/Élèves/g, 'Étudiants'], [/élèves/g, 'étudiants'], [/Élève/g, 'Étudiant'], [/élève/g, 'étudiant']]
 };
 const uniText = v => { if (typeof v !== 'string' || !uniMode()) return v; let r = v; (UNI_SWAP[lang] || UNI_SWAP.en).forEach(([a, b]) => { r = r.replace(a, b); }); return r; };
-const t = k => { if (uniMode()) { const u = (UNI_WORDS[lang] && UNI_WORDS[lang][k]) || UNI_WORDS.en[k]; if (u && (lang === 'en' || (UNI_WORDS[lang] && UNI_WORDS[lang][k]))) return u; } return uniText((words[lang] && words[lang][k]) || words.en[k] || k); };
-const L = (en, ar, fr) => uniText(lang === 'ar' ? ar : lang === 'fr' ? fr : en);
-const L0 = (en, ar, fr) => lang === 'ar' ? ar : lang === 'fr' ? fr : en; // never swapped to university words
+// How Arabic speaks to the reader: 'm' (man or boy), 'f' (woman or girl). Unset reads as the usual masculine form.
+let addr = '';
+try { addr = localStorage.getItem('roots-addr') || ''; } catch (e) {}
+const addrOk = a => a === 'm' || a === 'f';
+const arAddr = s => addr === 'f' ? toFem(s) : toMasc(s);
+const t0 = k => { if (uniMode()) { const u = (UNI_WORDS[lang] && UNI_WORDS[lang][k]) || UNI_WORDS.en[k]; if (u && (lang === 'en' || (UNI_WORDS[lang] && UNI_WORDS[lang][k]))) return u; } return uniText((words[lang] && words[lang][k]) || words.en[k] || k); };
+const t = k => lang === 'ar' ? arAddr(t0(k)) : t0(k);
+const L = (en, ar, fr) => lang === 'ar' ? arAddr(uniText(ar)) : uniText(lang === 'fr' ? fr : en);
+const L0 = (en, ar, fr) => lang === 'ar' ? arAddr(ar) : lang === 'fr' ? fr : en; // never swapped to university words
 /* Transcript grade points (4.0 scale) */
 const GPA_SCALE = [[93, 'A', 4], [90, 'A-', 3.7], [87, 'B+', 3.3], [83, 'B', 3], [80, 'B-', 2.7], [77, 'C+', 2.3], [73, 'C', 2], [70, 'C-', 1.7], [67, 'D+', 1.3], [60, 'D', 1], [0, 'F', 0]];
 const letterFor = p => GPA_SCALE.find(x => p >= x[0]);
@@ -270,9 +278,9 @@ function notify(msg) {
   const m = document.getElementById('cvModal');
   if (m && m.style.display === 'flex' && m.innerHTML.trim() && !m.querySelector('.cvnote')) { // keep the form underneath: show the message on top of it
     let a = document.getElementById('cvAlert'); if (!a) { a = document.createElement('div'); a.id = 'cvAlert'; a.className = 'cvalert'; document.body.appendChild(a); }
-    a.innerHTML = `<div class="cvbox"><p>${esc(msg)}</p><div class="row"><button onclick="closeAlert()">OK</button></div></div>`; a.style.display = 'flex'; return;
+    a.innerHTML = `<div class="cvbox" role="alertdialog" aria-modal="true"><p role="status" aria-live="polite">${esc(msg)}</p><div class="row"><button onclick="closeAlert()">OK</button></div></div>`; a.style.display = 'flex'; return;
   }
-  modal(`<p class="cvnote">${esc(msg)}</p><div class="row"><button onclick="closeModal()">OK</button></div>`);
+  modal(`<p class="cvnote" role="status" aria-live="polite">${esc(msg)}</p><div class="row"><button onclick="closeModal()">OK</button></div>`);
 }
 function closeAlert() { const a = document.getElementById('cvAlert'); if (a) { a.style.display = 'none'; a.innerHTML = ''; } }
 let askFn = null;
@@ -355,9 +363,9 @@ function render() {
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
   const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage };
-  root.innerHTML = `<header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
+  root.innerHTML = `<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
+  <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -379,8 +387,8 @@ function schoolChoice(withAccount) {
       + `<p class="hint">${L('Letters and numbers, like sara2015. Write your username and password down and keep them safe: without an email, a forgotten password can’t be sent to you.', 'حروف وأرقام، مثل sara2015. اكتب اسم المستخدم وكلمة المرور واحفظهما: بدون بريد إلكتروني لا يمكن إرسال كلمة مرور منسية إليك.', 'Lettres et chiffres, comme sara2015. Notez votre identifiant et votre mot de passe : sans e-mail, un mot de passe oublié ne peut pas vous être envoyé.')}</p>`
     : formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"');
   const idSwitch = userOk ? `<p class="hint"><a href="#" onclick="setUseUsername(${useUsername ? 'false' : 'true'});return false">${useUsername ? L('I have an email — use it instead', 'لدي بريد إلكتروني — استخدمه', 'J’ai un e-mail — l’utiliser') : L('No email of your own? Sign up with a username', 'ليس لديك بريد إلكتروني؟ سجّل باسم مستخدم', 'Pas d’e-mail ? Inscrivez-vous avec un identifiant')}</a></p>` : '';
-  const acct = withAccount ? `${idField}${idSwitch}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}` : '';
-  if (signupKind === 'new') return tabs + `<div class="field"><label>${L('This is a…', 'هذه…', 'Il s’agit d’…')}</label><div class="tabs"><button type="button" class="${signupInst !== 'university' ? 'active' : ''}" onclick="setInst('school')">🏫 ${L0('School', 'مدرسة', 'Une école')}</button><button type="button" class="${signupInst === 'university' ? 'active' : ''}" onclick="setInst('university')">🎓 ${L0('University', 'جامعة', 'Une université')}</button></div></div>` + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct
+  const acct = withAccount ? `${idField}${idSwitch}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}${lang === 'ar' ? `<div class="field"><label>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</label>${addrPicker(false)}</div>` : ''}` : '';
+  if (signupKind === 'new') return tabs + `<div class="field"><label>${L('This is a…', 'هذه…', 'Il s’agit d’…')}</label><div class="tabs"><button type="button" class="${signupInst !== 'university' ? 'active' : ''}" onclick="setInst('school')">🏫 ${L0('School', 'مدرسة', 'Une école')}</button><button type="button" class="${signupInst === 'university' ? 'active' : ''}" onclick="setInst('university')">🎓 ${L0('University', 'جامعة', 'Une université')}</button></div></div>` + formInput(t('fullName'), 'aName', (authUser && authUser.displayName) || '', 'text', 'autocomplete="name"') + acct
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
     + `<div class="field"><label for="aSchool">${t('schoolName')}</label><input id="aSchool" maxlength="120" autocomplete="off" value="${esc(preName)}" placeholder="${L('Type the first letters — we search for your school', 'اكتبي أول الحروف — سنبحث عن مدرستك', 'Tapez les premières lettres — nous cherchons votre école')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults"></div></div>`
@@ -398,7 +406,7 @@ function schoolChoice(withAccount) {
   if (uniMode() && signupRole === 'parent') signupRole = 'student';
   const roleSel = `<div class="field"><label for="aRole">${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
   return tabs + `<div class="schoolfound">✓ ${esc(foundSchool.name)} <a href="#" onclick="clearSchool();return false">${t('edit')}</a></div>`
-    + roleSel + formInput(t('fullName'), 'aName', '', 'text', 'autocomplete="name"') + acct + (signupRole === 'teacher' ? `<p class="hint">${L('The school admin will approve your teacher account.', 'ستوافق إدارة المدرسة على حساب المعلم.', 'La direction approuvera votre compte enseignant.')}</p>` : classPicker())
+    + roleSel + formInput(t('fullName'), 'aName', (authUser && authUser.displayName) || '', 'text', 'autocomplete="name"') + acct + (signupRole === 'teacher' ? `<p class="hint">${L('The school admin will approve your teacher account.', 'ستوافق إدارة المدرسة على حساب المعلم.', 'La direction approuvera votre compte enseignant.')}</p>` : classPicker())
     + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? t('signUp') : t('save')}</button>`;
 }
 function authScreen() {
@@ -406,8 +414,8 @@ function authScreen() {
   if (authState === 'loading') return `<p class="muted">${t('loading')}</p>`;
   const msg = flash ? `<div class="notice">${esc(flash)}</div>` : '';
   if (authState === 'signedOut') {
-    if (authMode === 'signup') return `<h2>${t('signUp')}</h2>${msg}${schoolChoice(true)}<p><a href="#" onclick="setAuthMode('signin');return false">${t('haveAccount')}</a></p>`;
-    return `<h2>${t('signIn')}</h2>${msg}
+    if (authMode === 'signup') return `<h2>${t('signUp')}</h2>${msg}${SSO.google || SSO.microsoft ? `<p class="hint">${L('Staff and older students can create their account with Google or Microsoft, then choose their school.', 'يمكن للمعلمين والطلاب الأكبر سناً إنشاء الحساب بحساب Google أو Microsoft ثم اختيار المدرسة.', 'Le personnel et les élèves plus âgés peuvent utiliser Google ou Microsoft, puis choisir leur école.')}</p>${ssoButtons()}` : ''}${schoolChoice(true)}<p><a href="#" onclick="setAuthMode('signin');return false">${t('haveAccount')}</a></p>`;
+    return `<h2>${t('signIn')}</h2>${msg}${ssoButtons()}
       ${formInput(L('Email or student username', 'البريد الإلكتروني أو اسم مستخدم الطالب', 'E-mail ou identifiant élève'), 'aEmail', '', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false"')}
       ${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="current-password" onkeydown="if(event.key===\'Enter\')doSignIn()"')}
       <button style="width:100%" onclick="doSignIn()">${t('signIn')}</button>
@@ -551,6 +559,33 @@ function authError(e) {
   return (e && e.message) || String(e);
 }
 
+// Sign in with Google or Microsoft (Firebase Authentication). A first-time account then picks its school,
+// exactly like an account made with email and password.
+const SSO = CFG.sso || {};
+function ssoButtons() {
+  if (!SSO.google && !SSO.microsoft) return '';
+  const g = SSO.google ? `<button type="button" class="secondary sso" style="width:100%" onclick="ssoSignIn('google')"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg> ${L('Continue with Google', 'المتابعة بحساب Google', 'Continuer avec Google')}</button>` : '';
+  const m = SSO.microsoft ? `<button type="button" class="secondary sso" style="width:100%" onclick="ssoSignIn('microsoft')"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 22 22"><rect width="10" height="10" fill="#F25022"/><rect x="12" width="10" height="10" fill="#7FBA00"/><rect y="12" width="10" height="10" fill="#00A4EF"/><rect x="12" y="12" width="10" height="10" fill="#FFB900"/></svg> ${L('Continue with Microsoft', 'المتابعة بحساب Microsoft', 'Continuer avec Microsoft')}</button>` : '';
+  return `<div class="ssobox" style="display:grid;gap:8px;margin:12px 0">${g}${m}</div><div class="ordiv" role="separator"><span>${L('or', 'أو', 'ou')}</span></div>`;
+}
+async function ssoSignIn(kind) {
+  let p;
+  if (kind === 'google') { p = new F.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); }
+  else { p = new F.OAuthProvider('microsoft.com'); p.setCustomParameters({ prompt: 'select_account' }); p.addScope('email'); }
+  try { await F.signInWithPopup(fb.auth, p); flash = ''; }
+  catch (e) {
+    const c = String(e && e.code);
+    if (c.includes('popup-blocked')) { try { await F.signInWithRedirect(fb.auth, p); return; } catch (e2) { e = e2; } }
+    if (c.includes('popup-closed') || c.includes('cancelled-popup')) return;
+    flash = c.includes('account-exists-with-different-credential')
+      ? L('This email already has a Pathways account. Sign in with your password, or with the other button you used before.', 'لهذا البريد حساب في Pathways بالفعل. سجّلي الدخول بكلمة المرور، أو بالزر الآخر الذي استخدمتِه من قبل.', 'Cet e-mail a déjà un compte. Connectez-vous avec votre mot de passe ou l’autre bouton.')
+      : c.includes('operation-not-allowed') || c.includes('configuration-not-found')
+        ? L('This sign-in option is not switched on yet. Use your email and password for now.', 'خيار الدخول هذا غير مفعّل بعد. استخدمي البريد وكلمة المرور الآن.', 'Cette option n’est pas encore activée. Utilisez votre e-mail.')
+        : c.includes('unauthorized-domain') ? L('This web address is not allowed to use this sign-in yet.', 'هذا العنوان غير مسموح له باستخدام هذا الدخول بعد.', 'Cette adresse n’est pas encore autorisée.')
+        : authError(e);
+    render();
+  }
+}
 async function doSignIn() {
   try { await F.signInWithEmailAndPassword(fb.auth, loginEmail(val('aEmail')), val('aPass')); flash = ''; }
   catch (e) { flash = authError(e); render(); }
@@ -620,6 +655,7 @@ async function checkVerified() {
 async function doSignOut() { stopAll(); signupRole = 'parent'; openCourse = null; joinCountry = ''; dirSchools = null; dirPick = ''; showCodeBox = false; grade = 'All'; cls = 'All'; page = ''; authMode = 'signin'; signupKind = 'join'; flash = ''; foundSchool = null; try { await F.signOut(fb.auth); } catch (e) {}
   // Clear this browser's saved copy of the data, so the next person who signs in here never sees the last person's.
   try { await F.clearCache(fb.fs); } catch (e) {}
+  addr = ''; try { localStorage.removeItem('roots-addr'); } catch (e) {}
   location.reload(); }
 
 /* ---------- live data ---------- */
@@ -641,6 +677,8 @@ function startProfile() {
     const prevSid = me && me.schoolId;
     me = { id: snap.id, ...snap.data() };
     if ((themeOk(me.theme) ? me.theme : 'roots') !== currentTheme) applyTheme(me.theme);
+    if (addrOk(me.addr)) { addr = me.addr; try { localStorage.setItem('roots-addr', addr); } catch (e) {} }
+    else if (addrOk(addr)) F.updateDoc(F.doc(fb.fs, 'users', authUser.uid), { addr }).catch(() => {});
     if (me.schoolId !== prevSid) watchSchool();
     if (!me.approved) { stopData(); authState = 'pending'; return render(); }
     const wasReady = authState === 'ready';
@@ -802,6 +840,19 @@ async function setTheme(id) {
   if (!themeOk(id) || id === currentTheme) return;
   applyTheme(id); softRender();
   if (me && authUser) await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { theme: id }));
+}
+function addrPicker(panel) {
+  // Arabic speaks to men and women differently; each person picks how the app addresses them.
+  const b = (v, ar, en, fr) => `<button type="button" role="radio" aria-checked="${addr === v}" class="${addr === v ? '' : 'secondary'}" onclick="setAddr('${v}')">${L0(en, ar, fr)}</button>`;
+  const inner = `<div class="row" role="radiogroup" aria-label="${L0('How Arabic addresses you', 'صيغة المخاطبة بالعربية', 'Comment l’arabe s’adresse à vous')}" style="gap:8px;flex-wrap:wrap">${b('m', 'أنا رجل أو ولد', 'Address me as a man or boy', 'Au masculin')}${b('f', 'أنا امرأة أو بنت', 'Address me as a woman or girl', 'Au féminin')}</div>`;
+  if (!panel) return inner;
+  return `<div class="panel"><h2>${L0('Arabic wording', 'صيغة المخاطبة', 'Formulation en arabe')}</h2><p class="hint">${L0('Arabic speaks to men and women differently. Choose how the app addresses you in Arabic. Only you see this.', 'العربية تخاطب الرجل والمرأة بصيغتين. اختاري كيف يخاطبك التطبيق، واختيارك يظهر لكِ وحدك.', 'L’arabe s’adresse différemment aux hommes et aux femmes. Choisissez la forme. Vous seul la voyez.')}</p>${inner}</div>`;
+}
+async function setAddr(v) {
+  if (!addrOk(v)) return;
+  addr = v; try { localStorage.setItem('roots-addr', v); } catch (e) {}
+  softRender();
+  if (me && authUser) await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { addr: v }));
 }
 async function guard(fn) { try { await fn(); return true; } catch (e) { console.warn(e); notify(t('writeErr')); return false; } }
 
@@ -1130,7 +1181,7 @@ function account() {
     + `<div class="two"><div class="panel"><h2>${t('fullName')}</h2>${formInput(t('fullName'), 'acName', me.name, 'text', 'maxlength="100"')}<button onclick="saveName()">${t('changeName')}</button>
     <p class="hint">${esc(school ? school.name : '')} · ${t('role')}: ${esc(roleLabel(me.role))}${me.grade ? ' · ' + esc(me.grade) + ' · ' + esc(me.class) : ''}</p></div>
     <div class="panel"><h2>${t('password')}</h2>${isUserAcct(authUser.email) ? `${formInput(L('New password', 'كلمة مرور جديدة', 'Nouveau mot de passe'), 'acPass', '', 'password', 'autocomplete="new-password" minlength="6"')}<button class="secondary" onclick="changePass()">${L('Change password', 'تغيير كلمة المرور', 'Changer le mot de passe')}</button>` : `<button class="secondary" onclick="accountReset()">${t('sendReset')}</button>`}<div style="height:14px"></div><button class="warn" onclick="doSignOut()">${t('signOut')}</button></div></div>
-    ${themePicker()}
+    ${themePicker()}${addrPicker(true)}
     <p class="hint">${L('Keep medical details and safeguarding cases out of messages and comments here, and use your official channels for those.', 'لا تكتبي بيانات طبية أو حالات حماية الطفل في الرسائل والتعليقات هنا، واستخدمي القنوات الرسمية لذلك.', 'Ne notez ni données médicales ni cas de protection de l’enfance dans les messages et commentaires ; utilisez les canaux officiels.')}</p>`;
 }
 async function saveName() { const n = val('acName').trim(); if (!n) return notify(t('nameReq')); if (await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { name: n.slice(0, 100) }))) notify(t('saved')); }
@@ -1942,7 +1993,7 @@ function homePage() {
   const up = calendarItems().filter(a => a.due >= today()).slice(0, 6);
   const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credits', 'ساعات', 'crédits')}` : ''}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
   return `<div class="hello"><h1>${L('Welcome', 'أهلاً', 'Bienvenue')}, ${esc(/^(ustadh|ustadha|ustaz|ustaza|mr|mrs|ms|dr|sheikh)\.?$/i.test(String(me.name || '').split(' ')[0]) ? me.name : String(me.name || '').split(' ')[0])}</h1><div class="sub">${esc(school ? school.name : '')} · ${new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-  ${liveBanner()}<div class="homegrid"><div>
+  ${liveBanner()}${lang === 'ar' && me && !addrOk(me.addr) ? `<div class="panel" role="region" aria-label="صيغة المخاطبة"><b>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</b><p class="hint" style="margin:6px 0 10px">${arAddr('اختاري مرة واحدة، ويمكنك تغييرها من «حسابي».')}</p>${addrPicker(false)}</div>` : ''}<div class="homegrid"><div>
     ${todayClasses()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
     ${cs.length ? `<h2 class="sectionh">${navLabel('courses')}</h2><div class="cgrid">${cs.map(card).join('')}</div>` : ''}
   </div><div>
@@ -3019,6 +3070,7 @@ async function exportRecords() {
 }
 
 Object.assign(window, {
+  setAddr, ssoSignIn,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
@@ -3030,6 +3082,7 @@ Object.assign(window, {
   submitWork, markOne, exToggle, excuseOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 
+A11Y.setup({ lang: () => lang, closeModal: () => closeModal(), closeAlert: () => closeAlert() });
 render();
 if (configured) {
   fb = F.init(CFG.firebase);
