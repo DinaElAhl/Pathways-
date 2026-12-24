@@ -86,7 +86,8 @@ function move(x, y) {
     else t.classList.add('dnd-over');
   }
   // scroll the page when the item is carried near the top or bottom edge
-  const edge = 70; d.scroll = y < edge ? -1 : y > innerHeight - edge ? 1 : 0;
+  const hd = document.querySelector('header'), top = Math.max(0, hd && getComputedStyle(hd).position === 'sticky' ? hd.getBoundingClientRect().bottom : 0) + 70;
+  d.scroll = y < top ? -1 : y > innerHeight - 70 ? 1 : 0;
   if (d.scroll && !d.raf) { const step = () => { if (!drag || !drag.on || !drag.scroll) { if (drag) drag.raf = 0; return; } window.scrollBy(0, drag.scroll * 12); drag.raf = requestAnimationFrame(step); }; d.raf = requestAnimationFrame(step); }
 }
 function pmove(e) {

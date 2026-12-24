@@ -386,7 +386,7 @@ button.btnx.shelfbtn{display:flex;align-items:center;gap:10px;text-align:start;b
 .dropfiles{display:none;border:3px dashed var(--rc);border-radius:14px;padding:10px;text-align:center;font-weight:700;color:var(--rnavy)!important;background:color-mix(in srgb,var(--rc) 10%,#fff)}
 .room.dnd-files .dropfiles{display:block}.room.dnd-files{transform:scale(1.02)}
 .room .people{min-height:44px}
-.room .avatar{width:40px;height:40px;margin-inline-end:-10px;border:3px solid #fff}.room .people .hint{margin-inline-start:16px}
+.room .avatar{width:40px;height:40px;margin-inline-end:-10px;border:3px solid #fff}.room .people .avatar~.hint{margin-inline-start:16px}
 .avatar.more{background:#fff;color:var(--rnavy);border:3px dashed var(--rline)}
 .avatar.pop-in{animation:popin .35s ease both}
 @keyframes popin{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
@@ -410,7 +410,7 @@ body.dnd-on,body.dnd-on *{cursor:grabbing!important;user-select:none!important;-
 .dnd-pop{animation:dndpop .6s ease}
 @keyframes dndpop{0%{transform:scale(1)}30%{transform:scale(1.06)}60%{transform:scale(.98)}100%{transform:scale(1)}}
 .dropstrip{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:10px 0;border-radius:16px;background:#f4fbf6;border:2px dashed #b9e3cc}
-.dropstrip.sticky{position:sticky;top:6px;z-index:5;box-shadow:0 6px 16px #2f5a3712}
+.dropstrip.sticky{box-shadow:0 6px 16px #2f5a3712}
 .classdrop{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;border:2px solid #3d8bd9;color:#1d4f80;font-weight:700;font-size:14px}
 .staffchip{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:999px;background:#fff;border:2px solid var(--rline);font-weight:700;color:var(--rnavy);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .staffchip .avatar{width:32px;height:32px;font-size:12px;border-width:2px}
