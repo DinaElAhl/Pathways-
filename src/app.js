@@ -354,7 +354,7 @@ function render() {
     // Keep what people typed when the sign-up or sign-in screen redraws (after an error, a role change, a school pick).
     const kept = {};
     AUTH_KEEP.forEach(id => { const el = document.getElementById(id); if (el && el.value) kept[id] = el.value; });
-    root.innerHTML = `<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
+    root.innerHTML = `${demoBar()}<div class="authwrap"><div class="authcard"><div class="row space">${brandHtml()}<button class="secondary" onclick="cycleLang()">${nextLang}</button></div>${authScreen()}</div><p class="authfoot">Pathways LMS · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></p></div>`;
     Object.entries(kept).forEach(([id, v]) => {
       const el = document.getElementById(id); if (!el) return;
       if (el.tagName === 'SELECT') { if ([...el.options].some(o => o.value === v)) el.value = v; }
@@ -379,7 +379,7 @@ function render() {
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
   const views = { calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
-  root.innerHTML = `<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
+  root.innerHTML = `${demoBar()}<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
   <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
@@ -870,6 +870,28 @@ async function setAddr(v) {
   addr = v; try { localStorage.setItem('roots-addr', v); } catch (e) {}
   softRender();
   if (me && authUser) await guard(() => F.updateDoc(F.doc(fb.fs, 'users', uid()), { addr: v }));
+}
+/* ---------- preview with sample data (?demo=student|parent|teacher|admin) ----------
+   The preview runs the real app on a made-up school kept in this browser tab (src/demo-fb.js, src/demo-data.js).
+   It never talks to the school database, so it can't change anyone's records and uses none of the free daily reads. */
+const DEMO_LABEL = r => r === 'student' ? L('Student', 'طالب', 'Élève') : r === 'parent' ? L('Parent', 'وليّ أمر', 'Parent') : r === 'teacher' ? L('Teacher', 'معلّم', 'Enseignant') : L('Head of school', 'إدارة المدرسة', 'Direction');
+function demoBar() {
+  if (!F.DEMO) return '';
+  const r = F.demoRole();
+  return `<div class="demobar" role="region" aria-label="${L('Preview', 'معاينة', 'Aperçu')}"><span class="demotext">👀 <b>${L('Preview with a sample school', 'معاينة بمدرسة تجريبية', 'Aperçu avec une école d’exemple')}</b> · ${L('nothing you do here reaches a real school', 'لا يصل شيء مما تفعله هنا إلى مدرسة حقيقية', 'rien n’atteint une vraie école')}</span>
+  <span class="demoroles" role="group" aria-label="${L('View as', 'العرض كـ', 'Voir en tant que')}">${F.DEMO_ROLES.map(x => `<button class="${x === r ? 'active' : 'secondary'}" aria-pressed="${x === r}" onclick="demoSwitch('${x}')">${DEMO_LABEL(x)}</button>`).join('')}</span>
+  <span class="demoacts"><button class="secondary" onclick="demoReset()">↺ ${L('Start again', 'البدء من جديد', 'Recommencer')}</button>${F.demoForced() ? '' : `<button class="secondary" onclick="demoLeave()">✕ ${L('Leave preview', 'إنهاء المعاينة', 'Quitter l’aperçu')}</button>`}</span></div>`;
+}
+function demoSwitch(r) { if (!F.DEMO || r === F.demoRole()) return; page = ''; openCourse = null; openChat = null; F.switchDemoRole(r); window.scrollTo(0, 0); }
+function demoReset() { page = ''; openCourse = null; openChat = null; F.resetDemo(); window.scrollTo(0, 0); }
+function demoLeave() { F.leaveDemo(); location.href = location.pathname; }
+function openPreview(r) { try { sessionStorage.removeItem('pathways-demo-db'); } catch (e) {} const role = (F.DEMO_ROLES || []).includes(r) ? r : 'student'; location.href = location.pathname + '?demo=' + role; }
+const canPreview = () => !F.DEMO && me && (canTeach() || isOwner);
+function previewPanel() {
+  if (!canPreview()) return '';
+  return `<div class="panel previewpanel"><h2>👀 ${L('See the app as someone else', 'شاهد التطبيق كما يراه غيرك', 'Voir l’appli comme quelqu’un d’autre')}</h2>
+  <p class="hint">${L('Opens a sample school with ready lessons, work, marks, attendance and messages, so every feature shows without typing. Your school’s real data is not used or changed.', 'تفتح مدرسة تجريبية فيها دروس وواجبات ودرجات وحضور ورسائل جاهزة، فتظهر كل الميزات دون كتابة. لا تُستخدم بيانات مدرستك الحقيقية ولا تتغيّر.', 'Ouvre une école d’exemple avec leçons, travaux, notes, présences et messages prêts. Les vraies données ne sont ni utilisées ni modifiées.')}</p>
+  <div class="row">${F.DEMO_ROLES.map(x => `<button class="${x === 'student' ? '' : 'secondary'}" onclick="openPreview('${x}')">${DEMO_LABEL(x)}</button>`).join('')}</div></div>`;
 }
 async function guard(fn) { try { await fn(); return true; } catch (e) { console.warn(e); notify(t('writeErr')); return false; } }
 
@@ -1402,7 +1424,7 @@ function helpPage() {
   items.push(qa(L('I forgot my password', 'نسيت كلمة المرور', 'Mot de passe oublié'), L('On the sign-in page press Forgot password. A student with a username asks their teacher or the school admin for help.', 'في صفحة الدخول اضغطي «نسيتِ كلمة المرور؟». الطالب الذي لديه اسم مستخدم يطلب المساعدة من المعلم أو الإدارة.', 'Sur la page de connexion, Mot de passe oublié.')));
   const body = encodeURIComponent(`\n\n---\nPathways LMS · ${roleLabel(role)} · ${uni ? 'university' : 'school'} · ${lang} · ${navigator.userAgent.slice(0, 120)}`);
   return viewTitle(navLabel('help'), L('Answers to common questions, and a way to reach the Pathways team.', 'إجابات الأسئلة الشائعة، وطريقة للتواصل مع فريق Pathways.', 'Réponses fréquentes et contact.'))
-    + items.join('')
+    + items.join('') + previewPanel()
     + `<div class="panel"><h2>${L('Still stuck?', 'ما زلتِ بحاجة إلى مساعدة؟', 'Besoin d’aide ?')}</h2><p class="hint">${L('For questions about your class or marks, message your teacher or school in Messages. For a problem with the app, write to the Pathways team.', 'لأسئلة الفصل أو الدرجات راسلي المعلم أو المدرسة من «الرسائل». لمشكلة في التطبيق راسلي فريق Pathways.', 'Pour la classe, écrivez à l’enseignant ; pour l’application, à l’équipe Pathways.')}</p>
     <div class="row"><a class="btnlink" href="mailto:${esc(SUPPORT)}?subject=${encodeURIComponent('Pathways LMS problem')}&body=${body}">🐞 ${L('Report a problem', 'الإبلاغ عن مشكلة', 'Signaler un problème')}</a><a class="btnlink secondary" href="mailto:${esc(SUPPORT)}?subject=${encodeURIComponent('Pathways LMS question')}">✉ ${L('Contact the Pathways team', 'تواصلي مع فريق Pathways', 'Contacter l’équipe')}</a><a class="btnlink secondary" href="privacy.html" target="_blank" rel="noopener">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></div></div>`;
 }
@@ -1491,7 +1513,7 @@ function schoolsPage() {
   const rows = allSchools.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
   const waiting = rows.filter(s => s.status === 'pending');
-  return viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
+  return previewPanel() + viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
     + `<div class="panel ${waiting.length ? 'waitpanel' : ''}"><h2>⏳ ${L('New schools waiting for your approval', 'مدارس جديدة بانتظار موافقتك', 'Nouvelles écoles à valider')} · ${waiting.length}</h2>${waiting.map(s => `<div class="item"><div class="row space"><div><b>${esc(s.name)}</b> <span class="hint">· ${s.country ? esc(countryName(s.country)) : '—'}${s.city ? ' · ' + esc(s.city) : ''} · ${esc(date(s.createdAt))}</span>${s.contact ? `<div>${esc(s.contact)}</div>` : ''}${s.adminEmail ? `<div class="hint">${esc(s.adminEmail)}</div>` : ''}</div><div class="row"><button onclick="reviewSchool('${esc(s.id)}','active')">✓ ${L('Approve and open', 'وافقي وافتحي الحساب', 'Valider')}</button><button class="secondary" onclick="reviewSchool('${esc(s.id)}','declined')">${L('Decline', 'رفض', 'Refuser')}</button></div></div></div>`).join('') || `<p class="hint">${L('No schools are waiting. New schools appear here as soon as they register.', 'لا توجد مدارس بانتظار الموافقة. تظهر المدارس الجديدة هنا فور تسجيلها.', 'Aucune école en attente.')}</p>`}</div>`
     + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}${ownerUsage && ownerUsage[s.id] ? `<div class="hint">${L('Today', 'اليوم', 'Aujourd’hui')}: ~${ownerUsage[s.id].toLocaleString()} ${L('reads', 'قراءة', 'lectures')}</div>` : ''}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
       <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
@@ -2593,7 +2615,7 @@ function homePage() {
     ${todayClasses()}${followUpPanel()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
     ${cs.length ? `<h2 class="sectionh">${navLabel('courses')}</h2><div class="cgrid">${cs.map(card).join('')}</div>` : ''}
   </div><div>
-    <div class="panel"><h2>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${up.map(a => `<div class="mini" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}<div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}<p><a href="#" onclick="go('calendar');return false">${navLabel('calendar')} →</a></p></div>
+    ${previewPanel()}<div class="panel"><h2>${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${up.map(a => `<div class="mini" onclick="openWork('${esc(a.courseId)}','assign','${esc(a.id)}')"><b>${fmtDate(a.due)}</b> ${esc(a.title)}<div class="hint">${esc(a.course)}${a.who ? ' · ' + esc(a.who) : ''}</div></div>`).join('') || `<div class="hint">${L('Nothing due soon', 'لا شيء مستحق قريباً', 'Rien de prévu')}</div>`}<p><a href="#" onclick="go('calendar');return false">${navLabel('calendar')} →</a></p></div>
     <div class="panel"><h2>${navLabel('news')}</h2>${news.map(newsCard).join('') || `<div class="hint">—</div>`}</div>
   </div></div>`;
 }
@@ -3724,7 +3746,7 @@ async function exportRecords() {
   download('roots-student-records.csv', rows.join('\r\n'), 'text/csv');
 }
 
-Object.assign(window, {
+Object.assign(window, { demoSwitch, demoReset, demoLeave, openPreview,
   setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,

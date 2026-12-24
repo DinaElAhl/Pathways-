@@ -332,6 +332,15 @@ main:focus{outline:none}
 a,button,select,input[type=checkbox],input[type=radio]{min-height:24px}
 :root{--muted:#56635b;--teal:#277a4d;--rgreen:#277a4d;--rmuted:#4f6a54}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* preview bar (sample school) */
+.demobar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;padding:8px 12px;background:#fff4c2;color:#3a2f00;border-bottom:2px solid #e0b400;font-size:14px}
+.demobar .demotext{flex:1 1 220px;line-height:1.35}
+.demobar .demoroles,.demobar .demoacts{display:flex;flex-wrap:wrap;gap:6px}
+.demobar button{padding:6px 10px;font-size:13px;min-height:34px}
+.demobar button.active{background:#1f3d2b;color:#fff;border-color:#1f3d2b}
+.previewpanel{border:2px dashed #e0b400}
+@media (max-width:600px){.demobar{padding:6px 8px;font-size:13px}.demobar .demoroles{width:100%}.demobar .demoroles button{flex:1 1 22%}}
+@media print{.demobar{display:none}}
 </style><script>try{var t=localStorage.getItem("roots-theme");if(/^(ocean|sunset|lavender|calm|contrast)$/.test(t)){document.documentElement.dataset.theme=t;document.documentElement.classList.add("themed")}}catch(e){}</script></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
