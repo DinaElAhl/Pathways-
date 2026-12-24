@@ -55,7 +55,18 @@ service cloud.firestore {
     // Anyone holding the secret link may read it, as with any calendar link; nobody can list feeds.
     function feedCourse(s, c) { return get(/databases/$(database)/documents/schools/$(s)/courses/$(c)).data; }
     function feedWriter(s, c) {
-      return approvedIn(s) && (me().role == 'admin' || (me().role == 'teacher' && feedCourse(s, c).teacherId == request.auth.uid));
+      return approvedIn(s) && (me().role == 'admin' || (me().role == 'teacher' && teaches(feedCourse(s, c), 'teach')));
+    }
+    // ---------- class staff ----------
+    // A course (one subject for one class) has its main teacher, up to 4 more teachers, and substitutes.
+    // A substitute's access starts and ends on the dates the school admin set: 'teach' can do everything the
+    // class teacher does; 'cover' can take the class (live classes, attendance) but not mark or change lessons.
+    function activeSub(c, level) {
+      let s = c.get('subs', {}).get(request.auth.uid, null);
+      return s != null && s.from <= request.time && request.time < s.until && (level == 'cover' || s.can == 'teach');
+    }
+    function teaches(c, level) {
+      return c.teacherId == request.auth.uid || c.get('coTeachers', []).hasAny([request.auth.uid]) || activeSub(c, level);
     }
     match /calfeeds/{feedId} {
       allow get: if true;
@@ -220,14 +231,21 @@ service cloud.firestore {
       }
       match /courses/{courseId} {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.published == true);
-        allow create: if canTeach(schoolId) && request.resource.data.teacherId == request.auth.uid
+        allow create: if canTeach(schoolId)
+          && (request.resource.data.teacherId == request.auth.uid || (isAdmin(schoolId) && staffIn(request.resource.data.teacherId)))
+          && staffOk(request.resource.data) && !('subs' in request.resource.data)
+          && (isAdmin(schoolId) || !('coTeachers' in request.resource.data))
           && str(request.resource.data.title, 120) && request.resource.data.title.size() > 0
           && validClass(schoolId, request.resource.data) && request.resource.data.published is bool
           && (!('credits' in request.resource.data) || (request.resource.data.credits is number && request.resource.data.credits >= 0 && request.resource.data.credits <= 20))
           && str(request.resource.data.get('semester', ''), 40) && courseWeightsOk(null);
         allow update: if (isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid))
           && courseWeightsOk(resource.data.get('weights', null))
-          && !changed().hasAny(['teacherId','createdAt'])
+          && !changed().hasAny(['createdAt'])
+          // only the school admin chooses who teaches the class
+          && (!changed().hasAny(['teacherId','teacherName','coTeachers','subs'])
+              || (isAdmin(schoolId) && staffOk(request.resource.data)
+                  && (!changed().hasAny(['teacherId']) || staffIn(request.resource.data.teacherId))))
           && str(request.resource.data.title, 120) && validClass(schoolId, request.resource.data)
           && (!('color' in request.resource.data) || request.resource.data.color.matches('#[0-9a-f]{6}'))
           && (!('feedId' in request.resource.data) || request.resource.data.feedId.matches('[A-Za-z0-9]{20}'))
@@ -235,9 +253,24 @@ service cloud.firestore {
           && str(request.resource.data.get('semester', ''), 40);
         allow delete: if isAdmin(schoolId) || (isTeacher(schoolId) && resource.data.teacherId == request.auth.uid);
       }
+      function staffIn(id) {
+        let u = get(/databases/$(database)/documents/users/$(id)).data;
+        return u.schoolId == schoolId && u.role in ['teacher','admin'];
+      }
+      function staffOk(d) {
+        return str(d.get('teacherName', ''), 100)
+          && d.get('coTeachers', []) is list && d.get('coTeachers', []).size() <= 4
+          && d.get('subs', {}) is map && d.get('subs', {}).size() <= 6;
+      }
+      // Full teaching rights on a course: the admin, its teachers, and substitutes allowed to teach.
       function courseOwner(courseId) {
         return isAdmin(schoolId) || (isTeacher(schoolId)
-          && get(/databases/$(database)/documents/schools/$(schoolId)/courses/$(courseId)).data.teacherId == request.auth.uid);
+          && teaches(get(/databases/$(database)/documents/schools/$(schoolId)/courses/$(courseId)).data, 'teach'));
+      }
+      // Taking the class (attendance): also substitutes who only cover lessons.
+      function courseTeam(courseId) {
+        return isAdmin(schoolId) || (isTeacher(schoolId)
+          && teaches(get(/databases/$(database)/documents/schools/$(schoolId)/courses/$(courseId)).data, 'cover'));
       }
       match /lessons/{lessonId} {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.published == true);
@@ -328,9 +361,9 @@ service cloud.firestore {
         allow read: if canTeach(schoolId)
           || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid)
           || (isParent(schoolId) && myChild(resource.data.studentId));
-        allow create, update: if courseOwner(request.resource.data.courseId)
+        allow create, update: if courseTeam(request.resource.data.courseId)
           && request.resource.data.status in ['present','absent','late','excused'];
-        allow delete: if courseOwner(resource.data.courseId);
+        allow delete: if courseTeam(resource.data.courseId);
       }
       // Timetable and live classes: everyone in the school can see when classes are; course owners schedule them.
       match /timetable/{ttId} {
@@ -449,8 +482,9 @@ service cloud.firestore {
         allow list: if isAdmin(schoolId);
         allow create, update: if isAdmin(schoolId)
           && request.resource.data.keys().hasOnly(['name','role','grade','class','createdBy','createdAt'])
-          && str(request.resource.data.name, 100) && request.resource.data.role in ['student','parent']
-          && validClass(schoolId, request.resource.data) && email.matches('^[^@/ ]+@[^@/ ]+$');
+          && str(request.resource.data.name, 100) && email.matches('^[^@/ ]+@[^@/ ]+$')
+          && ((request.resource.data.role in ['student','parent'] && validClass(schoolId, request.resource.data))
+              || (request.resource.data.role == 'teacher' && request.resource.data.grade == '' && request.resource.data['class'] == ''));
         allow delete: if isAdmin(schoolId);
       }
       // Messages: one side of every message is a teacher or the school admin.
@@ -547,6 +581,12 @@ service cloud.firestore {
           || (request.resource.data.role == 'teacher' && request.resource.data.approved == false
                && openSchool(request.resource.data.schoolId)
                && request.resource.data.grade == '' && request.resource.data['class'] == '')
+             // a teacher the school admin invited by email joins already approved
+          || (request.resource.data.role == 'teacher' && request.resource.data.approved == true
+               && openSchool(request.resource.data.schoolId)
+               && request.resource.data.grade == '' && request.resource.data['class'] == ''
+               && exists(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower()))
+               && get(/databases/$(database)/documents/schools/$(request.resource.data.schoolId)/invites/$(request.auth.token.email.lower())).data.role == 'teacher')
              // the person who registered the school becomes its admin
           || (request.resource.data.role == 'admin' && request.resource.data.approved == true
                && schoolDoc(request.resource.data.schoolId).createdBy == request.auth.uid
