@@ -3,6 +3,7 @@ import * as G from './grading.js';
 import { toMasc, toFem } from './arabic.js';
 import * as A11Y from './a11y.js';
 import * as Q from './quiz.js';
+import * as TH from './thermo.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -2434,6 +2435,80 @@ function todoList() {
   if (isAdmin()) { const w = (S.users || []).filter(u => !u.approved).length; return w ? `<div class="todo" onclick="go('members')"><div class="grow"><strong>${L('New members waiting for approval', 'أعضاء جدد بانتظار الاعتماد', 'Nouveaux membres à approuver')}</strong></div><span class="pill red">${w}</span></div>` : ''; }
   return '';
 }
+/* ---------- work thermometer on Home (see thermo.js) ---------- */
+const thNames = () => [L('All clear', 'كل شيء على ما يرام', 'Tout va bien'), L('Coming up', 'أعمال قادمة', 'À venir'), L('Due soon', 'مطلوب قريباً', 'Bientôt dû'), L('Act now', 'يحتاج تصرّفاً الآن', 'À faire maintenant')];
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const tsDay = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
+function thWorkItems(assigns, subs, who) {
+  const pre = who ? who + ': ' : '';
+  return TH.studentWork(assigns, subs, today()).map(x => {
+    const a = x.a, c = (S.courses.find(y => y.id === a.courseId) || Object.values(S.kidCourses).flat().find(y => y.id === a.courseId) || {}).title || '';
+    const when = { late: L(`late, was due ${fmtDate(a.due)}`, `متأخر، كان مطلوباً يوم ${fmtDate(a.due)}`, `en retard, prévu le ${fmtDate(a.due)}`), retake: L('the teacher asked for another try', 'طلب المعلم محاولة أخرى', 'le professeur demande un nouvel essai'),
+      today: L('due today', 'مطلوب اليوم', 'pour aujourd’hui'), tomorrow: L('due tomorrow', 'مطلوب غداً', 'pour demain'), week: L(`due ${fmtDate(a.due)}`, `مطلوب يوم ${fmtDate(a.due)}`, `pour le ${fmtDate(a.due)}`) }[x.kind];
+    return { lvl: x.lvl, text: `${pre}${a.title}${c ? ' (' + c + ')' : ''} · ${when}`, act: who ? "go('children')" : `openWork('${esc(a.courseId)}','assign','${esc(a.id)}')` };
+  });
+}
+// School admins: work waiting to be marked across the school, counted on the server (about 1 read per 1,000 hand-ins), at most every 30 minutes.
+let thCounts = { key: '', at: 0, total: null, old: null };
+async function thLoadCounts() {
+  const key = sid(); if (!key || quotaHit || (thCounts.key === key && Date.now() - thCounts.at < 30 * 60e3)) return;
+  thCounts = { key, at: Date.now(), total: thCounts.key === key ? thCounts.total : null, old: thCounts.key === key ? thCounts.old : null };
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), q = [F.where('status', '==', 'submitted')];
+  try {
+    const [a, b] = await Promise.all([F.getCountFromServer(F.query(scol('submissions'), ...q)), F.getCountFromServer(F.query(scol('submissions'), ...q, F.where('submittedOn', '<=', weekAgo)))]);
+    readsPending += 2; thCounts.total = a.data().count; thCounts.old = b.data().count; softRender();
+  } catch (e) { console.warn('thermometer counts', e); }
+}
+function thermoItems() {
+  const out = [], asOf = today();
+  if (isStudent()) out.push(...thWorkItems(S.assignments.filter(a => released(a) && afterDone(a)), S.subs));
+  if (isParent()) Object.values(S.kids).forEach(k => {
+    const first = String(k.name || '').split(' ')[0];
+    out.push(...thWorkItems(S.kidAssign[k.id] || [], S.kidSubs[k.id] || [], first));
+    const abs = (S.kidAtt[k.id] || []).filter(x => x.status === 'absent' && TH.days(x.date, asOf) >= 0 && TH.days(x.date, asOf) <= 1);
+    if (abs.length) out.push({ lvl: 2, text: L(`${first} was marked absent on ${fmtDate(abs[0].date)}`, `سُجِّل ${first} غائباً يوم ${fmtDate(abs[0].date)}`, `${first} noté absent le ${fmtDate(abs[0].date)}`), act: "go('children')" });
+  });
+  if (isTeacher()) {
+    const by = {};
+    markable().forEach(x => { const age = TH.days(x.submittedOn || asOf, asOf) || 0, b = by[x.assignmentId] = by[x.assignmentId] || { n: 0, age: 0 }; b.n++; b.age = Math.max(b.age, age); });
+    Object.entries(by).forEach(([aid, b]) => { const a = S.assignments.find(x => x.id === aid) || {};
+      out.push({ lvl: TH.markLevel(b.age), text: L(`${a.title || '…'}: ${b.n} to mark${b.age >= 3 ? `, oldest ${b.age} days` : ''}`, `${a.title || '…'}: ${b.n} للتصحيح${b.age >= 3 ? `، أقدمها منذ ${b.age} أيام` : ''}`, `${a.title || '…'} : ${b.n} à corriger${b.age >= 3 ? `, le plus ancien ${b.age} jours` : ''}`), act: `openWork('${esc(a.courseId || '')}','assign','${esc(aid)}')` }); });
+    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), mine = new Set(myCourses().flatMap(c => rosterFor(c.grade, c.class).map(s => s.id)));
+    const away = S.students.filter(s => mine.has(s.id) && s.seen && s.seen < weekAgo).length;
+    if (away) out.push({ lvl: away >= 3 ? 2 : 1, text: L(away === 1 ? '1 of your students hasn’t signed in for a week' : `${away} of your students haven’t signed in for a week`, `طلاب لم يسجّلوا الدخول منذ أسبوع: ${away}`, away === 1 ? '1 de vos élèves ne s’est pas connecté depuis une semaine' : `${away} de vos élèves ne se sont pas connectés depuis une semaine`) });
+  }
+  if (isAdmin()) {
+    thLoadCounts();
+    const wait = (S.users || []).filter(u => !u.approved), oldWait = wait.filter(u => { const d = tsDay(u.createdAt); return d && TH.days(d, asOf) >= 3; }).length;
+    if (wait.length) out.push({ lvl: oldWait ? 3 : 2, text: L(`${pl(wait.length, 'new member', 'new members')} waiting for approval${oldWait ? `, ${oldWait} for 3 days or more` : ''}`, `أعضاء جدد بانتظار الاعتماد: ${wait.length}${oldWait ? `، منهم ${oldWait} منذ ٣ أيام أو أكثر` : ''}`, `${pl(wait.length, 'nouveau membre', 'nouveaux membres')} à approuver${oldWait ? `, dont ${oldWait} depuis 3 jours ou plus` : ''}`), act: "go('members')" });
+    const open = allIssues().filter(i => !['closed', 'rejected', 'duplicate'].includes(i.status));
+    const late = open.filter(i => i.due && i.due < asOf).length, urgent = open.filter(i => i.priority === 'Urgent').length, high = open.filter(i => i.priority === 'High').length;
+    if (late) out.push({ lvl: 3, text: L(`${pl(late, 'concern', 'concerns')} past the target date`, `ملاحظات تجاوزت موعدها: ${late}`, `${pl(late, 'point', 'points')} en retard`), act: "go('concerns')" });
+    if (urgent) out.push({ lvl: 3, text: L(`${pl(urgent, 'urgent concern', 'urgent concerns')} open`, `ملاحظات عاجلة مفتوحة: ${urgent}`, `${pl(urgent, 'point urgent ouvert', 'points urgents ouverts')}`), act: "go('concerns')" });
+    if (high) out.push({ lvl: 2, text: L(`${pl(high, 'high-priority concern', 'high-priority concerns')} open`, `ملاحظات مهمة مفتوحة: ${high}`, `${pl(high, 'point prioritaire ouvert', 'points prioritaires ouverts')}`), act: "go('concerns')" });
+    const rest = open.length - urgent - high; if (rest > 0) out.push({ lvl: 1, text: L(`${pl(rest, 'other open concern', 'other open concerns')}`, `ملاحظات أخرى مفتوحة: ${rest}`, `${pl(rest, 'autre point ouvert', 'autres points ouverts')}`), act: "go('concerns')" });
+    if (thCounts.key === sid() && thCounts.total) {
+      if (thCounts.old) out.push({ lvl: 3, text: L(`${pl(thCounts.old, 'hand-in', 'hand-ins')} waiting more than a week to be marked`, `أعمال مُسلَّمة تنتظر التصحيح منذ أكثر من أسبوع: ${thCounts.old}`, `${pl(thCounts.old, 'travail', 'travaux')} à corriger depuis plus d’une semaine`), act: "go('gradebook')" });
+      const fresh = thCounts.total - (thCounts.old || 0); if (fresh > 0) out.push({ lvl: 1, text: L(`${pl(fresh, 'hand-in', 'hand-ins')} from this week waiting to be marked`, `أعمال مُسلَّمة هذا الأسبوع تنتظر التصحيح: ${fresh}`, `${pl(fresh, 'travail', 'travaux')} de cette semaine à corriger`), act: "go('gradebook')" });
+    }
+    const st = S.students.filter(s => s.approved), twoWeeks = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), gone = st.filter(s => s.seen && s.seen < twoWeeks).length;
+    if (gone) out.push({ lvl: gone * 5 >= st.length ? 2 : 1, text: L(`${pl(gone, 'student hasn’t', 'students haven’t')} signed in for 2 weeks`, `طلاب لم يسجّلوا الدخول منذ أسبوعين: ${gone}`, `${pl(gone, 'élève', 'élèves')} sans connexion depuis 2 semaines`), act: "go('members')" });
+  }
+  if (isOwner) {
+    if (usageAll !== null) { const p = Math.round(usageAll / FREE_READS * 100), lvl = TH.usageLevel(p);
+      if (lvl) out.push({ lvl, text: L(`Free database use today: ${p}% of the daily limit`, `استخدام قاعدة البيانات المجاني اليوم: ${p}% من الحد اليومي`, `Utilisation gratuite aujourd’hui : ${p} % de la limite`), act: "go('schools')" }); }
+    const ws = allSchools.filter(x => x.status === 'pending'); if (ws.length) { const old = ws.some(x => { const d = tsDay(x.createdAt); return d && TH.days(d, asOf) >= 3; });
+      out.push({ lvl: old ? 3 : 2, text: L(`${pl(ws.length, 'new school', 'new schools')} waiting for your approval`, `مدارس جديدة بانتظار موافقتك: ${ws.length}`, `${pl(ws.length, 'école', 'écoles')} en attente de validation`), act: "go('schools')" }); }
+  }
+  return out.sort((a, b) => b.lvl - a.lvl);
+}
+function thermoPanel() {
+  if (!me || isRep()) return '';
+  const items = thermoItems(), lvl = TH.levelOf(items);
+  const who = isParent() ? L('Your children’s work', 'أعمال أبنائك', 'Le travail de vos enfants') : isTeacher() ? L('Your classes', 'فصولك', 'Vos classes') : isAdmin() ? L('Your school', 'مدرستك', 'Votre école') : isStudent() ? L('Your work', 'أعمالك', 'Votre travail') : L('Pathways', 'Pathways', 'Pathways');
+  const summary = [L('Nothing is waiting. Well done!', 'لا شيء ينتظر. أحسنت!', 'Rien n’attend. Bravo !'), L('Some work is coming up this week.', 'هناك أعمال قادمة هذا الأسبوع.', 'Du travail arrive cette semaine.'), L('Some work is due very soon.', 'هناك أعمال مطلوبة قريباً جداً.', 'Du travail est dû très bientôt.'), L('Some work is late or has waited too long.', 'هناك أعمال متأخرة أو انتظرت طويلاً.', 'Du travail est en retard ou attend depuis trop longtemps.')][lvl];
+  return TH.draw({ items, names: thNames(), title: `🌡 ${who}`, summary, more: L('more', 'أخرى', 'de plus'), esc });
+}
 function homePage() {
   const cs = isParent() ? Object.values(S.kidCourses).flat() : myCourses();
   const todo = todoList();
@@ -2441,7 +2516,7 @@ function homePage() {
   const up = calendarItems().filter(a => a.due >= today()).slice(0, 6);
   const card = c => `<div class="ccard" onclick="openCourseView('${esc(c.id)}')"><div class="cband" style="background:${courseColor(c)};color:${courseInk(c)}"><b>${esc(c.title)}</b><span>${esc(c.grade)} · ${esc(c.class)}${uniMode() && credits(c) ? ` · ${credits(c)} ${L('credits', 'ساعات', 'crédits')}` : ''}</span></div><div class="cbody"><span class="hint">${esc(c.teacherName || '')}${uniMode() && c.semester ? ' · ' + esc(c.semester) : ''}</span><span class="hint">${S.assignments.filter(a => a.courseId === c.id && a.due >= today()).length} ${L('coming up', 'قادمة', 'à venir')}</span></div></div>`;
   return `<div class="hello"><h1>${L('Welcome', 'أهلاً', 'Bienvenue')}, ${esc(/^(ustadh|ustadha|ustaz|ustaza|mr|mrs|ms|dr|sheikh)\.?$/i.test(String(me.name || '').split(' ')[0]) ? me.name : String(me.name || '').split(' ')[0])}</h1><div class="sub">${esc(school ? school.name : '')} · ${new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-  ${liveBanner()}${lang === 'ar' && me && !addrOk(me.addr) ? `<div class="panel" role="region" aria-label="صيغة المخاطبة"><b>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</b><p class="hint" style="margin:6px 0 10px">${arAddr('اختاري مرة واحدة، ويمكنك تغييرها من «حسابي».')}</p>${addrPicker(false)}</div>` : ''}<div class="homegrid"><div>
+  ${liveBanner()}${lang === 'ar' && me && !addrOk(me.addr) ? `<div class="panel" role="region" aria-label="صيغة المخاطبة"><b>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</b><p class="hint" style="margin:6px 0 10px">${arAddr('اختاري مرة واحدة، ويمكنك تغييرها من «حسابي».')}</p>${addrPicker(false)}</div>` : ''}${thermoPanel()}<div class="homegrid"><div>
     ${todayClasses()}${followUpPanel()}<div class="panel"><h2>${isTeacher() ? L('To mark', 'للتصحيح', 'À corriger') : L('To do', 'المطلوب', 'À faire')}</h2>${todo || `<div class="hint">${L('All caught up.', 'لا شيء متأخر.', 'Tout est à jour.')}</div>`}</div>
     ${cs.length ? `<h2 class="sectionh">${navLabel('courses')}</h2><div class="cgrid">${cs.map(card).join('')}</div>` : ''}
   </div><div>
