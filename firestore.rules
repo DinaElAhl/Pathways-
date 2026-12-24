@@ -27,6 +27,8 @@ service cloud.firestore {
     function myChild(studentId) { return me().get('children', []).hasAny([studentId]); }
     function inMyClass(d) { return d.grade == me().grade && d['class'] == me()['class']; }
     function schoolDoc(s) { return get(/databases/$(database)/documents/schools/$(s)).data; }
+    // A school admin who chose to close the school's account can delete all of its records.
+    function closing(s) { return isAdmin(s) && schoolDoc(s).get('closing', false) == true; }
     function validClass(s, d) { return d.grade in schoolDoc(s).grades && d['class'] in schoolDoc(s).classes; }
     function openSchool(s) { return schoolDoc(s).get('status', 'active') == 'active'; }
     function str(v, n) { return v is string && v.size() <= n; }
@@ -91,14 +93,15 @@ service cloud.firestore {
       allow update: if isAdmin(resource.data.schoolId)
         && changed().hasOnly(['name','grades','classes','kind'])
         && str(request.resource.data.name, 120) && validLists(request.resource.data);
-      allow delete: if false;
+      allow delete: if closing(resource.data.schoolId);
     }
 
     // ---------- public directory of Roots-accredited schools ----------
     // Anyone (even before signing up) can list accredited schools by country to join one.
     match /directory/{schoolId} {
       allow read: if true;
-      allow create, delete: if rootsOwner();
+      allow create: if rootsOwner();
+      allow delete: if rootsOwner() || closing(schoolId);
       allow update: if rootsOwner()
         || (isAdmin(schoolId) && changed().hasOnly(['name','grades','classes','city','kind'])
             && str(request.resource.data.name, 120) && validLists(request.resource.data));
@@ -124,6 +127,7 @@ service cloud.firestore {
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
         || isAdmin(schoolId) && changed().hasOnly(['grading']) && validGrading(request.resource.data.grading)
+        || isAdmin(schoolId) && changed().hasOnly(['closing','closingAt']) && request.resource.data.closing is bool
         || isAdmin(schoolId)
         && changed().hasOnly(['name','grades','classes','country','city','kind'])
         && request.resource.data.get('kind', 'school') in ['school','university']
@@ -131,7 +135,10 @@ service cloud.firestore {
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
         && str(request.resource.data.get('city', ''), 80)
         && validLists(request.resource.data);
-      allow delete: if false;
+      allow delete: if closing(schoolId);
+      // closing: the admin removes every record of the school, then the school itself
+      match /{coll}/{docId} { allow read, delete: if closing(schoolId); }
+      match /files/{fileId}/parts/{partId} { allow read, delete: if closing(schoolId); }
 
       // ----- concerns -----
       function validIssue(d) {
@@ -321,8 +328,9 @@ service cloud.firestore {
         allow read: if canTeach(schoolId)
           || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid)
           || (isParent(schoolId) && myChild(resource.data.studentId));
-        allow write: if courseOwner(request.resource.data.courseId)
+        allow create, update: if courseOwner(request.resource.data.courseId)
           && request.resource.data.status in ['present','absent','late','excused'];
+        allow delete: if courseOwner(resource.data.courseId);
       }
       // Timetable and live classes: everyone in the school can see when classes are; course owners schedule them.
       match /timetable/{ttId} {
@@ -461,6 +469,28 @@ service cloud.firestore {
         allow update: if approvedIn(schoolId) && resource.data.to == request.auth.uid && changed().hasOnly(['read']) && request.resource.data.read == true;
         allow delete: if false;
       }
+      // Activity log: who changed what. Staff add entries; only the school admin reads them; nobody edits them.
+      match /log/{logId} {
+        allow read: if isAdmin(schoolId);
+        allow create: if approvedIn(schoolId) && me().role in ['admin','teacher','rep']
+          && request.resource.data.keys().hasOnly(['by','byName','action','detail','at'])
+          && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time
+          && str(request.resource.data.action, 40) && str(request.resource.data.detail, 300) && str(request.resource.data.byName, 100);
+        allow update: if false;
+        allow delete: if closing(schoolId);
+      }
+      // Parent consent for a child's data (Egypt's data law: a guardian's consent under 15). A linked parent agrees
+      // in the app, or the school admin records consent received on paper.
+      match /consents/{studentId} {
+        allow read: if isAdmin(schoolId) || (isParent(schoolId) && myChild(studentId)) || (approvedIn(schoolId) && studentId == request.auth.uid);
+        allow create: if request.resource.data.keys().hasOnly(['studentId','studentName','by','byName','method','version','at'])
+          && request.resource.data.studentId == studentId && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time
+          && str(request.resource.data.studentName, 100) && str(request.resource.data.byName, 100) && str(request.resource.data.version, 20)
+          && ((isParent(schoolId) && myChild(studentId) && request.resource.data.method == 'app')
+              || (isAdmin(schoolId) && request.resource.data.method == 'paper'));
+        allow update: if false;
+        allow delete: if isAdmin(schoolId) || (isParent(schoolId) && myChild(studentId));
+      }
       // Student codes let a parent link to their child.
       match /studentCodes/{code} {
         allow get: if approvedIn(schoolId);
@@ -530,7 +560,8 @@ service cloud.firestore {
         || (isRep(resource.data.schoolId) && resource.data.role == 'parent' && inMyClass(resource.data)
              && changed().hasOnly(['approved']) && request.resource.data.approved is bool)
       );
-      allow delete: if isAdmin(resource.data.schoolId) && request.auth.uid != userId;
+      allow delete: if (isAdmin(resource.data.schoolId) && request.auth.uid != userId)
+        || (request.auth.uid == userId && closing(resource.data.schoolId));
     }
   }
 }
