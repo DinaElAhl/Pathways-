@@ -40,6 +40,14 @@ service cloud.firestore {
         && w.get('homework', 0) is int && w.get('classwork', 0) is int && w.get('quiz', 0) is int && w.get('participation', 0) is int && w.get('exam', 0) is int
         && w.get('homework', 0) + w.get('classwork', 0) + w.get('quiz', 0) + w.get('participation', 0) + w.get('exam', 0) == 100;
     }
+    // A school's quarters: four date ranges, in order, not overlapping.
+    function dayStr(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function qOk(q) { return q is map && q.keys().hasOnly(['from','to']) && dayStr(q.from) && dayStr(q.to) && q.from <= q.to; }
+    function validCalendar(c) {
+      return c is map && c.keys().hasOnly(['q']) && c.q is list && c.q.size() == 4
+        && qOk(c.q[0]) && qOk(c.q[1]) && qOk(c.q[2]) && qOk(c.q[3])
+        && c.q[0].to < c.q[1].from && c.q[1].to < c.q[2].from && c.q[2].to < c.q[3].from;
+    }
     function validGrading(g) {
       return g is map && g.keys().hasOnly(['mode','w','teacherEdit','extraCap'])
         && g.mode in ['points','weights'] && validWeights(g.w) && g.teacherEdit is bool
@@ -138,6 +146,7 @@ service cloud.firestore {
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
         || isAdmin(schoolId) && changed().hasOnly(['grading']) && validGrading(request.resource.data.grading)
+        || isAdmin(schoolId) && changed().hasOnly(['calendar']) && validCalendar(request.resource.data.calendar)
         || isAdmin(schoolId) && changed().hasOnly(['closing','closingAt']) && request.resource.data.closing is bool
         || isAdmin(schoolId)
         && changed().hasOnly(['name','grades','classes','country','city','kind'])
@@ -448,9 +457,39 @@ service cloud.firestore {
         allow read: if canTeach(schoolId) || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid);
         allow create, update: if isStudent(schoolId) && request.resource.data.studentId == request.auth.uid
           && joinId == request.resource.data.ttId + '_' + request.resource.data.date + '_' + request.auth.uid
-          && request.resource.data.keys().hasOnly(['ttId','courseId','date','studentId','studentName','at'])
+          && request.resource.data.keys().hasOnly(['ttId','courseId','date','studentId','studentName','at','first'])
+          && (resource == null || request.resource.data.get('first', null) == resource.data.get('first', null))
           && str(request.resource.data.date, 10) && str(request.resource.data.studentName, 100);
         allow delete: if isAdmin(schoolId);
+      }
+      // Live class participation: the teacher's ticks, the suggested score and the teacher's score. Staff only.
+      match /participation/{pid} {
+        allow read: if canTeach(schoolId);
+        allow create, update: if courseTeam(request.resource.data.courseId)
+          && pid == request.resource.data.ttId + '_' + request.resource.data.date + '_' + request.resource.data.studentId
+          && request.resource.data.keys().hasOnly(['ttId','courseId','date','studentId','studentName','grade','class','status','lateMin','cam','part','rules','focus','camReq','suggested','score','note','sent','by','at'])
+          && request.resource.data.status in ['joined','absent','excused']
+          && request.resource.data.cam in ['on','part','off',''] && request.resource.data.rules in ['yes','some','no',''] && request.resource.data.focus in ['yes','some','no','']
+          && request.resource.data.part is int && request.resource.data.part >= 0 && request.resource.data.part <= 3
+          && request.resource.data.lateMin is int && request.resource.data.lateMin >= 0 && request.resource.data.lateMin <= 240
+          && (request.resource.data.score == null || (request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 10))
+          && request.resource.data.camReq is bool && request.resource.data.sent is bool
+          && str(request.resource.data.note, 200) && str(request.resource.data.studentName, 100) && str(request.resource.data.date, 10)
+          && request.resource.data.by == request.auth.uid && validClass(schoolId, request.resource.data);
+        allow delete: if isAdmin(schoolId) || courseOwner(resource.data.courseId);
+      }
+      // The final participation score of one live class: the student, their parents and staff read it.
+      match /partScores/{pid} {
+        allow read: if canTeach(schoolId)
+          || (approvedIn(schoolId) && resource.data.studentId == request.auth.uid)
+          || (isParent(schoolId) && myChild(resource.data.studentId));
+        allow create, update: if courseOwner(request.resource.data.courseId)
+          && pid == request.resource.data.ttId + '_' + request.resource.data.date + '_' + request.resource.data.studentId
+          && request.resource.data.keys().hasOnly(['ttId','courseId','date','studentId','grade','class','score','max','pct','by','at'])
+          && request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 10 && request.resource.data.max == 10
+          && request.resource.data.pct is number && request.resource.data.pct >= 0 && request.resource.data.pct <= 100
+          && str(request.resource.data.date, 10) && request.resource.data.by == request.auth.uid && validClass(schoolId, request.resource.data);
+        allow delete: if isAdmin(schoolId) || courseOwner(resource.data.courseId);
       }
       // Report card comments: the course teacher writes; staff, the student and their parents read.
       match /comments/{commentId} {
