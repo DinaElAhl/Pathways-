@@ -4,6 +4,7 @@ import { toMasc, toFem } from './arabic.js';
 import * as A11Y from './a11y.js';
 import * as Q from './quiz.js';
 import * as TH from './thermo.js';
+import * as PT from './participation.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -1392,7 +1393,7 @@ async function deletePerson(id) {
     let n = 0;
     const byField = async (coll, field) => { const q = await F.getDocs(F.query(scol(coll), F.where(field, '==', id))); for (const d of q.docs) { await F.deleteDoc(d.ref); n++; } };
     try {
-      for (const c of ['submissions', 'exceptionNotes', 'attendance', 'joins', 'comments']) await byField(c, 'studentId');
+      for (const c of ['submissions', 'exceptionNotes', 'attendance', 'joins', 'participation', 'partScores', 'comments']) await byField(c, 'studentId');
       for (const [c, k] of [['records', id], ['presence', id], ['consents', id]]) { try { await F.deleteDoc(sdoc(c, k)); } catch (e) {} }
       if (u.email && !isUserAcct(u.email)) { try { await F.deleteDoc(sdoc('invites', String(u.email).toLowerCase())); } catch (e) {} }
       await F.deleteDoc(F.doc(fb.fs, 'users', id));
@@ -1454,7 +1455,7 @@ function closePanel() {
   return `<div class="panel"><h2>${L('Close the school account', 'إغلاق حساب المدرسة', 'Fermer le compte de l’école')}</h2><p class="hint">${L('Your school owns its data. To leave Pathways, download the full backup first, then delete every record: courses, work, marks, attendance, messages, members and the school itself.', 'بيانات مدرستك ملك لها. لمغادرة Pathways نزّلي النسخة الاحتياطية الكاملة أولاً، ثم احذفي كل السجلات: المقررات والأعمال والدرجات والحضور والرسائل والأعضاء والمدرسة نفسها.', 'Vos données vous appartiennent. Téléchargez la sauvegarde, puis supprimez tout.')}</p>
   <details><summary>${L('Delete the whole school', 'حذف المدرسة بالكامل', 'Supprimer toute l’école')}</summary>${formInput(L('Type the school name to confirm', 'اكتبي اسم المدرسة للتأكيد', 'Tapez le nom de l’école'), 'closeName', '', 'text', 'autocomplete="off"')}<button class="warn" onclick="closeSchool()">${L('Delete everything for good', 'حذف كل شيء نهائياً', 'Tout supprimer définitivement')}</button></details></div>`;
 }
-const SCHOOL_COLLS = ['issues', 'meetings', 'checks', 'courses', 'lessons', 'assignments', 'answerKeys', 'submissions', 'exceptionNotes', 'usage', 'attendance', 'timetable', 'rooms', 'knocks', 'presence', 'recordings', 'joins', 'comments', 'records', 'news', 'invites', 'messages', 'studentCodes', 'consents', 'log'];
+const SCHOOL_COLLS = ['issues', 'meetings', 'checks', 'courses', 'lessons', 'assignments', 'answerKeys', 'submissions', 'exceptionNotes', 'usage', 'attendance', 'timetable', 'rooms', 'knocks', 'presence', 'recordings', 'joins', 'participation', 'partScores', 'comments', 'records', 'news', 'invites', 'messages', 'studentCodes', 'consents', 'log'];
 async function closeSchool() {
   if (val('closeName').trim() !== String(school.name).trim()) return notify(L('The name does not match.', 'الاسم غير مطابق.', 'Le nom ne correspond pas.'));
   ask(L('Delete every record of this school for good? Members lose access at once.', 'حذف كل سجلات هذه المدرسة نهائياً؟ يفقد الأعضاء الوصول فوراً.', 'Tout supprimer définitivement ?'), async () => {
@@ -1731,7 +1732,7 @@ function schoolSettings() {
     <div class="formgrid"><div class="field"><label for="ssGrades">${t('gradesLabel')}</label><textarea id="ssGrades" style="min-height:220px">${esc(GR().join('\n'))}</textarea></div>
     <div class="field"><label for="ssClasses">${t('classesLabel')}</label><input id="ssClasses" value="${esc(CL().join(', '))}"><span class="hint">${t('gradesHint')}</span></div></div>
     <button onclick="saveSchool()">${t('save')}</button></div>
-    <div style="height:15px"></div>${gradingPanel()}<div style="height:15px"></div>${consentAdminPanel()}<div style="height:15px"></div>${logPanel()}<div style="height:15px"></div>${closePanel()}`;
+    <div style="height:15px"></div>${calendarPanel()}<div style="height:15px"></div>${gradingPanel()}<div style="height:15px"></div>${consentAdminPanel()}<div style="height:15px"></div>${logPanel()}<div style="height:15px"></div>${closePanel()}`;
 }
 const catLabel0 = k => ({ homework: L('Homework', 'الواجبات', 'Devoirs'), classwork: L('Classwork and activities', 'أعمال الفصل والأنشطة', 'Travail en classe et activités'), quiz: L('Quizzes', 'الاختبارات القصيرة', 'Quiz'), participation: L('Participation', 'المشاركة', 'Participation'), exam: L('Exams', 'الامتحانات', 'Examens') })[k] || k;
 function weightInputs(prefix, w) {
@@ -2263,12 +2264,13 @@ function assignView(c, editable) {
     <div class="hint">${L('Due', 'التسليم', 'Pour le')} ${fmtDate(a.due)} · ${a.points || 0} ${L('pts', 'درجة', 'pts')}</div>
     ${isStudent() ? (myInstructions(a) ? `<p>${esc(myInstructions(a)).replace(/\n/g, '<br>')}</p>` : '') : versionsView(a)}${appsBlock(urlsIn(isStudent() ? myInstructions(a) : a.instructions))}</div><div style="height:14px"></div>`;
   if (isStudent()) return head + studentAnswer(a);
-  if (canTeach()) return head + markingView(c, a, editable) + quizReport(a);
+  if (canTeach()) return head + (a.live ? `<div class="notice">🙋 ${L('Made from the participation scores you send from live classes (Timetable › Participation). Sending scores again updates these marks.', 'مبنية على درجات المشاركة التي ترسلينها من الحصص المباشرة (الجدول › المشاركة). إرسال الدرجات مجدداً يحدّث هذه الدرجات.', 'Calculée à partir des notes de participation envoyées depuis les cours en direct.')}</div>` : '') + markingView(c, a, editable) + quizReport(a);
   return head;
 }
 function studentAnswer(a) {
   if (!afterDone(a)) return `<div class="panel"><div class="notice">🔒 ${L('This opens after you hand in', 'يُفتح هذا بعد أن تسلّمي', 'S’ouvre après la remise de')} <b>${esc((S.assignments.find(x => x.id === a.after) || {}).title || '')}</b>.</div></div>`;
   const sub = subFor(a.id, uid());
+  if (a.live) return `<div class="panel"><div class="notice">${sub && sub.status === 'marked' ? `${L('Mark', 'الدرجة', 'Note')}: <b>${sub.score}/${a.points || 100}</b>` : L('No mark yet', 'لا توجد درجة بعد', 'Pas encore de note')}</div><p class="hint">${L('Nothing to hand in. Your teacher marks this from your live classes.', 'لا يوجد ما تسلّمه، يضع معلمك هذه الدرجة من حصصك المباشرة.', 'Rien à rendre : note donnée à partir des cours en direct.')}</p></div>`;
   const rv = rubricView(a, sub);
   const locked = sub && sub.status !== 'submitted' && sub.status !== 'retake';
   if (sub && sub.status === 'excused') return `<div class="panel"><div class="notice">${L('Your teacher excused you from this work. It does not count in your mark.', 'أعذرك معلمك من هذا العمل، ولا يُحتسب في درجتك.', 'Votre enseignant vous a excusé de ce travail. Il ne compte pas dans votre note.')}</div></div>`;
@@ -2548,7 +2550,7 @@ function attendancePage() {
     ${formInput(t('date'), 'atDate', attDate, 'date', 'onchange="setAtt(null, this.value)"')}</div>
     ${S_att.length ? `<p class="hint">✓ ${L('Saved for this date', 'محفوظ لهذا اليوم', 'Enregistré pour cette date')}</p>` : ''}
     <div class="scroll"><table><tbody>${roster.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td>${drawSelect('at_' + s.id, ['present', 'absent', 'late', 'excused'], statusOf(s), lbl)}</td></tr>`).join('') || `<tr><td class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</td></tr>`}</tbody></table></div>
-    ${roster.length ? `<button onclick="saveAttendance()">${t('save')}</button>` : ''}</div>`;
+    ${roster.length ? `<button onclick="saveAttendance()">${t('save')}</button>` : ''}</div>` + classRollPanel(c);
 }
 let attKey = '';
 function ensureAttSub() {
@@ -3221,13 +3223,13 @@ function summaryCards(assigns, subs, att, courses) {
 }
 function comingUp(assigns, subs, courses) {
   const now = today();
-  const items = assigns.filter(a => a.due && a.due >= now && !subs.find(s => s.assignmentId === a.id)).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 8);
+  const items = assigns.filter(a => !a.live && a.due && a.due >= now && !subs.find(s => s.assignmentId === a.id)).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 8);
   if (!items.length) return '';
   return `<div class="panel" style="margin-bottom:14px"><h2>📅 ${L('Coming up', 'المواعيد القادمة', 'À venir')}</h2>${items.map(a => { const c = courses.find(x => x.id === a.courseId) || {}; return `<div class="item"><div class="row space"><strong>${esc(a.title)}</strong><span class="pill gold">${fmtDate(a.due)}</span></div><div class="hint">${esc(c.title || '')}</div></div>`; }).join('')}</div>`;
 }
 function progressPage() {
   return viewTitle(navLabel('progress'), `${esc(me.grade)} · ${esc(me.class)}`)
-    + histNote() + summaryCards(S.assignments, S.subs, S.attendance, S.courses) + skillsPanel(S.assignments, S.subs, S.courses) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>` + certificateButtons(S.assignments, S.subs, S.courses, uid())
+    + histNote() + summaryCards(S.assignments, S.subs, S.attendance, S.courses) + rollPanel(uid()) + skillsPanel(S.assignments, S.subs, S.courses) + comingUp(S.assignments, S.subs, S.courses) + `<div class="panel">${progressTable(S.assignments, S.subs, S.courses)}</div>` + certificateButtons(S.assignments, S.subs, S.courses, uid())
     + `<p class="no-print"><button class="secondary" onclick="openReport('${esc(uid())}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></p>`
     + (me.studentCode ? `<div class="notice">${L('Your parent can follow your progress with this code', 'يمكن لولي أمرك متابعة تقدّمك بهذا الكود', 'Votre parent peut suivre vos progrès avec ce code')}: <b class="code">${esc(me.studentCode)}</b></div>` : '');
 }
@@ -3238,7 +3240,7 @@ function childrenPage() {
   return viewTitle(navLabel('children'), esc(school ? school.name : ''))
     + (kids.length ? histNote() : '') + kids.map(k => {
       const as = S.kidAssign[k.id] || [], subs = S.kidSubs[k.id] || [], att = S.kidAtt[k.id] || [], cs = S.kidCourses[k.id] || [];
-      return `<div class="panel" style="margin-bottom:16px"><div class="row space"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2><button class="secondary no-print" onclick="openReport('${esc(k.id)}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></div>${consentPanel(k)}${summaryCards(as, subs, att, cs)}${skillsPanel(as, subs, cs)}${certificateButtons(as, subs, cs, k.id)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
+      return `<div class="panel" style="margin-bottom:16px"><div class="row space"><h2>${esc(k.name)} <span class="hint">${esc(k.grade)} · ${esc(k.class)}</span></h2><button class="secondary no-print" onclick="openReport('${esc(k.id)}')">🖨 ${L('Progress report', 'تقرير التقدّم', 'Bulletin')}</button></div>${consentPanel(k)}${summaryCards(as, subs, att, cs)}${rollPanel(k.id)}${skillsPanel(as, subs, cs)}${certificateButtons(as, subs, cs, k.id)}${comingUp(as, subs, cs)}${progressTable(as, subs, cs)}</div>`;
     }).join('') + linkBox;
 }
 async function linkChild() {
@@ -3302,7 +3304,12 @@ function joinButton(x, d, st) {
 async function joinLive(id, d) {
   const x = ttAll().find(y => y.id === id); if (!x || !/^https:\/\//.test(x.link || '')) return;
   window.open(x.link, '_blank', 'noopener');
-  if (isStudent()) { try { await F.setDoc(sdoc('joins', `${id}_${d}_${uid()}`), { ttId: id, courseId: x.courseId, date: d, studentId: uid(), studentName: me.name || '', at: F.serverTimestamp() }); } catch (e) { console.warn(e); } }
+  if (isStudent()) {
+    const ref = sdoc('joins', `${id}_${d}_${uid()}`);
+    // the first join time is kept (on time or late); joining again only moves 'at'
+    try { await F.updateDoc(ref, { at: F.serverTimestamp() }); }
+    catch (e) { try { await F.setDoc(ref, { ttId: id, courseId: x.courseId, date: d, studentId: uid(), studentName: me.name || '', at: F.serverTimestamp(), first: F.serverTimestamp() }); } catch (e2) { console.warn(e2); } }
+  }
 }
 function weekDates() { const b = new Date(); b.setHours(12, 0, 0, 0); b.setDate(b.getDate() + ttWeek * 7); return DAY_KEYS.map(i => { const d = new Date(b); d.setDate(b.getDate() + i); return ymd(d); }); }
 function timetablePage() {
@@ -3315,8 +3322,9 @@ function timetablePage() {
     return `<div class="panel ttday"><h3>${d === now ? L('Today', 'اليوم', 'Aujourd’hui') + ' · ' : ''}${esc(new Date(d + 'T12:00:00').toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
       ${sl.map(x => { const st = slotState(x, d), c = ttCourse(x); return `<div class="ttslot"><span class="tttime" style="border-color:${courseColor(c.id ? c : { id: x.courseId })}">${fmtTime(x.start)}<small>${Number(x.minutes) || 45} ${L('min', 'د', 'min')}</small></span>
         <div class="ttbody"><b>${x.mode === 'room' ? '🏫' : '🎥'} ${esc(ttTitle(x))}</b><div class="hint">${esc(x.grade)} ${esc(x.class)} · ${esc(x.teacherName || '')}${x.mode === 'room' && x.room ? ' · ' + esc(x.room) : ''}${x.repeat === 'once' ? '' : ' · ' + L('every week', 'كل أسبوع', 'chaque semaine')}</div></div>
-        <div class="row">${joinButton(x, d, st)}${slotRecording(x, d, st)}${canTeach() ? `${x.mode !== 'room' ? `<button class="tablebtn secondary" onclick="whoJoined('${esc(x.id)}','${d}')">${L('Who joined', 'من حضر', 'Présents')}</button>` : ''}<button class="tablebtn secondary" onclick="scheduleClass('${esc(x.id)}')">${t('edit')}</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('');
-  return head + liveBanner() + nav + (days || `<div class="panel empty">${canTeach() ? L('No classes scheduled yet. Tap “Schedule a class” to add your first one.', 'لا توجد حصص مجدولة بعد. اضغطي «جدولة حصة» لإضافة أول حصة.', 'Aucun cours planifié. Touchez « Planifier un cours ».') : L('No classes scheduled for these days.', 'لا توجد حصص في هذه الأيام.', 'Aucun cours ces jours-ci.')}</div>`)
+        <div class="row">${joinButton(x, d, st)}${slotRecording(x, d, st)}${canTeach() ? `${x.mode !== 'room' ? `<button class="tablebtn secondary" onclick="whoJoined('${esc(x.id)}','${d}')">${L('Who joined', 'من حضر', 'Présents')}</button>` : ''}${st === 'over' || st === 'live' ? `<button class="tablebtn secondary" onclick="openParticipation('${esc(x.id)}','${d}')">🙋 ${L('Participation', 'المشاركة', 'Participation')}</button>` : ''}<button class="tablebtn secondary" onclick="scheduleClass('${esc(x.id)}')">${t('edit')}</button>` : ''}</div></div>`; }).join('')}</div>`; }).join('');
+  const partNote = isStudent() || isParent() ? `<p class="hint">🙋 ${L('In live classes your teacher notes joining on time, camera, taking part and following the class rules, and gives a participation score. You see the final score only.', 'في الحصص المباشرة يسجّل المعلم الدخول في الموعد والكاميرا والمشاركة واتباع قواعد الحصة، ويضع درجة مشاركة. ترى الدرجة النهائية فقط.', 'En direct, l’enseignant note ponctualité, caméra, participation et règles, et donne une note. Vous ne voyez que la note finale.')}</p>` : '';
+  return head + liveBanner() + partNote + nav + (days || `<div class="panel empty">${canTeach() ? L('No classes scheduled yet. Tap “Schedule a class” to add your first one.', 'لا توجد حصص مجدولة بعد. اضغطي «جدولة حصة» لإضافة أول حصة.', 'Aucun cours planifié. Touchez « Planifier un cours ».') : L('No classes scheduled for these days.', 'لا توجد حصص في هذه الأيام.', 'Aucun cours ces jours-ci.')}</div>`)
     + `<p class="hint">${L('Reminders: “Add to my phone calendar” puts every class in your phone’s calendar with an alert 10 minutes before. “Turn on reminders” also alerts you while Pathways LMS is open.', 'التنبيهات: «إضافة إلى تقويم هاتفي» تضع كل حصة في تقويم الهاتف مع تنبيه قبلها بـ١٠ دقائق. و«تفعيل التنبيهات» ينبّهك أيضاً أثناء فتح Pathways LMS.', 'Rappels : « Ajouter à mon agenda » place chaque cours dans l’agenda du téléphone avec une alerte 10 min avant. « Activer les rappels » vous alerte aussi quand Pathways LMS est ouvert.')}</p>`;
 }
 function setTtWeek(w) { ttWeek = w; render(); }
@@ -3382,7 +3390,7 @@ async function whoJoined(id, d) {
   liveAtt = { x, d, inn: [...inn] };
   modal(`<h2>${L('Who joined', 'من حضر', 'Présents')}: ${esc(ttTitle(x))}</h2><p class="hint">${fmtDate(d)} · ${fmtTime(x.start)} · ${js.length}/${roster.length || '—'}</p>
   <div class="scroll" style="max-height:50vh">${roster.map(s => `<div class="row space item"><span>${esc(s.name)}</span>${inn.has(s.id) ? `<span class="pill">✓ ${L('Joined', 'دخل', 'Présent')}</span>` : `<span class="pill gold">${L('Not yet', 'لم يدخل', 'Pas encore')}</span>`}</div>`).join('') || js.map(j => `<div class="item">✓ ${esc(j.studentName)}</div>`).join('') || '<p class="hint">—</p>'}</div>
-  ${roster.length ? `<div class="row"><button onclick="markJoinedPresent()">✓ ${L('Save as attendance', 'حفظها كحضور', 'Enregistrer comme présences')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div><p class="hint">${L('Students who joined are marked present, the others absent. You can still change any of them on the Attendance page.', 'يُسجَّل من دخل حاضراً والباقون غائبين، ويمكنك تعديل أي منهم في صفحة الحضور.', 'Les élèves présents sont notés présents, les autres absents. Modifiable dans Présences.')}</p>` : ''}`);
+  ${roster.length ? `<div class="row"><button onclick="markJoinedPresent()">✓ ${L('Save as attendance', 'حفظها كحضور', 'Enregistrer comme présences')}</button><button class="secondary" onclick="openParticipation('${esc(x.id)}','${d}')">🙋 ${L('Participation scores', 'درجات المشاركة', 'Notes de participation')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div><p class="hint">${L('Students who joined are marked present, the others absent. You can still change any of them on the Attendance page.', 'يُسجَّل من دخل حاضراً والباقون غائبين، ويمكنك تعديل أي منهم في صفحة الحضور.', 'Les élèves présents sont notés présents, les autres absents. Modifiable dans Présences.')}</p>` : ''}`);
 }
 let liveAtt = null;
 async function markJoinedPresent() {
@@ -3390,6 +3398,255 @@ async function markJoinedPresent() {
   const ok = await guard(async () => { for (const s of rosterFor(x.grade, x.class)) await F.setDoc(sdoc('attendance', `${x.courseId}_${d}_${s.id}`), { courseId: x.courseId, date: d, studentId: s.id, studentName: s.name || '', grade: x.grade, class: x.class, status: inn.includes(s.id) ? 'present' : 'absent', markedBy: uid(), updatedAt: F.serverTimestamp() }); });
   if (ok) notify(t('saved'));
 }
+/* ---------- live class participation: a suggested score per student that the teacher checks and changes ----------
+   Built only from what the app records (who tapped Join, and when) and what the teacher ticks while teaching or while
+   watching the recording: camera, taking part, class rules and focus. No video, face or attention analysis.
+   Staff-only notes: participation/{ttId}_{date}_{studentId}. Final marks students and parents can see:
+   partScores/{same id}. Each quarter's average also goes into the gradebook as one "Live class participation" mark. */
+let PS = null;
+const partId = (ttId, d, s) => `${ttId}_${d}_${s}`;
+const tsVal = v => !v ? 0 : v.toMillis ? v.toMillis() : v.seconds !== undefined ? v.seconds * 1000 : Number(v) || 0;
+function slotFor(ttId, d, rec) {
+  const x = (S.timetable || []).find(y => y.id === ttId);
+  if (x) return x;
+  return rec ? { id: ttId, courseId: rec.courseId, grade: rec.grade, class: rec.class, title: rec.title, start: '', mode: 'online', teacherId: rec.teacherId, teacherName: rec.teacherName } : null;
+}
+const partLvl = () => ({
+  cam: [['on', L('On', 'مفتوحة', 'Allumée')], ['part', L('Part', 'جزئياً', 'En partie')], ['off', L('Off', 'مغلقة', 'Éteinte')]],
+  yn: [['yes', L('Yes', 'نعم', 'Oui')], ['some', L('Partly', 'جزئياً', 'En partie')], ['no', L('No', 'لا', 'Non')]]
+});
+async function openParticipation(ttId, d, recId) {
+  const rec = recId ? S_rec.find(r => r.id === recId) : recFor(ttId, d);
+  const x = slotFor(ttId, d, rec); if (!x) return;
+  const c = S.courses.find(y => y.id === x.courseId);
+  if (!c || !(isAdmin() || teachesCourse(c))) return notify(L('Only this class’s teachers can do this.', 'هذا متاح لمعلمي هذا الفصل فقط.', 'Réservé aux enseignants de cette classe.'));
+  modal(`<h2>🙋 ${L('Participation', 'المشاركة', 'Participation')}</h2><p class="hint">${t('loading')}</p>`);
+  let js = [], ex = [], at = [];
+  try {
+    [js, ex, at] = await Promise.all([
+      x.mode === 'room' ? Promise.resolve([]) : F.getDocs(F.query(scol('joins'), F.where('ttId', '==', ttId), F.where('date', '==', d))).then(list),
+      F.getDocs(F.query(scol('participation'), F.where('ttId', '==', ttId), F.where('date', '==', d))).then(list),
+      F.getDocs(F.query(scol('attendance'), F.where('courseId', '==', x.courseId), F.where('date', '==', d))).then(list)
+    ]);
+  } catch (e) { console.warn(e); closeModal(); return notify(t('loadErr')); }
+  const roster = rosterFor(x.grade, x.class), rows = {};
+  const camReq = ex.length ? ex[0].camReq !== false : x.mode !== 'room';
+  for (const s of roster) {
+    const j = js.find(y => y.studentId === s.id), e = ex.find(y => y.studentId === s.id), a = at.find(y => y.studentId === s.id);
+    const joinedAt = j ? tsVal(j.first || j.at) : 0;
+    const autoJoin = x.mode === 'room' ? !!a && (a.status === 'present' || a.status === 'late') : !!j;
+    const lateAuto = x.mode === 'room' ? (a && a.status === 'late' ? PT.LATE_AFTER_MIN + 1 : 0) : (joinedAt && x.start ? PT.lateMinutes(joinedAt, d, x.start) : null);
+    rows[s.id] = e ? { name: s.name, status: e.status, joinedAt, lateMin: e.lateMin ?? lateAuto, cam: e.cam || '', part: e.part || 0, rules: e.rules || '', focus: e.focus || '', score: e.score ?? null, edited: e.score !== e.suggested, note: e.note || '', sent: e.sent === true, auto: autoJoin }
+      : { name: s.name, status: autoJoin ? 'joined' : (a && a.status === 'excused' ? 'excused' : 'absent'), joinedAt, lateMin: lateAuto, cam: 'on', part: 0, rules: 'yes', focus: 'yes', score: null, edited: false, note: '', sent: false, auto: autoJoin };
+  }
+  PS = { x, d, c, rows, camReq, rec, sent: ex.some(e => e.sent), owner: isAdmin() || teachesCourse(c, true) };
+  for (const id of Object.keys(rows)) partSuggest(id);
+  drawParticipation();
+}
+function partSuggest(id) {
+  const r = PS.rows[id]; if (!r) return;
+  const sg = PT.suggestScore({ joined: r.status === 'joined', lateMin: r.lateMin, cam: r.cam, part: r.part, rules: r.rules, focus: r.focus }, { camReq: PS.camReq });
+  r.suggested = sg.score;
+  if (!r.edited || r.score === null || r.status !== 'joined') r.score = sg.score;
+}
+function partRow(id) {
+  const r = PS.rows[id], lv = partLvl(), on = r.status === 'joined';
+  const seg = (field, opts) => `<span class="pseg" role="group">${opts.map(([v, l]) => `<button type="button" class="secondary${r[field] === v ? ' on' : ''}" aria-pressed="${r[field] === v}" onclick="partSet('${esc(id)}','${field}','${v}')">${esc(l)}</button>`).join('')}</span>`;
+  const when = r.joinedAt ? new Date(r.joinedAt).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }) : '';
+  const late = Number(r.lateMin) || 0;
+  const joinTxt = PS.x.mode === 'room' ? (r.auto ? L('Present (attendance)', 'حاضر (الحضور)', 'Présent (appel)') : L('Not marked present', 'غير مسجّل حاضراً', 'Pas noté présent'))
+    : r.auto ? `${L('Joined', 'دخل', 'Entré')} ${esc(when)}${late > PT.LATE_AFTER_MIN ? ` · <b>${late} ${L('min late', 'دقيقة تأخير', 'min de retard')}</b>` : ` · ${L('on time', 'في الموعد', 'à l’heure')}`}` : L('Did not tap Join', 'لم يضغط «دخول»', 'N’a pas rejoint');
+  return `<div class="prow ${on ? '' : 'off'}" id="pr_${esc(id)}"><div class="row space"><b>${esc(r.name)}</b><span class="hint">${joinTxt}</span></div>
+    <div class="row pline"><span class="plabel">${L('In class', 'في الحصة', 'En classe')}</span><span class="pseg">${[['joined', L('Joined', 'حضر', 'Présent')], ['absent', L('Absent', 'غائب', 'Absent')], ['excused', L('Excused', 'بعذر', 'Excusé')]].map(([v, l]) => `<button type="button" class="secondary${r.status === v ? ' on' : ''}" aria-pressed="${r.status === v}" onclick="partSet('${esc(id)}','status','${v}')">${esc(l)}</button>`).join('')}</span>
+      ${on && late > 0 ? `<label class="hint pinline">${L('Minutes late', 'دقائق التأخير', 'Minutes de retard')} <input type="number" min="0" max="240" value="${late}" style="width:70px" onchange="partSet('${esc(id)}','lateMin',this.value)"></label>` : ''}</div>
+    ${on ? `${PS.camReq ? `<div class="row pline"><span class="plabel">📷 ${L('Camera', 'الكاميرا', 'Caméra')}</span>${seg('cam', lv.cam)}</div>` : ''}
+    <div class="row pline"><span class="plabel">🙋 ${L('Took part', 'شارك', 'A participé')}</span><span class="pcount"><button type="button" class="secondary" aria-label="${esc(L('One less', 'أقل بواحد', 'Un de moins'))}" onclick="partSet('${esc(id)}','part',${Math.max(0, (r.part || 0) - 1)})">−</button><b>${r.part >= 3 ? '3+' : r.part || 0}</b><button type="button" class="secondary" aria-label="${esc(L('One more', 'أكثر بواحد', 'Un de plus'))}" onclick="partSet('${esc(id)}','part',${Math.min(3, (r.part || 0) + 1)})">＋</button></span><span class="hint">${L('answered, asked, spoke or wrote in the chat', 'أجاب أو سأل أو تحدّث أو كتب في المحادثة', 'a répondu, demandé, parlé ou écrit')}</span></div>
+    <div class="row pline"><span class="plabel">📏 ${L('Class rules', 'قواعد الحصة', 'Règles')}</span>${seg('rules', lv.yn)}</div>
+    <div class="row pline"><span class="plabel">🎯 ${L('Focused', 'التركيز', 'Concentré')}</span>${seg('focus', lv.yn)}</div>
+    <div class="row pline pscore"><span class="plabel">${L('Score', 'الدرجة', 'Note')}</span><span class="hint">${L('Suggested', 'المقترحة', 'Suggérée')} <b>${r.suggested}</b>/10</span>
+      <input type="number" min="0" max="10" step="0.5" value="${r.score ?? ''}" aria-label="${esc(L('Score out of 10', 'الدرجة من ١٠', 'Note sur 10'))}" style="width:80px" onchange="partSet('${esc(id)}','score',this.value)"> /10
+      ${r.edited && r.score !== r.suggested ? `<button type="button" class="tablebtn secondary" onclick="partSet('${esc(id)}','score','')">↺ ${L('Use suggested', 'استخدام المقترحة', 'Reprendre la suggestion')}</button>` : ''}</div>
+    <input class="pnote" maxlength="200" value="${esc(r.note)}" placeholder="${esc(L('Private note for staff (optional)', 'ملاحظة خاصة بالطاقم (اختياري)', 'Note privée pour le personnel (facultatif)'))}" onchange="partSet('${esc(id)}','note',this.value)">`
+    : `<p class="hint">${r.status === 'excused' ? L('No participation score. Excused in attendance.', 'بلا درجة مشاركة، معذور في الحضور.', 'Pas de note, excusé.') : L('No participation score. The absence counts in attendance only.', 'بلا درجة مشاركة، ويُحتسب الغياب في الحضور فقط.', 'Pas de note. L’absence compte seulement dans l’appel.')}</p>`}</div>`;
+}
+function drawParticipation() {
+  const { x, d, rec } = PS, ids = Object.keys(PS.rows);
+  const did = rec ? driveId(rec.link) : '';
+  const scored = ids.filter(i => PS.rows[i].status === 'joined');
+  const avg = scored.length ? Math.round(scored.reduce((n, i) => n + (Number(PS.rows[i].score) || 0), 0) / scored.length * 10) / 10 : null;
+  modal(`<h2>🙋 ${L('Participation', 'المشاركة', 'Participation')}: ${esc(ttTitle(x))}</h2>
+  <p class="hint">${fmtDate(d)}${x.start ? ' · ' + fmtTime(x.start) : ''} · ${esc(x.grade)} ${esc(x.class)} · ${scored.length}/${ids.length} ${L('in class', 'حضروا', 'présents')}${avg !== null ? ` · ${L('class average', 'متوسط الفصل', 'moyenne')} ${avg}/10` : ''}</p>
+  ${rec ? (did ? `<details class="pvid" open><summary>🎥 ${L('Watch the recording while you mark', 'شاهدي التسجيل أثناء التقييم', 'Regarder l’enregistrement')}</summary><div class="vidwrap"><iframe src="https://drive.google.com/file/d/${did}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div></details>` : `<p><a class="dlbtn" href="${esc(rec.link)}" target="_blank" rel="noopener">🎥 ${L('Open the recording', 'افتحي التسجيل', 'Ouvrir l’enregistrement')}</a></p>`) : ''}
+  <div class="notice" style="margin:8px 0">${L('Each score is a suggestion from joining on time, camera, taking part, class rules and focus. Change anything you like: your score is the one that counts. Students and parents see only the final score.', 'كل درجة اقتراح مبني على الدخول في الموعد والكاميرا والمشاركة وقواعد الحصة والتركيز. غيّري ما تشائين، فدرجتك هي التي تُحتسب. يرى الطلاب والأهل الدرجة النهائية فقط.', 'Chaque note est une suggestion. Changez ce que vous voulez : votre note compte. Élèves et parents ne voient que la note finale.')}</div>
+  <label class="checkline"><input type="checkbox" ${PS.camReq ? 'checked' : ''} onchange="partCam(this.checked)"> 📷 ${L('Cameras are expected in this class', 'الكاميرا مطلوبة في هذه الحصة', 'Caméra attendue dans ce cours')}</label>
+  <div class="scroll" style="max-height:58vh">${ids.map(partRow).join('') || `<p class="hint">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</p>`}</div>
+  ${ids.length ? `<div class="row" style="margin-top:10px">${PS.owner ? `<button onclick="saveParticipation(true)">✓ ${PS.sent ? L('Send updated scores', 'إرسال الدرجات المحدّثة', 'Envoyer les notes à jour') : L('Send scores', 'إرسال الدرجات', 'Envoyer les notes')}</button>` : ''}<button class="secondary" onclick="saveParticipation(false)">${L('Save for later', 'حفظ لوقت لاحق', 'Enregistrer pour plus tard')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>
+  <p class="hint">${PS.owner ? L('Send scores puts them in the gradebook as this quarter’s live class participation, the average of every class you sent. You can come back and change them.', '«إرسال الدرجات» يضعها في سجل الدرجات كمشاركة الحصص المباشرة لهذا الربع، وهي متوسط كل الحصص التي أرسلتِها. ويمكنك العودة وتعديلها.', 'Envoyer les met dans le carnet de notes comme participation du trimestre (moyenne des cours envoyés).') : L('As a covering substitute you can save the ticks. The class teacher sends the scores.', 'بصفتك معلمة بديلة للتغطية يمكنك حفظ الاختيارات، وترسل المعلمة الأساسية الدرجات.', 'En remplacement, vous enregistrez ; l’enseignant envoie les notes.')}</p>` : ''}`);
+}
+function partSet(id, field, v) {
+  const r = PS && PS.rows[id]; if (!r) return;
+  if (field === 'part') r.part = Math.max(0, Math.min(3, Number(v) || 0));
+  else if (field === 'lateMin') r.lateMin = Math.max(0, Math.min(240, Math.round(Number(v) || 0)));
+  else if (field === 'score') { if (v === '' || v === null) { r.edited = false; } else { r.score = PT.roundHalf(Math.max(0, Math.min(10, Number(v) || 0))); r.edited = true; } }
+  else if (field === 'note') { r.note = String(v || '').slice(0, 200); return; }
+  else if (field === 'status') { r.status = v; if (v === 'joined' && r.lateMin === null) r.lateMin = 0; }
+  else r[field] = v;
+  partSuggest(id);
+  const el = document.getElementById('pr_' + id); if (el) el.outerHTML = partRow(id);
+}
+function partCam(on) { PS.camReq = !!on; Object.keys(PS.rows).forEach(partSuggest); drawParticipation(); }
+async function saveParticipation(send) {
+  if (!PS) return; const { x, d, c } = PS; if (send && !PS.owner) return;
+  const by = uid(), ids = Object.keys(PS.rows), wasSent = new Set(ids.filter(i => PS.rows[i].sent));
+  const ok = await guard(async () => {
+    for (const id of ids) {
+      const r = PS.rows[id], on = r.status === 'joined';
+      await F.setDoc(sdoc('participation', partId(x.id, d, id)), { ttId: x.id, courseId: c.id, date: d, studentId: id, studentName: String(r.name || '').slice(0, 100), grade: c.grade, class: c.class,
+        status: r.status, lateMin: on ? Number(r.lateMin) || 0 : 0, cam: on && PS.camReq ? r.cam : '', part: on ? r.part || 0 : 0, rules: on ? r.rules : '', focus: on ? r.focus : '', camReq: PS.camReq,
+        suggested: on ? r.suggested : null, score: on ? r.score : null, note: r.note || '', sent: send || r.sent, by, at: F.serverTimestamp() });
+      if (send && on && r.score !== null) await F.setDoc(sdoc('partScores', partId(x.id, d, id)), { ttId: x.id, courseId: c.id, date: d, studentId: id, grade: c.grade, class: c.class, score: r.score, max: PT.PART_POINTS, pct: Math.round(r.score / PT.PART_POINTS * 1000) / 10, by, at: F.serverTimestamp() });
+      else if (send && wasSent.has(id)) await F.deleteDoc(sdoc('partScores', partId(x.id, d, id)));
+      if (send) r.sent = true;
+    }
+    if (send) await partToGradebook(c, d, ids);
+  });
+  if (!ok) return;
+  if (send) PS.sent = true;
+  rollCache = {};
+  closeModal(); notify(send ? L('Scores sent. Students and parents now see the final score for this class.', 'أُرسلت الدرجات. يرى الطلاب والأهل الآن الدرجة النهائية لهذه الحصة.', 'Notes envoyées. Élèves et parents voient la note finale.') : t('saved'));
+  if (send) logAct('participation', `${c.title} · ${d}`);
+}
+// The quarter's average for each student becomes one mark in the gradebook (category: participation, out of 100).
+async function partToGradebook(c, d, ids) {
+  const n = PT.quarterOf(school && school.calendar, d); if (!n) return;
+  const q = (PT.cleanCalendar(school && school.calendar) || PT.defaultCalendar(d)).q[n - 1];
+  const aid = `live-${c.id}-${q.from}-q${n}`.replace(/[^A-Za-z0-9_-]/g, '');
+  const ar = sdoc('assignments', aid);
+  const cur = await F.getDoc(ar);
+  if (!cur.exists()) await F.setDoc(ar, { courseId: c.id, grade: c.grade, class: c.class, type: 'task', category: 'participation', live: true, period: 'q' + n, title: L(`🎥 Live class participation · Quarter ${n}`, `🎥 المشاركة في الحصص المباشرة · الربع ${n}`, `🎥 Participation en direct · Trimestre ${n}`).slice(0, 160),
+    unit: '', instructions: L('Your teacher gives this mark from your live classes this quarter: joining on time, camera, taking part, following the class rules and focus. It is the average of the classes so far.', 'يضع معلمك هذه الدرجة من حصصك المباشرة في هذا الربع: الدخول في الموعد والكاميرا والمشاركة واتباع قواعد الحصة والتركيز، وهي متوسط الحصص حتى الآن.', 'Note donnée par votre enseignant à partir des cours en direct du trimestre.'),
+    due: q.to, dueKey: dueKeyOf(q.to), points: 100, published: true, skill: '', rubric: [], versions: { support: '', extension: '' }, questions: [], createdBy: uid(), createdAt: F.serverTimestamp(), updatedBy: uid(), updatedAt: F.serverTimestamp() });
+  for (const sidv of ids) {
+    const r = PS.rows[sidv];
+    const agg = await F.getAggregateFromServer(F.query(scol('partScores'), F.where('courseId', '==', c.id), F.where('studentId', '==', sidv), F.where('date', '>=', q.from), F.where('date', '<=', q.to)), { n: F.count(), avg: F.average('pct') });
+    const { n: cnt, avg } = agg.data();
+    const base = { assignmentId: aid, courseId: c.id, studentId: sidv, studentName: String(r.name || '').slice(0, 120), grade: c.grade, class: c.class, dueKey: dueKeyOf(q.to), text: '', link: '', feedback: '', markedBy: uid(), markedAt: F.serverTimestamp() };
+    const mark = cnt ? { status: 'marked', score: Math.round(Math.min(100, avg) * 10) / 10 } : { status: 'excused', score: null };
+    const sref = sdoc('submissions', `${aid}_${sidv}`);
+    try { await F.updateDoc(sref, { ...mark, feedback: '', markedBy: uid(), markedAt: F.serverTimestamp() }); }
+    catch (e) { await F.setDoc(sref, { ...base, ...mark }); }
+  }
+}
+
+/* ---------- attendance and participation, week by week, by quarter, mid-term and final ---------- */
+let rollCache = {}, rollBusy = {};
+const ROLL_TTL = 30 * 6e4;
+const partOn = () => !!(F.getAggregateFromServer);
+// Three small counting queries per period (each costs about one read on the free plan).
+async function rollPeriod(base, p) {
+  const att = [F.where('date', '>=', p.from), F.where('date', '<=', p.to)];
+  const [all, pres, ps] = await Promise.all([
+    F.getCountFromServer(F.query(scol('attendance'), ...base, ...att)),
+    F.getCountFromServer(F.query(scol('attendance'), ...base, F.where('status', 'in', ['present', 'late']), ...att)),
+    F.getAggregateFromServer(F.query(scol('partScores'), ...base, ...att), { n: F.count(), avg: F.average('pct') })
+  ]);
+  const pd = ps.data();
+  return { ...p, total: all.data().count, present: pres.data().count, pn: pd.n, pavg: pd.n ? pd.avg : null };
+}
+function rollPeriodsFor() { return PT.periods(school && school.calendar, today()); }
+async function loadRoll(key, base, wide) {
+  const c = rollCache[key]; if ((c && Date.now() - c.at < ROLL_TTL) || rollBusy[key]) return;
+  rollBusy[key] = true;
+  try {
+    const P = rollPeriodsFor(), weeks = wide ? PT.lastWeeks(today(), 6) : [];
+    const want = wide ? [...weeks, ...P.quarters.filter(q => q.started), P.mid, P.final] : [P.week];
+    const got = await Promise.all(want.map(p => rollPeriod(base, p)));
+    const byKey = k => got.find(g => g.key === k);
+    rollCache[key] = { at: Date.now(), weeks: wide ? got.slice(0, weeks.length) : [], quarters: wide ? P.quarters.map(q => byKey(q.key) || { ...q, total: 0, present: 0, pn: 0, pavg: null }) : [], mid: byKey('mid'), final: byKey('final'), week: wide ? got[weeks.length - 1] : got[0], current: P.current };
+  } catch (e) { console.warn('roll-up', e); rollCache[key] = { at: Date.now(), error: true }; }
+  rollBusy[key] = false; softRender();
+}
+const toneCls = p => { const v = PT.tone(p); return v === null ? 'pt-none' : 'pt-' + v; };
+function ring(p, big) {
+  const v = p === null ? 0 : p;
+  return `<span class="pring ${toneCls(p)}${big ? ' big' : ''}" style="--p:${v}" role="img" aria-label="${p === null ? '—' : v + '%'}"><b>${p === null ? '—' : v + '%'}</b></span>`;
+}
+function rollTile(label, x, sub) {
+  if (!x) return '';
+  const ap = PT.pctOf(x.present, x.total), pp = x.pavg === null ? null : Math.round(x.pavg);
+  return `<div class="ptile"><div class="hint ptlabel">${label}</div>${ring(ap, true)}<div class="ptcount">${x.total ? `${x.present}/${x.total} ${L('classes', 'حصة', 'cours')}` : L('No classes yet', 'لا حصص بعد', 'Aucun cours')}</div>
+    <div class="ptpart ${toneCls(pp)}">🙋 ${pp === null ? '—' : (Math.round(x.pavg / 10 * 10) / 10) + '/10'}<span class="hint"> · ${x.pn} ${L('live', 'مباشرة', 'en direct')}</span></div>${sub ? `<div class="hint">${sub}</div>` : ''}</div>`;
+}
+const qName = n => L(`Quarter ${n}`, `الربع ${n}`, `Trimestre ${n}`);
+const soFar = x => x && !x.done ? L('so far', 'حتى الآن', 'jusqu’ici') : '';
+// One student's roll-up across all their courses (students, parents, staff).
+function rollPanel(studentId, name) {
+  if (!partOn()) return '';
+  const key = 's:' + studentId, r = rollCache[key];
+  if (!r) loadRoll(key, [F.where('studentId', '==', studentId)], true);
+  const head = `<h2>📊 ${L('Attendance and taking part', 'الحضور والمشاركة', 'Présence et participation')}${name ? ` · <span class="hint">${esc(name)}</span>` : ''}</h2>`;
+  if (!r) return `<div class="panel proll">${head}<p class="hint">${t('loading')}</p></div>`;
+  if (r.error) return `<div class="panel proll">${head}<p class="hint">${t('loadErr')}</p></div>`;
+  const streak = PT.fullWeeks(r.weeks);
+  const strip = r.weeks.map(w => { const p = PT.pctOf(w.present, w.total), pp = w.pavg === null ? null : Math.round(w.pavg);
+    return `<div class="pweek" title="${esc(fmtDate(w.from))}: ${p === null ? '—' : p + '%'}${pp === null ? '' : ' · 🙋 ' + pp + '%'}"><div class="pwbar"><i class="${toneCls(p)}" style="height:${p === null ? 4 : Math.max(6, p)}%"></i>${pp === null ? '' : `<em class="${toneCls(pp)}" style="bottom:${Math.max(4, pp)}%"></em>`}</div><span class="hint">${esc(new Date(w.from + 'T12:00:00').toLocaleDateString(lang === 'ar' ? 'ar-EG' : lang, { day: 'numeric', month: 'short' }))}</span></div>`; }).join('');
+  const cur = r.current ? r.quarters.find(q => q.key === r.current.key) : null;
+  const done = r.quarters.filter(q => q.done && q.total);
+  return `<div class="panel proll">${head}
+    <div class="ptiles">${rollTile(L('This week', 'هذا الأسبوع', 'Cette semaine'), r.week)}${cur ? rollTile(qName(cur.n), cur, soFar(cur)) : ''}${rollTile(L('Mid-term', 'منتصف العام', 'Mi-parcours'), r.mid, soFar(r.mid))}${rollTile(L('Final', 'نهاية العام', 'Final'), r.final, soFar(r.final))}</div>
+    <h3 style="margin-top:14px">${L('Week by week', 'أسبوعاً بأسبوع', 'Semaine par semaine')}</h3><div class="pweeks">${strip}</div>
+    <p class="hint">▮ ${L('attendance', 'الحضور', 'présence')} · ● ${L('taking part in live classes', 'المشاركة في الحصص المباشرة', 'participation en direct')}${streak >= 2 ? ` · 🔥 <b>${streak} ${L('weeks in a row with full attendance', 'أسابيع متتالية بحضور كامل', 'semaines de suite à 100 %')}</b>` : ''}</p>
+    ${done.length ? `<div class="chips">${done.map(q => `<span class="chip ${toneCls(PT.pctOf(q.present, q.total))}">${qName(q.n)}: ${PT.pctOf(q.present, q.total)}%${q.pavg === null ? '' : ' · 🙋 ' + Math.round(q.pavg / 10 * 10) / 10 + '/10'}</span>`).join('')}</div>` : ''}
+    <p class="hint">${L('Teachers note attendance in every class. In live classes they also note joining on time, camera, taking part, following the class rules and focus, and give a participation score. You see the final score only. Pathways does not analyse video or faces.', 'يسجّل المعلمون الحضور في كل حصة، وفي الحصص المباشرة يسجّلون أيضاً الدخول في الموعد والكاميرا والمشاركة واتباع قواعد الحصة والتركيز، ويضعون درجة مشاركة. ترى الدرجة النهائية فقط. لا يحلّل Pathways الفيديو أو الوجوه.', 'Les enseignants notent la présence ; en direct aussi la ponctualité, la caméra, la participation, les règles et la concentration. Vous ne voyez que la note finale. Pathways n’analyse ni vidéo ni visages.')}</p></div>`;
+}
+// Staff: one class in one course, one period at a time (Attendance page).
+let rollPick = 'week', rollShow = false;
+function classRollPanel(c) {
+  if (!partOn() || !c) return '';
+  const P = rollPeriodsFor(), opts = [['week', L('This week', 'هذا الأسبوع', 'Cette semaine')], ...P.quarters.filter(q => q.started).map(q => [q.key, qName(q.n)]), ['mid', L('Mid-term', 'منتصف العام', 'Mi-parcours')], ['final', L('Final', 'نهاية العام', 'Final')]];
+  if (!opts.find(o => o[0] === rollPick)) rollPick = 'week';
+  const p = rollPick === 'week' ? P.week : rollPick === 'mid' ? P.mid : rollPick === 'final' ? P.final : P.quarters.find(q => q.key === rollPick);
+  const head = `<div class="row space"><h2 style="margin:0">📊 ${L('Attendance and taking part', 'الحضور والمشاركة', 'Présence et participation')}</h2><div class="tabs" style="margin:0">${opts.map(([k, l]) => `<button class="${rollPick === k ? 'active' : ''}" onclick="setRoll('${k}')">${esc(l)}</button>`).join('')}</div></div>
+    <p class="hint">${fmtDate(p.from)} – ${fmtDate(p.to)}${soFar(p) ? ' · ' + soFar(p) : ''}${P.custom ? '' : ' · ' + L('Quarters: Sept to June until the school sets its own dates in School settings.', 'الأرباع: من سبتمبر إلى يونيو حتى تضع المدرسة مواعيدها في إعدادات المدرسة.', 'Trimestres de septembre à juin tant que l’école n’a pas fixé ses dates.')}</p>`;
+  if (!rollShow) return `<div class="panel proll" style="margin-top:14px">${head}<button class="secondary" onclick="showRoll()">${L('Show the class summary', 'عرض ملخّص الفصل', 'Afficher le résumé')}</button></div>`;
+  const roster = rosterFor(c.grade, c.class);
+  const rows = roster.map(s => { const key = `c:${c.id}:${s.id}:${p.key}:${p.from}`, r = rollCache[key];
+    if (!r && !rollBusy[key]) rollOne(key, [F.where('courseId', '==', c.id), F.where('studentId', '==', s.id)], p);
+    if (!r) return `<tr><td>${esc(s.name)}</td><td colspan="2" class="hint">${t('loading')}</td></tr>`;
+    if (r.error) return `<tr><td>${esc(s.name)}</td><td colspan="2" class="hint">${t('loadErr')}</td></tr>`;
+    const ap = PT.pctOf(r.present, r.total), pp = r.pavg === null ? null : Math.round(r.pavg);
+    return `<tr><td><b>${esc(s.name)}</b></td><td><span class="row" style="gap:8px">${ring(ap)}<span>${r.total ? `${r.present}/${r.total}` : '—'}</span></span></td><td><span class="ptpart ${toneCls(pp)}">🙋 ${pp === null ? '—' : Math.round(r.pavg / 10 * 10) / 10 + '/10'}</span> <span class="hint">${r.pn || 0} ${L('live', 'مباشرة', 'en direct')}</span></td></tr>`; }).join('');
+  return `<div class="panel proll" style="margin-top:14px">${head}<div class="scroll"><table><thead><tr><th>${t('name')}</th><th>${navLabel('attendance')}</th><th>${L('Taking part (live classes)', 'المشاركة (الحصص المباشرة)', 'Participation (en direct)')}</th></tr></thead><tbody>${rows || `<tr><td colspan="3" class="empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</td></tr>`}</tbody></table></div></div>`;
+}
+async function rollOne(key, base, p) {
+  rollBusy[key] = true;
+  try { rollCache[key] = { at: Date.now(), ...(await rollPeriod(base, p)) }; } catch (e) { console.warn(e); rollCache[key] = { at: Date.now(), error: true }; }
+  rollBusy[key] = false; softRender();
+}
+function setRoll(k) { rollPick = k; render(); }
+function showRoll() { rollShow = true; render(); }
+
+/* ---------- the school's quarters (School settings) ---------- */
+function calendarPanel() {
+  const own = PT.cleanCalendar(school && school.calendar), q = (own || PT.defaultCalendar(today())).q;
+  return `<div class="panel"><h2>🗓 ${L('School year: quarters', 'العام الدراسي: الأرباع', 'Année scolaire : trimestres')}</h2>
+  <p class="hint">${L('Attendance and participation add up by week, by quarter, at mid-term (quarters 1 and 2) and at the end of the year (all four). Set your own dates; until then Pathways uses September to June.', 'يُجمع الحضور والمشاركة أسبوعياً وفي كل ربع وفي منتصف العام (الربعان ١ و٢) وفي نهاية العام (الأرباع الأربعة). ضعي مواعيد مدرستك، وحتى ذلك يستخدم Pathways الفترة من سبتمبر إلى يونيو.', 'La présence et la participation s’additionnent par semaine, trimestre, mi-parcours (T1 et T2) et fin d’année. Fixez vos dates ; sinon septembre à juin.')}</p>
+  ${q.map((x, i) => `<div class="formgrid">${formInput(qName(i + 1) + ' · ' + L('from', 'من', 'du'), 'calF' + i, x.from, 'date')}${formInput(L('to', 'إلى', 'au'), 'calT' + i, x.to, 'date')}</div>`).join('')}
+  <button onclick="saveCalendar()">${t('save')}</button>${own ? '' : ` <span class="hint">${L('Not saved yet: these are the default dates.', 'لم تُحفظ بعد: هذه المواعيد الافتراضية.', 'Pas encore enregistré : dates par défaut.')}</span>`}</div>`;
+}
+async function saveCalendar() {
+  const cal = PT.cleanCalendar({ q: [0, 1, 2, 3].map(i => ({ from: val('calF' + i), to: val('calT' + i) })) });
+  if (!cal) return notify(L('Each quarter needs a start and an end, in order, without overlapping.', 'يحتاج كل ربع إلى بداية ونهاية، بالترتيب ومن غير تداخل.', 'Chaque trimestre a un début et une fin, dans l’ordre, sans chevauchement.'));
+  if (await guard(() => F.updateDoc(F.doc(fb.fs, 'schools', sid()), { calendar: cal }))) { school = { ...school, calendar: cal }; rollCache = {}; notify(t('saved')); render(); }
+}
+// Report cards: quick buttons for each quarter, mid-term and final.
+function rcPeriodChips() {
+  const full = PT.cleanCalendar(school && school.calendar) || PT.defaultCalendar(today());
+  const items = [...full.q.map((x, i) => [qName(i + 1), x.from, x.to]), [L('Mid-term', 'منتصف العام', 'Mi-parcours'), full.q[0].from, full.q[1].to], [L('Final', 'نهاية العام', 'Final'), full.q[0].from, full.q[3].to]];
+  return `<div class="chips" style="margin:0 0 10px">${items.map(([n, f, to]) => `<button type="button" class="chip${rcFrom === f && rcTo === (to > today() ? today() : to) ? ' on' : ''}" onclick="rcPick('${esc(n)}','${f}','${to}')">${esc(n)}</button>`).join('')}</div>`;
+}
+function rcPick(n, f, to) { rcTerm = n; rcFrom = f; rcTo = to > today() ? today() : to; rcData = null; render(); loadReportCards(); }
+
 /* Reminders while the app is open (closed-app push needs the paid plan's server). */
 let remindTimer = null; const reminded = new Set();
 async function enableReminders() {
@@ -3475,7 +3732,7 @@ function watchRec(id) {
   const r = S_rec.find(y => y.id === id); if (!r) return; const did = driveId(r.link);
   modal(`<h2>${esc(r.title || '')}</h2><p class="hint">${fmtDate(r.date)} · ${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</p>
   ${did ? `<div class="vidwrap"><iframe src="https://drive.google.com/file/d/${did}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div>` : `<p>${L('This recording opens on the school’s video account.', 'يفتح هذا التسجيل على حساب الفيديو الخاص بالمدرسة.', 'Cet enregistrement s’ouvre sur le compte vidéo de l’école.')}</p><p><a class="dlbtn big" href="${esc(r.link)}" target="_blank" rel="noopener">▶ ${L('Open recording', 'افتح التسجيل', 'Ouvrir')}</a></p>`}
-  <div class="row">${recButtons(r).replace(/<button[^>]*watchRec[^>]*>.*?<\/button>/, '')}<button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
+  <div class="row">${recButtons(r).replace(/<button[^>]*watchRec[^>]*>.*?<\/button>/, '')}${canTeach() && r.ttId ? `<button class="secondary" onclick="openParticipation('${esc(r.ttId)}','${esc(r.date)}','${esc(r.id)}')">🙋 ${L('Score participation from this recording', 'تقييم المشاركة من هذا التسجيل', 'Noter la participation avec cet enregistrement')}</button>` : ''}<button class="secondary" onclick="closeModal()">${L('Close', 'إغلاق', 'Fermer')}</button></div>`);
 }
 function meetGuide() {
   const st = [
@@ -3490,7 +3747,7 @@ function recordingsPage() {
   ensureRecSub();
   const rs = myRecs();
   return (isAdmin() ? meetGuide() : '') + viewTitle(L('Recordings', 'التسجيلات', 'Enregistrements'), canTeach() ? L('Every recorded class. The school’s video account owns the files; teachers, students and parents can watch and download their own classes.', 'كل الحصص المسجّلة. الملفات ملك حساب الفيديو الخاص بالمدرسة، ويمكن للمعلمين والطلاب والأهل مشاهدة وتحميل حصصهم.', 'Tous les cours enregistrés. Les fichiers appartiennent au compte de l’école.') : L('Recorded classes to watch again or download', 'الحصص المسجّلة للمشاهدة أو التحميل', 'Cours enregistrés à revoir ou télécharger'))
-    + (rs.length ? `<div class="panel">${rs.map(r => `<div class="ttslot"><span class="tttime">${esc(new Date(r.date + 'T12:00:00').toLocaleDateString(lang, { day: 'numeric', month: 'short' }))}</span><div class="ttbody"><b>🎥 ${esc(r.title || '')}</b><div class="hint">${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</div></div><div class="row">${recButtons(r)}</div></div>`).join('')}</div>`
+    + (rs.length ? `<div class="panel">${rs.map(r => `<div class="ttslot"><span class="tttime">${esc(new Date(r.date + 'T12:00:00').toLocaleDateString(lang, { day: 'numeric', month: 'short' }))}</span><div class="ttbody"><b>🎥 ${esc(r.title || '')}</b><div class="hint">${esc(r.grade)} ${esc(r.class)} · ${esc(r.teacherName || '')}</div></div><div class="row">${recButtons(r)}${canTeach() && r.ttId ? `<button class="tablebtn secondary" onclick="openParticipation('${esc(r.ttId)}','${esc(r.date)}','${esc(r.id)}')">🙋 ${L('Participation', 'المشاركة', 'Participation')}</button>` : ''}</div></div>`).join('')}</div>`
       : `<div class="panel empty">${canTeach() ? L('No recordings yet. After a live class, open Timetable and tap “＋ Recording” on that class to add its link.', 'لا توجد تسجيلات بعد. بعد الحصة المباشرة افتحي «الجدول» واضغطي «＋ التسجيل» على الحصة لإضافة رابطها.', 'Aucun enregistrement. Après un cours, ouvrez l’emploi du temps et touchez « ＋ Enregistrement ».') : L('No recordings yet.', 'لا توجد تسجيلات بعد.', 'Aucun enregistrement.')}</div>`);
 }
 
@@ -3976,14 +4233,16 @@ async function loadReportCards() {
       F.getDocs(F.query(scol('attendance'), F.where('courseId', 'in', ids), F.where('date', '>=', rcFrom))),
       F.getDocs(F.query(scol('comments'), F.where('term', '==', termSlug(rcTerm)), F.where('courseId', 'in', ids)))
     ]) : [null, null, null, null];
-    rcData = { cs, as: as ? list(as) : [], subs: subs ? list(subs) : [], att: att ? list(att).filter(a => a.date <= rcTo) : [], cm: cm ? list(cm) : [] };
+    const part = {};
+    if (ids.length && partOn()) await Promise.all(rosterFor(rcClass.g, rcClass.c).map(async s => { try { const r = await F.getAggregateFromServer(F.query(scol('partScores'), F.where('studentId', '==', s.id), F.where('date', '>=', rcFrom), F.where('date', '<=', rcTo)), { n: F.count(), avg: F.average('pct') }); part[s.id] = r.data(); } catch (e) { console.warn(e); } }));
+    rcData = { cs, as: as ? list(as) : [], subs: subs ? list(subs) : [], att: att ? list(att).filter(a => a.date <= rcTo) : [], cm: cm ? list(cm) : [], part };
   } catch (e) { console.warn(e); rcData = { error: true }; }
   rcLoading = false; render();
 }
 function reportCardsPage() {
   if (!rcClass) return `<div class="panel empty">—</div>`;
   const ctl = `<div class="panel no-print"><div class="row space"><button class="secondary" onclick="go('gradebook')">← ${navLabel('gradebook')}</button><button onclick="window.print()">🖨 ${L('Print all or save as PDF', 'طباعة الكل أو حفظ PDF', 'Tout imprimer ou PDF')}</button></div>
-    <div class="formgrid">${formInput(L('Term name', 'اسم الفصل الدراسي', 'Nom du trimestre'), 'rcTerm', rcTerm, 'text', 'maxlength="40"')}${formInput(L('From', 'من', 'Du'), 'rcFrom', rcFrom, 'date')}${formInput(L('To', 'إلى', 'Au'), 'rcTo', rcTo, 'date')}</div>
+    ${rcPeriodChips()}<div class="formgrid">${formInput(L('Term name', 'اسم الفصل الدراسي', 'Nom du trimestre'), 'rcTerm', rcTerm, 'text', 'maxlength="40"')}${formInput(L('From', 'من', 'Du'), 'rcFrom', rcFrom, 'date')}${formInput(L('To', 'إلى', 'Au'), 'rcTo', rcTo, 'date')}</div>
     <button class="secondary" onclick="setRcTerm()">↻ ${L('Update', 'تحديث', 'Actualiser')}</button> <span class="hint">${L('Teachers write one short comment per student for their course. Comments save as you leave each box.', 'يكتب كل معلم تعليقاً قصيراً لكل طالب في مقرره، ويُحفظ عند الخروج من الخانة.', 'Chaque enseignant écrit un court commentaire par élève. Enregistré automatiquement.')}</span></div>`;
   if (!rcData) return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), `${esc(rcClass.g)} · ${esc(rcClass.c)}`) + ctl + `<div class="panel empty">${t('loading')}</div>`;
   if (rcData.error) return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), '') + ctl + `<div class="notice">${t('loadErr')}</div>`;
@@ -4000,7 +4259,7 @@ function reportCardsPage() {
     const at = rcData.att.filter(a => a.studentId === s.id), pres = at.filter(a => a.status === 'present' || a.status === 'late').length;
     return `<div class="reportcard"><div class="reporthead"><img src="icons/roots-sprout.svg" width="40" height="40" alt=""><div><h2>${L('Report card', 'الشهادة', 'Bulletin')} · ${esc(rcTerm)}</h2><div><b>${esc(s.name)}</b> · ${esc(s.grade)} ${esc(s.class)} · ${esc(school ? school.name : '')}</div><div class="hint">${fmtDate(rcFrom)} – ${fmtDate(rcTo)}</div></div></div>
       ${uniMode() ? `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Credits', 'الساعات', 'Crédits')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Grade', 'التقدير', 'Lettre')}</th><th>${L('Points', 'النقاط', 'Points')}</th><th>${L('Lecturer comment', 'تعليق المحاضر', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="6">—</td></tr>'}</tbody></table><p class="gpa"><b>${L('Term GPA', 'المعدل الفصلي', 'Moyenne (GPA)')}:</b> ${gpaCr ? (Math.round(gpaPts / gpaCr * 100) / 100).toFixed(2) + ' / 4.00' : '—'} · <b>${L('Credits counted', 'الساعات المحتسبة', 'Crédits comptés')}:</b> ${gpaCr}</p>` : `<table><thead><tr><th>${L('Course', 'المقرر', 'Cours')}</th><th>${L('Mark', 'الدرجة', 'Note')}</th><th>${L('Teacher comment', 'تعليق المعلم', 'Commentaire')}</th></tr></thead><tbody>${rows || '<tr><td colspan="3">—</td></tr>'}</tbody></table>`}
-      <p><b>${navLabel('attendance')}:</b> ${at.length ? `${pct(pres, at.length)}% (${pres}/${at.length})` : '—'}</p>
+      <p><b>${navLabel('attendance')}:</b> ${at.length ? `${pct(pres, at.length)}% (${pres}/${at.length})` : '—'}${(rcData.part || {})[s.id] && rcData.part[s.id].n ? ` · <b>${L('Taking part in live classes', 'المشاركة في الحصص المباشرة', 'Participation en direct')}:</b> ${Math.round(rcData.part[s.id].avg)}% (${rcData.part[s.id].n} ${L('classes', 'حصة', 'cours')})` : ''}</p>
       ${rows.includes(' ✱') ? `<p class="hint">✱ ${L('includes extra marks the school allowed as an exception', 'يشمل درجات إضافية سمحت بها المدرسة استثناءً', 'comprend des points en plus accordés par exception')}</p>` : ''}
       <div class="rcsign"><span>${L('Class teacher', 'معلم الفصل', 'Professeur principal')}: ____________</span><span>${L('Principal', 'مدير المدرسة', 'Direction')}: ____________</span>${uniMode() ? '' : `<span>${L('Parent', 'ولي الأمر', 'Parent')}: ____________</span>`}</div></div>`; }).join('');
   return viewTitle(L('Report cards', 'الشهادات', 'Bulletins'), `${esc(rcClass.g)} · ${esc(rcClass.c)} · ${roster.length} ${L('students', 'طالب', 'élèves')}`) + ctl + (cards || `<div class="panel empty">${L('No approved students in this class yet', 'لا يوجد طلاب معتمدون بعد', 'Aucun élève approuvé')}</div>`);
@@ -4044,6 +4303,7 @@ Object.assign(window, { demoSwitch, demoReset, demoLeave, openPreview,
   setAddr, ssoSignIn, setDigest, addPost, markAnswer, deletePost, recStart, recStop, wordTap, openWordMarking, saveWordMarks, _recTest: b => { recState = { blob: b, url: '', on: false, aid: openAssign }; }, followUpMsg, copyCourse, printCertificate, deletePerson, giveConsent, withdrawConsent, loadConsentList, paperConsent, exportConsents, loadLog, closeSchool, startQuiz, retryQuiz, qbPair, qbItem, openBank, useBank,
   closeAlert, editMaterial, saveMaterial, openImport, readImport, runImport, importSheetQuiz, openAI, fillFromAI,
   addRec, saveRec, deleteRec, watchRec, enterRoom, leaveRoom, editRoom, openShelf, calShift, calToday, calPick, linkCalendar, calLinkUrl, uploadInto, openDbFile, knock, sendKnock, answerKnock, joinAccepted, leaveNote, cancelKnock, doorNotes, saveRoom, deleteRoom,
+  openParticipation, partSet, partCam, saveParticipation, setRoll, showRoll, saveCalendar, rcPick,
   joinLive, setTtWeek, scheduleClass, setTtRepeat, setTtMode, makeRoom, saveClass, deleteClass, whoJoined, markJoinedPresent, enableReminders, openReportCards, setRcTerm, saveRcComment, editRecord, saveRecord, exportRecords,
   closeModal, runAsk, go, setGrade, setClass, cycleLang, refreshNow, cancelEdit, setTab, saveChecks, startEdit, setSearch, saveIssue, deleteIssue,
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, setTheme, saveSchool, saveGrading, weightSum, copyText,

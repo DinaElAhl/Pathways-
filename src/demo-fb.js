@@ -133,6 +133,17 @@ export function onSnapshot(ref, next, err) {
 const tick = () => new Promise(r => setTimeout(r, 0));
 export async function getDoc(ref) { await tick(); load(); const d = store.get(ref.path); return docSnap(ref.path, d === undefined ? undefined : clone(d)); }
 export async function getDocs(q) { await tick(); if (denied(q)) throw perm(); return qSnap(run(q.type === 'query' ? q : query(q))); }
+// count() and average('field') for the roll-up, worked out on the sample data.
+export const count = () => ({ kind: 'count' });
+export const average = f => ({ kind: 'avg', f });
+export async function getAggregateFromServer(q, spec) {
+  await tick(); const rows = run(q.type === 'query' ? q : query(q)), out = {};
+  for (const [k, a] of Object.entries(spec || {})) {
+    if (a.kind === 'count') out[k] = rows.length;
+    else { const v = rows.map(r => Number(r[1][a.f])).filter(Number.isFinite); out[k] = v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; }
+  }
+  return { data: () => out };
+}
 export async function getCountFromServer(q) { await tick(); const n = run(q.type === 'query' ? q : query(q)).length; return { data: () => ({ count: n }) }; }
 function write(fn) { load(); fn(); save(); setTimeout(notifyAll, 0); }
 export async function setDoc(ref, data, opt) { await tick(); write(() => { const old = store.get(ref.path); store.set(ref.path, opt && opt.merge ? deepMerge(old, data) : resolve(data)); }); }
