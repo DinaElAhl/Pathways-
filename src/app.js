@@ -199,6 +199,12 @@ let fullYear = false;
 let familyWide = false;
 const famLite = () => !fullYear && !familyWide && !!me && (me.role === 'student' || me.role === 'parent');
 const FAM_DAYS = 14, WIDE_PAGES = ['progress', 'children', 'report', 'calendar', 'reportcards'];
+// The head of school's Home loads only what Home shows: members waiting for approval, work due from today, and
+// today's classes. Any other page (members, classes, dashboard, gradebook, messages…) loads the whole school as before.
+let adminWide = false;
+const ADMIN_LITE_PAGES = ['home', 'news', 'help', 'account'];
+const adminLite = () => !adminWide && !fullYear && !!me && me.role === 'admin';
+function widenAdmin(p) { if (adminWide || !adminLite() || ADMIN_LITE_PAGES.includes(p)) return; adminWide = true; subKey = ''; if (me && me.approved) startData(); }
 function widenFamily(p) { if (familyWide || !famLite() || !WIDE_PAGES.includes(p)) return; familyWide = true; subKey = ''; if (me && me.approved) startData(); }
 const winSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? FAM_DAYS : WIN_DAYS) * 864e5).toISOString().slice(0, 10);
 const attSince = () => new Date(Date.now() - (fullYear ? 400 : famLite() ? 1 : 7) * 864e5).toISOString().slice(0, 10); // attendance: last week (Home: today and yesterday)
@@ -389,6 +395,8 @@ function render() {
   const locked = !(isAdmin() || isTeacher());
   if (locked) { grade = me.grade || 'All'; cls = me.class || 'All'; }
   if (page === 'course' && !openCourse) page = pagesFor()[0];
+  if (adminLite() && !ADMIN_LITE_PAGES.includes(page)) widenAdmin(page);
+  if (famLite() && WIDE_PAGES.includes(page)) widenFamily(page);
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
   const views = { classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
@@ -742,7 +750,7 @@ function watchSchool() {
 
 function startData() {
   try { if (localStorage.getItem('roots-remind') === '1' && window.Notification && Notification.permission === 'granted') startReminders(); } catch (e) {}
-  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite, familyWide].join('|');
+  const key = [me.schoolId, me.role, me.grade, me.class, (me.children || []).join(','), fullYear, lite, familyWide, adminWide].join('|');
   if (key === subKey) return;
   stopData(); subKey = key;
   const inSchool = F.where('schoolId', '==', sid());
@@ -758,13 +766,18 @@ function startData() {
     sub(F.query(msgs, F.where('from', '==', uid()), F.orderBy('createdAt', 'desc'), F.limit(40)), s => { S.msgOut = list(s); });
   }
   if (isAdmin()) sub(scol('invites'), s => { S.invites = list(s); });
-  if (isAdmin()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (isAdmin() && !adminLite()) sub(F.query(scol('timetable'), F.limit(300)), s => { S.timetable = list(s); });
+  if (adminLite()) { // Home shows today's classes only: weekly slots on today's weekday and one-off classes today
+    const parts = {}, put = (k, s) => { parts[k] = list(s); const seen = new Set(); S.timetable = Object.values(parts).flat().filter(x => !seen.has(x.id) && seen.add(x.id)); };
+    sub(F.query(scol('timetable'), F.where('days', 'array-contains', new Date().getDay())), s => put('w', s));
+    sub(F.query(scol('timetable'), F.where('date', '==', localToday())), s => put('d', s));
+  }
   if (isTeacher()) sub(F.query(scol('timetable'), F.where('teacherId', '==', uid())), s => { ttParts.own = list(s); mergeTT(); });
   if (isStudent()) sub(F.query(scol('timetable'), ...mine), s => { S.timetable = list(s); });
   if (canTeach()) {
     sub(scol('courses'), s => { S.courses = list(s); if (isTeacher()) { watchCourseWork(); watchMyStudents(); } });
     if (isAdmin()) {
-      sub(F.query(scol('assignments'), ...win()), s => { S.assignments = list(s); });
+      sub(F.query(scol('assignments'), ...(adminLite() ? [F.where('dueKey', '>=', today())] : win())), s => { S.assignments = list(s); });
     }
     if (isTeacher()) watchMyStudents();
   }
@@ -791,7 +804,7 @@ function startData() {
     sub(F.query(scol('attendance'), F.where('studentId', '==', cid), F.where('date', '>=', attSince())), s => { S.kidAtt[cid] = list(s); });
   });
   if (isAdmin()) {
-    sub(F.query(users, inSchool), s => { S.users = list(s); S.students = S.users.filter(u => u.role === 'student'); });
+    sub(F.query(users, inSchool, ...(adminLite() ? [F.where('approved', '==', false)] : [])), s => { S.users = list(s); S.students = S.users.filter(u => u.role === 'student'); });
     issueSet('school', F.query(scol('issues'), F.where('visibility', '==', 'schoolOnly')));
     issueSet('summary', F.query(scol('issues'), F.where('visibility', '==', 'classSummary')));
     sub(scol('meetings'), s => { S.meetings = list(s); });
@@ -846,7 +859,7 @@ function watchCourseWork() {
 }
 
 /* ---------- navigation ---------- */
-function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); } widenFamily(p); page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
+function go(p) { if (page !== p) { stopView(); attKey = ''; openChat = null; clsOpen = null; clsSel = new Set(); } widenFamily(p); widenAdmin(p); page = p; openLesson = null; openAssign = null; editing = null; checkDirty = false; render(); window.scrollTo(0, 0); }
 function setGrade(v) { grade = v; editing = null; checkDirty = false; render(); }
 function setClass(v) { cls = v; editing = null; checkDirty = false; render(); }
 function cycleLang() { lang = lang === 'en' ? 'fr' : lang === 'fr' ? 'ar' : 'en'; try { localStorage.setItem('roots-lang', lang); } catch (e) {} render(); }
@@ -1099,8 +1112,9 @@ function approveAllWaiting() {
     notify(L(`Approved ${done}.`, `تمت الموافقة على ${done}.`, `${done} approuvés.`) + (failed ? ' ' + L(`${failed} could not be approved.`, `تعذّرت الموافقة على ${failed}.`, `${failed} non approuvés.`) : ''));
   });
 }
-function editMember(id) {
-  const u = S.users.find(x => x.id === id); if (!u) return;
+function editMember(id, tries = 0) {
+  const u = S.users.find(x => x.id === id);
+  if (!u) { if (adminLite() || (adminWide && tries < 20)) { widenAdmin('members'); setTimeout(() => editMember(id, tries + 1), 250); } return; }
   modal(`<h2>${esc(u.name)}</h2><p class="hint">${esc(shownEmail(u.email))}</p>
   ${formSelect(t('role'), 'uRole', uniMode() && u.role !== 'parent' ? ['student', 'teacher', 'rep', 'admin'] : ['parent', 'student', 'teacher', 'rep', 'admin'], u.role, roleLabel)}
   <div class="formgrid">${formSelect(t('grade'), 'uGrade', ['', ...GR()], u.grade || '', v => v || '—')}${formSelect(t('class'), 'uClass', ['', ...CL()], u.class || '', v => v || '—')}</div>
@@ -2866,11 +2880,16 @@ function thWorkItems(assigns, subs, who) {
 let thCounts = { key: '', at: 0, total: null, old: null };
 async function thLoadCounts() {
   const key = sid(); if (!key || quotaHit || (thCounts.key === key && Date.now() - thCounts.at < 30 * 60e3)) return;
-  thCounts = { key, at: Date.now(), total: thCounts.key === key ? thCounts.total : null, old: thCounts.key === key ? thCounts.old : null };
+  thCounts = { key, at: Date.now(), total: thCounts.key === key ? thCounts.total : null, old: thCounts.key === key ? thCounts.old : null, st: thCounts.key === key ? thCounts.st : null, gone: thCounts.key === key ? thCounts.gone : null };
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), q = [F.where('status', '==', 'submitted')];
   try {
     const [a, b] = await Promise.all([F.getCountFromServer(F.query(scol('submissions'), ...q)), F.getCountFromServer(F.query(scol('submissions'), ...q, F.where('submittedOn', '<=', weekAgo)))]);
     readsPending += 2; thCounts.total = a.data().count; thCounts.old = b.data().count; softRender();
+    if (adminLite()) { // Home doesn't load every student, so count those away 2 weeks on the server (about 2 reads)
+      const st = [F.where('schoolId', '==', key), F.where('role', '==', 'student'), F.where('approved', '==', true)], twoWeeks = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+      const [c, d] = await Promise.all([F.getCountFromServer(F.query(F.collection(fb.fs, 'users'), ...st)), F.getCountFromServer(F.query(F.collection(fb.fs, 'users'), ...st, F.where('seen', '<', twoWeeks)))]);
+      readsPending += 2; thCounts.st = c.data().count; thCounts.gone = d.data().count; softRender();
+    }
   } catch (e) { console.warn('thermometer counts', e); }
 }
 function thermoItems() {
@@ -2905,7 +2924,7 @@ function thermoItems() {
       if (thCounts.old) out.push({ lvl: 3, text: L(`${pl(thCounts.old, 'hand-in', 'hand-ins')} waiting more than a week to be marked`, `أعمال مُسلَّمة تنتظر التصحيح منذ أكثر من أسبوع: ${thCounts.old}`, `${pl(thCounts.old, 'travail', 'travaux')} à corriger depuis plus d’une semaine`), act: "go('gradebook')" });
       const fresh = thCounts.total - (thCounts.old || 0); if (fresh > 0) out.push({ lvl: 1, text: L(`${pl(fresh, 'hand-in', 'hand-ins')} from this week waiting to be marked`, `أعمال مُسلَّمة هذا الأسبوع تنتظر التصحيح: ${fresh}`, `${pl(fresh, 'travail', 'travaux')} de cette semaine à corriger`), act: "go('gradebook')" });
     }
-    const st = S.students.filter(s => s.approved), twoWeeks = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), gone = st.filter(s => s.seen && s.seen < twoWeeks).length;
+    const twoWeeks = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), st = adminLite() ? { length: thCounts.key === sid() ? thCounts.st || 0 : 0 } : S.students.filter(s => s.approved), gone = adminLite() ? (thCounts.key === sid() ? thCounts.gone || 0 : 0) : st.filter(s => s.seen && s.seen < twoWeeks).length;
     if (gone) out.push({ lvl: gone * 5 >= st.length ? 2 : 1, text: L(`${pl(gone, 'student hasn’t', 'students haven’t')} signed in for 2 weeks`, `طلاب لم يسجّلوا الدخول منذ أسبوعين: ${gone}`, `${pl(gone, 'élève', 'élèves')} sans connexion depuis 2 semaines`), act: "go('members')" });
   }
   if (isOwner) {
