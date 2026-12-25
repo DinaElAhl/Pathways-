@@ -70,3 +70,13 @@ paste `Code.gs`, `Hours.gs` and `appsscript.json` and run `setup()` again. On th
 staff member gets their own last week and HR get everyone's, with a CSV. A free Gmail account sends about 100 emails a day.
 
 Publish (Cloud Shell): `git clone --depth 1 -b lms/staff-hours https://github.com/DinaElAhl/Pathways- rl && cd rl && firebase deploy --only hosting,firestore:rules --project roots-parent-voice` (no new indexes).
+
+## Live class participation (Dec 2026, branch `lms/participation`)
+
+After a live class (Timetable › 🙋 Participation, or from its recording), the teacher sees each student with a suggested
+score out of 10 from joining on time (the app records the first tap on Join), camera, taking part, class rules and focus,
+which the teacher ticks. The teacher changes any score; students and parents see only the final score. Each quarter's
+average becomes one "Live class participation" mark (category participation, out of 100). Students, parents, teachers
+and report cards show attendance and participation by week, quarter, mid-term and final; the school sets its quarters in
+School settings. No video, face or attention analysis. New collections `participation` (staff only) and `partScores`;
+new indexes, so deploy with `firestore:indexes` too.
