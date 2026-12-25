@@ -7,6 +7,7 @@ import * as TH from './thermo.js';
 import * as HR from './hours.js';
 import * as PT from './participation.js';
 import * as DND from './dnd.js';
+import * as SS from './schoolsearch.js';
 import { categories, catFrench, itemFrench, words, statusVals, priorities, visVals } from './constants.js';
 
 /* ---------- configuration ---------- */
@@ -147,13 +148,14 @@ try {
   }
 } catch (e) { try { sessionStorage.removeItem('roots-e2-import'); } catch (x) {} }
 let page = '', grade = 'All', cls = 'All', tab = 0, editing = null, search = '', checkDirty = false, pendingRender = false;
-let authMode = joinCode ? 'signup' : 'signin', signupKind = 'join', foundSchool = null, signupRole = preRole || 'parent';
+const preNew = params.get('new') === '1' && !joinCode;
+let authMode = joinCode || preNew ? 'signup' : 'signin', signupKind = preNew ? 'new' : 'join', foundSchool = null, signupRole = preRole || 'parent';
 let openCourse = null, courseTab = 'lessons', openLesson = null, openAssign = null, gbCourse = '', attCourse = '', attDate = '', lessonUnsubs = [], viewUnsubs = [], S_lessons = [], S_att = [], S_key = null;
 let authState = configured ? 'loading' : 'config', authUser = null, me = null, school = null, flash = '', isOwner = false, allSchools = [];
 const ISO = 'AF AX AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW'.split(' ');
 function countryName(c) { try { return new Intl.DisplayNames([lang], { type: 'region' }).of(c) || c; } catch (e) { return c; } }
 function countryOptions() { return ['', ...ISO.slice().sort((a, b) => countryName(a).localeCompare(countryName(b), lang))]; }
-let joinCountry = '', dirSchools = null, dirPick = '', showCodeBox = false, allDirectory = {}, mySchoolDir = undefined;
+let joinCountry = '', dirSchools = null, dirPick = '', showCodeBox = false, allDirectory = {}, mySchoolDir = undefined, allRequests = [], myReq = undefined, codeHit = null, autoListed = false;
 let fb = null, unsubs = [], profileUnsub = null, schoolUnsub = null, subKey = '', loadError = false;
 const S = { exNotes: [], timetable: [], kidTT: {}, toMark: [], users: [], reps: [], issueSets: {}, meetings: [], checks: {}, courses: [], assignments: [], subs: [], attendance: [], news: [], students: [], kids: {}, kidSubs: {}, kidAtt: {}, kidAssign: {}, kidCourses: {} };
 
@@ -403,7 +405,7 @@ function render() {
   const views = { hours: hoursPage, classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
   root.innerHTML = `${demoBar()}<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
-  <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
+  <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allRequests.length ? `<div class="knockbar"><b>👪 ${allRequests.length} ${L('person(s) asked for a school that isn’t on Pathways yet', 'طلب لمدرسة ليست على Pathways بعد', 'demande(s) d’école pas encore sur Pathways')}</b><button onclick="go('schools')">${L('See', 'اعرضي', 'Voir')}</button></div>` : ''}${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
 }
 
@@ -426,6 +428,7 @@ function schoolChoice(withAccount) {
     : formInput(t('email'), 'aEmail', '', 'email', 'autocomplete="email"');
   const idSwitch = userOk ? `<p class="hint"><a href="#" onclick="setUseUsername(${useUsername ? 'false' : 'true'});return false">${useUsername ? L('I have an email — use it instead', 'لدي بريد إلكتروني — استخدمه', 'J’ai un e-mail — l’utiliser') : L('No email of your own? Sign up with a username', 'ليس لديك بريد إلكتروني؟ سجّل باسم مستخدم', 'Pas d’e-mail ? Inscrivez-vous avec un identifiant')}</a></p>` : '';
   const acct = withAccount ? `${idField}${idSwitch}${formInput(t('password'), 'aPass', '', 'password', 'autocomplete="new-password" minlength="6"')}${lang === 'ar' ? `<div class="field"><label>${arAddr('كيف تحبّين أن يخاطبك التطبيق؟')}</label>${addrPicker(false)}</div>` : ''}` : '';
+  if (signupKind === 'ask') return tabs + askScreen(withAccount, acct);
   if (signupKind === 'new') return tabs + `<div class="field"><label>${L('This is a…', 'هذه…', 'Il s’agit d’…')}</label><div class="tabs"><button type="button" class="${signupInst !== 'university' ? 'active' : ''}" onclick="setInst('school')">🏫 ${L0('School', 'مدرسة', 'Une école')}</button><button type="button" class="${signupInst === 'university' ? 'active' : ''}" onclick="setInst('university')">🎓 ${L0('University', 'جامعة', 'Une université')}</button></div></div>` + formInput(t('fullName'), 'aName', (authUser && authUser.displayName) || '', 'text', 'autocomplete="name"') + acct
     + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setRegCountry(this.value)"')}</div>`
     + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
@@ -437,9 +440,9 @@ function schoolChoice(withAccount) {
     const codeBox = `<div class="field"><label for="aCode">${t('schoolCode')}</label><input id="aCode" value="${esc(joinCode)}" maxlength="8" style="text-transform:uppercase;letter-spacing:3px;font-weight:700" autocomplete="off"><span class="hint">${t('codeHint')}</span></div>
     <button style="width:100%" onclick="findSchool()">${t('findSchool')}</button>`;
     if (joinCode || showCodeBox) return tabs + codeBox + `<p><a href="#" onclick="setCodeBox(false);return false">← ${L('Find my school by country', 'ابحثي عن مدرستي حسب الدولة', 'Trouver mon école par pays')}</a></p>`;
-    const list = !joinCountry ? '' : `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>` + `<div class="field"><label for="schoolSearch">${L('Your school', 'مدرستك', 'Votre école')}</label><input id="schoolSearch" autocomplete="off" placeholder="${L('Type the first letters of your school…', 'اكتبي أول حروف اسم مدرستك…', 'Tapez les premières lettres de votre école…')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults">${dirSchools === null ? `<p class="hint">${t('loading')}</p>` : renderSchoolResults('', [])}</div></div>`;
+    const list = !joinCountry ? '' : `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>` + `<div class="field"><label for="schoolSearch">${L('Your school', 'مدرستك', 'Votre école')}</label><input id="schoolSearch" autocomplete="off" value="${esc(preName)}" placeholder="${L('School name or school code', 'اسم المدرسة أو كودها', 'Nom ou code de l’école')}" oninput="schoolSearchInput(this.value)"><div id="schoolResults" class="sresults">${dirSchools === null ? `<p class="hint">${t('loading')}</p>` : renderSchoolResults(preName, [])}</div></div>`;
     return tabs + `<div class="field"><label for="aCountry">${L('Country', 'الدولة', 'Pays')}</label>${drawSelect('aCountry', countryOptions(), joinCountry, c => c ? countryName(c) : L('Choose your country…', 'اختاري دولتك…', 'Choisissez votre pays…'), 'onchange="setJoinCountry(this.value)"')}</div>`
-      + list + (joinCountry ? `<button type="button" class="secondary" style="width:100%" onclick="registerFromJoin(-1)">＋ ${L('My school isn’t listed — register it on Roots', 'مدرستي غير موجودة — سجّليها في Roots', 'Mon école n’est pas listée — l’inscrire')}</button>` : '') + `<p><a href="#" onclick="setCodeBox(true);return false">${L('Have a school code instead?', 'لديكِ كود المدرسة؟', "Vous avez un code d'école ?")}</a></p>`;
+      + list + (joinCountry ? `<button type="button" class="secondary" style="width:100%" onclick="askFromJoin(-1)">＋ ${L('My school isn’t here', 'مدرستي غير موجودة هنا', 'Mon école n’est pas là')}</button>` : '') + `<p><a href="#" onclick="setCodeBox(true);return false">${L('Have a school code instead?', 'لديكِ كود المدرسة؟', "Vous avez un code d'école ?")}</a></p>`;
   }
   if (uniMode() && signupRole === 'parent') signupRole = 'student';
   const roleSel = `<div class="field"><label for="aRole">${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher'], signupRole, roleLabel, 'onchange="setSignupRole(this.value)"')}</div>`;
@@ -463,21 +466,74 @@ function authScreen() {
       <div class="row"><button onclick="checkVerified()">${t('iVerified')}</button><button class="secondary" onclick="resendVerify()">${t('resend')}</button></div>
       <p class="hint">${L('A student who can’t open this email can sign out and create a new student account with a username instead.', 'الطالب الذي لا يستطيع فتح هذا البريد يمكنه تسجيل الخروج وإنشاء حساب طالب جديد باسم مستخدم.', 'Un élève qui ne peut pas ouvrir cet e-mail peut se déconnecter et créer un compte élève avec un identifiant.')}</p>
       <p><a href="#" onclick="doSignOut();return false">${t('signOut')}</a></p>`;
-  if (authState === 'noProfile') return `<h2>${t('signUp')}</h2>${msg}${schoolChoice(false)}<p><a href="#" onclick="doSignOut();return false">${t('signOut')}</a></p>`;
+  if (authState === 'noProfile') { loadMyReq(); return `<h2>${t('signUp')}</h2>${msg}${reqCard()}${schoolChoice(false)}<p><a href="#" onclick="doSignOut();return false">${t('signOut')}</a></p>`; }
   if (authState === 'pending') return `<h2>${t('pendingTitle')}</h2><p>${t('pendingText')}</p><p class="hint">${esc(school ? school.name : '')} · ${esc(me && me.grade)} · ${esc(me && me.class)}</p><button class="secondary" onclick="doSignOut()">${t('signOut')}</button>`;
   return '';
 }
-function setKind(k) { if (k !== 'new') { preName = ''; } signupKind = k; flash = ''; extResults = []; render(); }
+/* ---------- "My school isn't here" ---------- */
+// The school's admin registers it (it waits for the Pathways owner's approval). Anyone else gets a working account now,
+// and the Pathways team sees which school they asked for; when the school joins, they find it and the school approves them.
+function askScreen(withAccount, acct) {
+  const nm = preName.trim();
+  const head = `<p><a href="#" onclick="setKind('join');return false">← ${L('Search again', 'ابحثي مرة أخرى', 'Chercher à nouveau')}</a></p>
+    <h3>${nm ? L(`“${esc(nm)}” isn’t on Pathways yet`, `«${esc(nm)}» ليست على Pathways بعد`, `« ${esc(nm)} » n’est pas encore sur Pathways`) : L('Your school isn’t on Pathways yet', 'مدرستك ليست على Pathways بعد', 'Votre école n’est pas encore sur Pathways')}</h3>
+    <p>${L('What do you do at this school?', 'ما دورك في هذه المدرسة؟', 'Quel est votre rôle dans cette école ?')}</p>
+    <div class="askwho" style="display:grid;gap:10px;margin-bottom:14px">
+      <button type="button" class="secondary" style="width:100%;text-align:start" onclick="setKind('new')">🏫 <b>${L('I run this school', 'أنا من إدارة المدرسة', 'Je dirige cette école')}</b><br><span class="hint">${L('Head, owner or school office: register the school. The Pathways team approves it, then you add teachers and families.', 'المديرة أو المالكة أو مكتب المدرسة: سجّلي المدرسة. يوافق فريق Pathways عليها، ثم تضيفين المعلمين والأهل.', 'Direction ou secrétariat : inscrivez l’école. L’équipe Pathways la valide, puis vous ajoutez enseignants et familles.')}</span></button>
+      <button type="button" class="${askWho === 'member' ? '' : 'secondary'}" style="width:100%;text-align:start" onclick="setAskWho('member')">👪 <b>${L('I’m a parent, student or teacher', 'أنا ولية أمر أو طالبة أو معلمة', 'Je suis parent, élève ou enseignant')}</b><br><span class="hint">${L('Make your account now and tell us your school. You join it as soon as it’s on Pathways.', 'أنشئي حسابك الآن وأخبرينا باسم مدرستك. تنضمين إليها فور وصولها إلى Pathways.', 'Créez votre compte maintenant et indiquez votre école. Vous la rejoignez dès qu’elle est sur Pathways.')}</span></button>
+    </div>`;
+  if (askWho !== 'member') return head;
+  return head + `<div class="field"><label for="aReqSchool">${L('Your school’s name', 'اسم مدرستك', 'Nom de votre école')}</label><input id="aReqSchool" maxlength="120" value="${esc(nm)}"></div>`
+    + `<div class="field"><label for="aCity">${L('City', 'المدينة', 'Ville')}</label><input id="aCity" maxlength="80" autocomplete="off" value="${esc(preCity)}" placeholder="${L('Type or pick your city', 'اكتبي أو اختاري مدينتك', 'Tapez ou choisissez votre ville')}" oninput="citySearchInput(this.value)" onfocus="citySearchInput(this.value)"><div id="cityResults" class="sresults"></div></div>`
+    + `<div class="field"><label for="aRole">${L('I am a…', 'أنا…', 'Je suis…')}</label>${drawSelect('aRole', ['parent', 'student', 'teacher'], ['parent', 'student', 'teacher'].includes(signupRole) ? signupRole : 'parent', roleLabel)}</div>`
+    + formInput(t('fullName'), 'aName', (authUser && authUser.displayName) || '', 'text', 'autocomplete="name"') + acct
+    + `<p class="hint">${L('Your account is ready straight away. We pass your school’s name to the Pathways team. When your school joins, sign in, find it in the search (or type the code your school gives you), and the school approves you.', 'حسابك جاهز فوراً. نرسل اسم مدرستك إلى فريق Pathways. عندما تنضم مدرستك، سجّلي الدخول وابحثي عنها (أو اكتبي الكود الذي تعطيكِ إياه المدرسة)، وتوافق المدرسة على حسابك.', 'Votre compte est prêt tout de suite. Nous transmettons le nom de votre école à l’équipe Pathways. Quand votre école rejoint Pathways, connectez-vous, cherchez-la (ou tapez son code) et l’école vous approuve.')}</p>`
+    + `<button style="width:100%" onclick="${withAccount ? 'doSignUp()' : 'completeProfile()'}">${withAccount ? L('Create my account', 'أنشئي حسابي', 'Créer mon compte') : L('Tell the Pathways team', 'أخبري فريق Pathways', 'Prévenir l’équipe Pathways')}</button>`;
+}
+let askWho = '';
+function setAskWho(w) { askWho = w; flash = ''; render(); }
+function loadMyReq() {
+  if (myReq !== undefined || !authUser) return;
+  myReq = null;
+  F.getDoc(F.doc(fb.fs, 'schoolRequests', authUser.uid)).then(d => { myReq = d.exists() ? d.data() : false; if (myReq) render(); }).catch(() => { myReq = false; });
+}
+function reqCard() {
+  if (!myReq || signupKind !== 'join' || foundSchool) return '';
+  return `<div class="notice reqcard">⏳ ${L(`<b>${esc(myReq.school)}</b> isn’t on Pathways yet. We’ve told the Pathways team. When your school joins, find it below, or type the code your school gives you.`, `<b>${esc(myReq.school)}</b> ليست على Pathways بعد. أخبرنا فريق Pathways. عندما تنضم مدرستك ابحثي عنها بالأسفل، أو اكتبي الكود الذي تعطيكِ إياه المدرسة.`, `<b>${esc(myReq.school)}</b> n’est pas encore sur Pathways. Nous avons prévenu l’équipe Pathways. Quand votre école la rejoint, cherchez-la ci-dessous ou tapez son code.`)}
+    <div class="row" style="margin-top:10px"><button class="secondary" onclick="shareReq()">${L('Send your school a note', 'أرسلي رسالة لمدرستك', 'Écrire à votre école')}</button><button class="secondary" onclick="cancelReq()">${L('Cancel this request', 'إلغاء الطلب', 'Annuler la demande')}</button></div></div>`;
+}
+function reqNote() {
+  const n = myReq ? myReq.school : '', link = 'https://app.pathwayslearn.com/?new=1&n=' + encodeURIComponent(n);
+  return L(`Hello, I’d like ${n} to use Pathways LMS for lessons, homework and messages with families. The school can register here: ${link} The Pathways team checks every new school before it opens.`,
+    `السلام عليكم، أتمنى أن تستخدم ${n} منصة Pathways LMS للدروس والواجبات والتواصل مع الأهل. يمكن للمدرسة التسجيل من هنا: ${link} يراجع فريق Pathways كل مدرسة جديدة قبل فتحها.`,
+    `Bonjour, j’aimerais que ${n} utilise Pathways LMS pour les cours, les devoirs et les messages aux familles. L’école peut s’inscrire ici : ${link} L’équipe Pathways vérifie chaque nouvelle école avant l’ouverture.`);
+}
+async function shareReq() {
+  const text = reqNote();
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  modal(`<h3>${L('A note for your school', 'رسالة لمدرستك', 'Un mot pour votre école')}</h3><p class="hint">${L('Copy it and send it to the school by WhatsApp or email.', 'انسخيها وأرسليها للمدرسة عبر واتساب أو البريد.', 'Copiez-le et envoyez-le à l’école par WhatsApp ou e-mail.')}</p><textarea id="reqNoteTxt" readonly style="width:100%;min-height:140px">${esc(text)}</textarea><div class="row"><button onclick="copyText(document.getElementById('reqNoteTxt').value,this)">${t('copy')}</button><button class="secondary" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+function cancelReq() {
+  ask(L('Cancel your request for this school? Your account stays, and you can still join any school on Pathways.', 'إلغاء طلبك لهذه المدرسة؟ يبقى حسابك، ويمكنك الانضمام لأي مدرسة على Pathways.', 'Annuler la demande ? Votre compte reste.'),
+    async () => { try { await F.deleteDoc(F.doc(fb.fs, 'schoolRequests', authUser.uid)); } catch (e) {} myReq = false; render(); });
+}
+function setKind(k) { if (k === 'join' && signupKind !== 'ask') { preName = ''; } signupKind = k; flash = ''; extResults = []; codeHit = null; render(); }
 function setCodeBox(v) { showCodeBox = v; if (!v) joinCode = ''; flash = ''; render(); }
 async function setJoinCountry(c) {
   joinCountry = c; dirPick = ''; dirSchools = null; preCity = ''; cityLL = null; render(); if (!c) return; countryBox(c);
-  try { const s = await F.getDocs(F.query(F.collection(fb.fs, 'directory'), F.where('country', '==', c))); dirSchools = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
-  catch (e) { dirSchools = []; }
-  render();
+  await loadDir(c);
+  const box = document.getElementById('schoolResults');
+  if (box) { const v = val('schoolSearch'); box.innerHTML = renderSchoolResults(v, extResults); } else render();
+}
+// The schools open on Pathways in a country, and the ones that never set a country (they show only when searched by name).
+async function loadDir(c) {
+  dirSchools = null;
+  try { const s = await F.getDocs(F.query(F.collection(fb.fs, 'directory'), F.where('country', 'in', [c, '']))); if (joinCountry !== c) return; dirSchools = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+  catch (e) { if (joinCountry === c) dirSchools = []; }
 }
 function pickDir(id) { const s = (dirSchools || []).find(x => x.id === id); if (!s) return; dirPick = id; foundSchool = { schoolId: s.id, name: s.name, grades: s.grades, classes: s.classes, kind: s.kind || 'school' }; flash = ''; render(); }
 /* ---------- live school search (OpenStreetMap via Photon + Wikidata) ---------- */
-let bboxCache = {}, searchTimer = null, searchSeq = 0, extResults = [], preName = '', preCity = '', cityLL = null, cityTimer = null, citySeq = 0, cityRes = [];
+let bboxCache = {}, searchTimer = null, searchSeq = 0, extResults = [], preName = preNew ? String(params.get('n') || '').slice(0, 120) : '', preCity = '', cityLL = null, cityTimer = null, citySeq = 0, cityRes = [];
 const MAIN_CITIES = { EG: ['Cairo', 'Giza', 'Alexandria', 'New Cairo', 'Maadi', 'Nasr City', 'Heliopolis', 'Zamalek', 'Mohandessin', 'Dokki', '6th of October', 'Sheikh Zayed', 'El Rehab', 'Madinaty', 'El Shorouk', 'Obour', 'Mansoura', 'Tanta', 'Zagazig', 'Ismailia', 'Port Said', 'Suez', 'Assiut', 'Minya', 'Sohag', 'Luxor', 'Aswan', 'Hurghada', 'Damietta', 'Fayoum', 'Beni Suef'],
   SA: ['Riyadh', 'Jeddah', 'Mecca', 'Medina', 'Dammam', 'Khobar', 'Dhahran', 'Taif', 'Tabuk', 'Abha'], AE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Al Ain', 'Ras Al Khaimah', 'Fujairah'],
   KW: ['Kuwait City', 'Hawalli', 'Salmiya', 'Farwaniya', 'Jahra', 'Ahmadi'], QA: ['Doha', 'Al Rayyan', 'Al Wakrah', 'Lusail'], BH: ['Manama', 'Muharraq', 'Riffa', 'Isa Town'], OM: ['Muscat', 'Salalah', 'Sohar', 'Nizwa'],
@@ -505,8 +561,10 @@ function citySearchInput(v) {
   }, 350);
 }
 function pickCity(i) { const x = cityRes[i]; if (!x) return; const el = document.getElementById('aCity'); if (el) el.value = x.n; preCity = x.n; cityLL = x.ll || null; const box = document.getElementById('cityResults'); if (box) box.innerHTML = ''; const s = document.getElementById('aSchool') || document.getElementById('schoolSearch'); if (s) { s.focus(); if (s.value.trim().length >= 3) schoolSearchInput(s.value); } }
-function registerFromJoin(i) { const x = i >= 0 ? extResults[i] : null; preName = x ? x.n : (val('schoolSearch') || ''); preCity = (x && x.c) || val('aCity') || preCity; signupKind = 'new'; flash = ''; extResults = []; render(); }
-function setRegCountry(c) { joinCountry = c; extResults = []; preCity = ''; cityLL = null; const ci = document.getElementById('aCity'); if (ci) ci.value = ''; const cr = document.getElementById('cityResults'); if (cr) cr.innerHTML = ''; const box = document.getElementById('schoolResults'); if (box) box.innerHTML = ''; if (c) countryBox(c); const v = val('aSchool'); if (c && v.trim().length >= 3) schoolSearchInput(v); }
+function askFromJoin(i) { const x = i >= 0 ? extResults[i] : null; preName = x ? x.n : (val('schoolSearch') || '').trim(); preCity = (x && x.c) || val('aCity') || preCity; signupKind = 'ask'; flash = ''; extResults = []; codeHit = null; render(); }
+function joinListed(id) { signupKind = 'join'; preName = ''; pickDir(id); }
+function pickCode() { if (!codeHit) return; foundSchool = { ...codeHit }; joinCode = codeHit.code; codeHit = null; flash = ''; render(); }
+function setRegCountry(c) { joinCountry = c; extResults = []; preCity = ''; cityLL = null; const ci = document.getElementById('aCity'); if (ci) ci.value = ''; const cr = document.getElementById('cityResults'); if (cr) cr.innerHTML = ''; const box = document.getElementById('schoolResults'); if (box) box.innerHTML = ''; if (c) { countryBox(c); loadDir(c); } const v = val('aSchool'); if (c && v.trim().length >= 3) schoolSearchInput(v); }
 async function countryBox(c) {
   if (bboxCache[c] !== undefined) return bboxCache[c];
   try { const s = localStorage.getItem('roots-bbox-' + c); if (s) return (bboxCache[c] = s); } catch (e) {}
@@ -533,19 +591,28 @@ async function searchOutside(q, c) {
   return out.slice(0, 12);
 }
 function renderSchoolResults(q, ext) {
-  const ql = q.trim().toLowerCase();
+  const ql = q.trim();
   const joining = signupKind === 'join';
-  const mine = joining ? (dirSchools || []).filter(s => !ql || String(s.name).toLowerCase().includes(ql) || String(s.city || '').toLowerCase().includes(ql)).slice(0, 20) : [];
-  let html = mine.map(s => `<button type="button" class="sitem" onclick="pickDir('${esc(s.id)}')"><b>✓ ${esc(s.name)}</b>${s.city ? ` <span class="muted">— ${esc(s.city)}</span>` : ''}<span class="stag">${L('Roots-accredited', 'معتمدة من Roots', 'Accréditée Roots')}</span></button>`).join('');
-  const rootsNames = new Set((dirSchools || []).map(s => String(s.name).toLowerCase()));
-  const others = ext.filter(x => !rootsNames.has(x.n.toLowerCase()));
+  const city = val('aCity') || preCity;
+  const pool = (dirSchools || []).filter(s => ql || s.country === joinCountry);
+  const mine = ql ? SS.findSchools(ql, pool, city) : pool.slice(0, 20);
+  const code = codeHit && codeHit.q === ql.toUpperCase() ? codeHit : null;
+  const onPathways = s => s.accredited ? L('Roots-accredited', 'معتمدة من Roots', 'Accréditée Roots') : L('On Pathways', 'على Pathways', 'Sur Pathways');
+  const listed = new Set(pool.map(s => SS.tokens(s.name).join('')));
+  const others = ext.filter(x => !listed.has(SS.tokens(x.n).join('')));
+  let html = '';
   if (joining) {
-    html += others.map(x => `<button type="button" class="sitem" onclick="registerFromJoin(${ext.indexOf(x)})">${esc(x.n)}${x.c ? ` <span class="muted">— ${esc(x.c)}</span>` : ''}<span class="stag grey">${L('not on Roots yet — tap to register it', 'غير مسجلة — اضغطي لتسجيلها', 'pas sur Roots — touchez pour l’inscrire')}</span></button>`).join('');
-    if (!mine.length && !others.length) html += `<p class="hint">${ql.length < 3 && !(dirSchools || []).length ? L('No Roots-accredited schools in this country yet. Type your school name to search.', 'لا توجد مدارس معتمدة من Roots في هذه الدولة بعد. اكتبي اسم مدرستك للبحث.', 'Aucune école accréditée ici. Tapez le nom pour chercher.') : ql.length < 3 ? '' : L('No match yet — keep typing, or use a school code.', 'لا نتائج بعد — أكملي الكتابة أو استخدمي كود المدرسة.', 'Aucun résultat — continuez ou utilisez un code.')}</p>`;
-    if (others.length) html += `<p class="hint">${L('A school “not on Roots yet” is registered by its admin. If that’s you, tap it. Parents and students: ask the school for its Roots code.', 'المدرسة غير المسجلة تسجّلها إدارتها — إن كنتِ المسؤولة اضغطي عليها. أولياء الأمور والطلاب: اطلبوا كود Roots من المدرسة.', 'Une école « pas sur Roots » est inscrite par sa direction.')}</p>`;
+    if (code) html += `<button type="button" class="sitem" onclick="pickCode()"><b>✓ ${esc(code.name)}</b><span class="stag">${L('School code', 'كود المدرسة', 'Code de l’école')} ${esc(code.code)}</span></button>`;
+    html += mine.map(s => `<button type="button" class="sitem" onclick="pickDir('${esc(s.id)}')"><b>✓ ${esc(s.name)}</b>${s.city ? ` <span class="muted">— ${esc(s.city)}</span>` : ''}<span class="stag">${onPathways(s)}</span></button>`).join('');
+    html += others.map(x => `<button type="button" class="sitem" onclick="askFromJoin(${ext.indexOf(x)})">${esc(x.n)}${x.c ? ` <span class="muted">— ${esc(x.c)}</span>` : ''}<span class="stag grey">${L('not on Pathways yet', 'ليست على Pathways بعد', 'pas encore sur Pathways')}</span></button>`).join('');
+    if (!mine.length && !others.length && !code) html += `<p class="hint">${!ql && !pool.length ? L('No schools from this country are on Pathways yet. Type your school’s name to search.', 'لا توجد مدارس من هذه الدولة على Pathways بعد. اكتبي اسم مدرستك للبحث.', 'Aucune école de ce pays sur Pathways pour l’instant. Tapez le nom de votre école.') : ql.length < 3 ? '' : L(`We can’t find “${esc(ql)}” on Pathways yet. Check the spelling, or try the name in English or Arabic. If your school isn’t on Pathways, tap “My school isn’t here” below.`, `لم نجد «${esc(ql)}» على Pathways بعد. تأكدي من الإملاء أو جرّبي الاسم بالعربية أو الإنجليزية. إن لم تكن مدرستك على Pathways فاضغطي «مدرستي غير موجودة هنا» بالأسفل.`, `Nous ne trouvons pas « ${esc(ql)} » sur Pathways. Vérifiez l’orthographe ou essayez le nom en anglais ou en arabe. Sinon, touchez « Mon école n’est pas là » ci-dessous.`)}</p>`;
+    if (others.length) html += `<p class="hint">${L('Schools marked “not on Pathways yet” come from map data. Tap yours to tell us about it.', 'المدارس المكتوب عليها «ليست على Pathways بعد» من بيانات الخرائط. اضغطي على مدرستك لتخبرينا بها.', 'Les écoles « pas encore sur Pathways » viennent des cartes. Touchez la vôtre pour nous la signaler.')}</p>`;
   } else {
-    html += others.map((x, i) => `<button type="button" class="sitem" onclick="pickExternal(${ext.indexOf(x)})"><b>${esc(x.n)}</b>${x.c ? ` <span class="muted">— ${esc(x.c)}</span>` : ''}</button>`).join('');
-    if (ql.length >= 3 && !others.length) html += `<p class="hint">${L('Not found in the map data — that’s fine, just type your school’s full name.', 'غير موجودة في بيانات الخرائط — لا بأس، اكتبي الاسم كاملاً.', 'Introuvable — tapez simplement le nom complet.')}</p>`;
+    // Registering: a school already on Pathways is joined, not registered twice.
+    const dup = ql.length >= 3 ? SS.findSchools(ql, dirSchools || [], city, 3) : [];
+    if (dup.length) html += `<p class="hint">${L('Already on Pathways? Join it instead:', 'موجودة على Pathways؟ انضمي إليها بدلاً من ذلك:', 'Déjà sur Pathways ? Rejoignez-la :')}</p>` + dup.map(s => `<button type="button" class="sitem" onclick="joinListed('${esc(s.id)}')"><b>✓ ${esc(s.name)}</b>${s.city ? ` <span class="muted">— ${esc(s.city)}</span>` : ''}<span class="stag">${L('join', 'انضمام', 'rejoindre')}</span></button>`).join('');
+    html += others.map(x => `<button type="button" class="sitem" onclick="pickExternal(${ext.indexOf(x)})"><b>${esc(x.n)}</b>${x.c ? ` <span class="muted">— ${esc(x.c)}</span>` : ''}</button>`).join('');
+    if (ql.length >= 3 && !others.length && !dup.length) html += `<p class="hint">${L('Not found in the map data — that’s fine, just type your school’s full name.', 'غير موجودة في بيانات الخرائط — لا بأس، اكتبي الاسم كاملاً.', 'Introuvable — tapez simplement le nom complet.')}</p>`;
   }
   if (ext.length) html += `<p class="attrib">${L('Search data', 'بيانات البحث', 'Données')}: © OpenStreetMap contributors · Wikidata</p>`;
   return html;
@@ -560,10 +627,14 @@ function schoolSearchInput(v) {
   const seq = ++searchSeq, c = joinCountry;
   searchTimer = setTimeout(async () => {
     box.insertAdjacentHTML('beforeend', `<p class="hint" id="searching">${L('Searching…', 'جارٍ البحث…', 'Recherche…')}</p>`);
-    let ext = [];
-    try { ext = await searchOutside(v.trim(), c); } catch (e) {}
+    // A school code typed in the search box finds its school too (one look-up, only for code-shaped text).
+    const code = signupKind === 'join' && SS.looksLikeCode(v) ? v.trim().toUpperCase() : '';
+    const [ext, hit] = await Promise.all([
+      searchOutside(v.trim(), c).catch(() => []),
+      code ? F.getDoc(F.doc(fb.fs, 'schoolCodes', code)).then(d => d.exists() ? { q: code, code, ...d.data() } : null).catch(() => null) : null
+    ]);
     if (seq !== searchSeq) return;
-    extResults = ext;
+    extResults = ext; codeHit = hit;
     const b2 = document.getElementById('schoolResults'); if (b2) b2.innerHTML = renderSchoolResults(v, ext);
   }, 400);
 }
@@ -631,6 +702,12 @@ async function doSignIn() {
 function readProfileForm() {
   const name = val('aName').trim();
   if (!name) { flash = t('nameReq'); render(); return null; }
+  if (signupKind === 'ask') {
+    const sn = val('aReqSchool').trim();
+    if (!sn) { flash = L('Type your school’s name.', 'اكتبي اسم مدرستك.', 'Tapez le nom de votre école.'); render(); return null; }
+    const r = val('aRole');
+    return { name, kind: 'ask', role: ['parent', 'student', 'teacher'].includes(r) ? r : 'parent', schoolName: sn.slice(0, 120), country: joinCountry || '', city: val('aCity').trim().slice(0, 80) };
+  }
   if (signupKind === 'new') { const sn = val('aSchool').trim(); if (!sn) { flash = t('nameReq'); render(); return null; } return { name, kind: 'new', inst: signupInst === 'university' ? 'university' : 'school', schoolName: sn, contact: val('aContact').trim().slice(0, 300), country: val('aCountry'), city: val('aCity').trim().slice(0, 80) }; }
   if (!foundSchool) { flash = t('codeNotFound'); render(); return null; }
   const role = (uniMode() ? ['student', 'teacher'] : ['parent', 'student', 'teacher']).includes(signupRole) ? signupRole : uniMode() ? 'student' : 'parent';
@@ -656,11 +733,19 @@ async function doSignUp() {
 }
 async function completeProfile() {
   const p = readProfileForm(); if (!p) return;
-  try { await createProfile(p); } catch (e) { console.warn(e); flash = t('writeErr'); render(); }
+  try { await createProfile(p); if (p.kind === 'ask') { flash = ''; render(); } } catch (e) { console.warn(e); flash = t('writeErr'); render(); }
 }
 function newCode() { let s = ''; const a = new Uint32Array(6); crypto.getRandomValues(a); a.forEach(n => { s += CODE_CHARS[n % CODE_CHARS.length]; }); return s; }
 async function createProfile(p) {
   const ref = F.doc(fb.fs, 'users', authUser.uid), email = String(authUser.email || '');
+  if (p.kind === 'ask') {
+    const r = { school: p.schoolName, city: p.city, country: p.country, role: p.role, person: p.name.slice(0, 100), email: email.slice(0, 200), createdAt: F.serverTimestamp() };
+    await F.setDoc(F.doc(fb.fs, 'schoolRequests', authUser.uid), r);
+    myReq = r; signupKind = 'join'; askWho = ''; preName = ''; joinCountry = ''; dirSchools = null;
+    return;
+  }
+  // Joining a school ends any earlier "my school isn't here" request.
+  if (myReq) { F.deleteDoc(F.doc(fb.fs, 'schoolRequests', authUser.uid)).catch(() => {}); myReq = false; }
   if (p.kind === 'join') {
     // If the school imported this email in its roster, the account joins its class already approved.
     let inv = null;
@@ -703,7 +788,7 @@ function stopAll() {
   knockUnsubs.forEach(u => { try { u(); } catch (e) {} }); knockUnsubs = []; knockKey = ''; S_knocksIn = []; if (myKnockUnsub) { try { myKnockUnsub(); } catch (e) {} myKnockUnsub = null; } myKnock = null;
   stopData();
   [profileUnsub, schoolUnsub].forEach(u => { if (u) { try { u(); } catch (e) {} } });
-  profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = []; allDirectory = {};
+  profileUnsub = schoolUnsub = null; me = null; school = null; isOwner = false; allSchools = []; allDirectory = {}; allRequests = []; myReq = undefined;
 }
 const onErr = e => { console.warn('Roots load error', e); if (e && e.code === 'resource-exhausted') quotaHit = true; else loadError = true; softRender(); };
 const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -736,9 +821,13 @@ function startProfile() {
       // sign-in must never show the owner's list to someone else.
       if (s.metadata && s.metadata.fromCache) return;
       isOwner = true; allSchools = list(s);
-      if (!unsubsOwner.dir) { unsubsOwner.dir = true; unsubsOwner.push(snap(F.collection(fb.fs, 'directory'), d => { allDirectory = {}; d.docs.forEach(x => { allDirectory[x.id] = x.data(); }); softRender(); }, () => {})); }
+      if (!unsubsOwner.dir) {
+        unsubsOwner.dir = true;
+        unsubsOwner.push(snap(F.collection(fb.fs, 'directory'), d => { allDirectory = {}; d.docs.forEach(x => { allDirectory[x.id] = x.data(); }); if (!(d.metadata && d.metadata.fromCache)) autoList(); softRender(); }, () => {}));
+        unsubsOwner.push(snap(F.collection(fb.fs, 'schoolRequests'), d => { allRequests = list(d); softRender(); }, () => {}));
+      }
       softRender();
-    }, () => { const was = isOwner || allSchools.length; isOwner = false; allSchools = []; allDirectory = {}; if (was) softRender(); });
+    }, () => { const was = isOwner || allSchools.length; isOwner = false; allSchools = []; allDirectory = {}; allRequests = []; if (was) softRender(); });
     unsubsOwner.push(u);
   } catch (e) {}
 }
@@ -1750,6 +1839,7 @@ function schoolSettings() {
     <div style="height:15px"></div>
     <div class="panel"><h2>${t('schoolSettings')}</h2>${accreditBadge()}${formSelect(L0('Type', 'النوع', 'Type'), 'ssKind', ['school', 'university'], school.kind === 'university' ? 'university' : 'school', k => k === 'university' ? '🎓 ' + L0('University', 'جامعة', 'Université') : '🏫 ' + L0('School', 'مدرسة', 'École'))}<p class="hint" style="margin-top:-6px">${L0('A university uses years and departments, lecturers, credit hours and transcripts with a GPA, and has no parent accounts.', 'الجامعة تستخدم السنوات والأقسام والمحاضرين والساعات المعتمدة وكشوف الدرجات بالمعدل التراكمي، ولا توجد حسابات لأولياء الأمور.', 'Une université utilise années, départements, enseignants, crédits et relevés avec moyenne (GPA), sans comptes parents.')}</p>${formInput(t('schoolName'), 'ssName', school.name, 'text', 'maxlength="120"')}
     <div class="formgrid">${formSelect(L('Country', 'الدولة', 'Pays'), 'ssCountry', countryOptions(), school.country || '', c => c ? countryName(c) : '—')}${formInput(L('City', 'المدينة', 'Ville'), 'ssCity', school.city || '', 'text', 'maxlength="80"')}</div>
+    ${formInput(L('Name in another language (optional)', 'الاسم بلغة أخرى (اختياري)', 'Nom dans une autre langue (facultatif)'), 'ssAlt', school.alt || '', 'text', 'maxlength="120" placeholder="' + esc(L('For example the Arabic or English name, so families find you either way', 'مثلاً الاسم بالعربية أو الإنجليزية، ليجدكم الأهل بأي منهما', 'Par exemple le nom en arabe ou en anglais')) + '"')}
     <div class="formgrid"><div class="field"><label for="ssGrades">${t('gradesLabel')}</label><textarea id="ssGrades" style="min-height:220px">${esc(GR().join('\n'))}</textarea></div>
     <div class="field"><label for="ssClasses">${t('classesLabel')}</label><input id="ssClasses" value="${esc(CL().join(', '))}"><span class="hint">${t('gradesHint')}</span></div></div>
     <button onclick="saveSchool()">${t('save')}</button></div>
@@ -1789,10 +1879,13 @@ function classJoinUrl(g, c, r) { return joinUrl(school.code) + '&g=' + encodeURI
 function classLink() { const el = document.getElementById('clLink'); if (el) el.value = classJoinUrl(val('clG'), val('clC'), val('clR')); }
 function accreditBadge() {
   if (mySchoolDir === undefined) { mySchoolDir = null; F.getDoc(F.doc(fb.fs, 'directory', sid())).then(d => { mySchoolDir = d.exists() ? d.data() : false; softRender(); }).catch(() => { mySchoolDir = false; }); }
-  if (uniMode()) return mySchoolDir ? `<div class="schoolfound">✓ ${L('Listed in the Pathways directory: students and lecturers can find your university by country when they sign up.', 'مدرجة في دليل Pathways: يمكن للطلاب والمحاضرين إيجاد جامعتك حسب الدولة عند التسجيل.', 'Inscrite dans l’annuaire Pathways : on trouve votre université par pays.')}</div>`
-    : mySchoolDir === false ? `<p class="hint">${L('Students and lecturers join with your university code or link.', 'ينضم الطلاب والمحاضرون بكود الجامعة أو رابطها.', 'Étudiants et enseignants rejoignent avec le code ou le lien.')}</p>` : '';
-  return mySchoolDir ? `<div class="schoolfound">✓ ${L('Roots-accredited — parents, students and teachers can find your school by country when they sign up.', 'معتمدة من Roots — يمكن للأهل والطلاب والمعلمين إيجاد مدرستك حسب الدولة عند التسجيل.', 'Accréditée Roots — votre école apparaît dans la liste par pays.')}</div>`
-    : mySchoolDir === false ? `<div class="notice">${L('Awaiting Roots accreditation. Until then, people join with your school code or link.', 'بانتظار اعتماد Roots. حتى ذلك الحين ينضم الأعضاء بكود المدرسة أو الرابط.', 'Accréditation Roots en attente. En attendant, on rejoint avec le code ou le lien.')}</div>` : '';
+  if (mySchoolDir === null) return '';
+  const open = (school.status || 'active') === 'active', on = open ? !!mySchoolDir : school.listed !== false;
+  const state = mySchoolDir
+    ? `<div class="schoolfound">✓ ${uniMode() ? L('Students and lecturers can find your university by name when they sign up.', 'يمكن للطلاب والمحاضرين إيجاد جامعتك بالاسم عند التسجيل.', 'On trouve votre université par son nom à l’inscription.') : L('Parents, students and teachers can find your school by name when they sign up.', 'يمكن للأهل والطلاب والمعلمين إيجاد مدرستك بالاسم عند التسجيل.', 'Parents, élèves et enseignants trouvent votre école par son nom à l’inscription.')}${mySchoolDir.accredited ? ' ' + L('Roots-accredited.', 'معتمدة من Roots.', 'Accréditée Roots.') : ''}</div>`
+    : !open ? `<p class="hint">${L('Your school shows in the sign-up search once the Pathways team opens it.', 'تظهر مدرستك في بحث التسجيل بعد أن يفتحها فريق Pathways.', 'Votre école apparaîtra dans la recherche après son ouverture.')}</p>`
+    : `<p class="hint">${L('Hidden from the sign-up search. People join with your code or link.', 'مخفية من بحث التسجيل. ينضم الأعضاء بالكود أو الرابط.', 'Masquée de la recherche. On rejoint avec le code ou le lien.')}</p>`;
+  return state + `<label class="row" style="gap:8px;margin:4px 0 12px"><input type="checkbox" id="ssListed" ${on ? 'checked' : ''} ${open ? '' : 'disabled'}> ${L('Show us in the sign-up search', 'أظهري مدرستنا في بحث التسجيل', 'Afficher l’école dans la recherche')}</label>`;
 }
 async function saveSchool() {
   const name = val('ssName').trim().slice(0, 120);
@@ -1800,12 +1893,18 @@ async function saveSchool() {
   const grades = [...new Set(val('ssGrades').split('\n').map(s => s.trim().replace(/\//g, '-').slice(0, 30)).filter(Boolean))].slice(0, 30);
   const classes = [...new Set(val('ssClasses').split(',').map(s => s.trim().replace(/\//g, '-').slice(0, 15)).filter(Boolean))].slice(0, 20);
   if (!name || !grades.length || !classes.length) return notify(t('nameReq'));
+  const alt = val('ssAlt').trim().slice(0, 120), lb = document.getElementById('ssListed');
+  const open = (school.status || 'active') === 'active', listed = lb && !lb.disabled ? lb.checked : school.listed !== false;
   const ok = await guard(async () => {
     const kind = val('ssKind') === 'university' ? 'university' : 'school';
-    await F.updateDoc(F.doc(fb.fs, 'schools', sid()), { name, grades, classes, country, city, kind });
+    await F.updateDoc(F.doc(fb.fs, 'schools', sid()), { name, grades, classes, country, city, kind, alt, listed });
     await F.updateDoc(F.doc(fb.fs, 'schoolCodes', school.code), { name, grades, classes, kind });
-    if (mySchoolDir) await F.updateDoc(F.doc(fb.fs, 'directory', sid()), { name, grades, classes, city, kind });
+    // The sign-up search entry follows the school's choice: shown (and kept up to date) or hidden.
+    if (open && listed && mySchoolDir) await F.updateDoc(F.doc(fb.fs, 'directory', sid()), { name, alt, grades, classes, country, city, kind });
+    else if (open && listed) await F.setDoc(F.doc(fb.fs, 'directory', sid()), dirEntry({ ...school, id: sid(), name, alt, grades, classes, country, city, kind }, false));
+    else if (!listed && mySchoolDir) await F.deleteDoc(F.doc(fb.fs, 'directory', sid()));
   });
+  mySchoolDir = undefined;
   if (ok) { notify(t('saved')); logAct('school settings', `${name} · ${grades.length} grades · ${classes.length} classes`); }
 }
 
@@ -1820,24 +1919,55 @@ function schoolsPage() {
   const rows = allSchools.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : (typeof v === 'string' ? v.slice(0, 10) : '');
   const waiting = rows.filter(s => s.status === 'pending');
-  return previewPanel() + viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`)
+  return previewPanel() + viewTitle(t('schools'), `${t('schoolsHint')} · ${rows.length}`) + requestsPanel()
     + `<div class="panel ${waiting.length ? 'waitpanel' : ''}"><h2>⏳ ${L('New schools waiting for your approval', 'مدارس جديدة بانتظار موافقتك', 'Nouvelles écoles à valider')} · ${waiting.length}</h2>${waiting.map(s => `<div class="item"><div class="row space"><div><b>${esc(s.name)}</b> <span class="hint">· ${s.country ? esc(countryName(s.country)) : '—'}${s.city ? ' · ' + esc(s.city) : ''} · ${esc(date(s.createdAt))}</span>${s.contact ? `<div>${esc(s.contact)}</div>` : ''}${s.adminEmail ? `<div class="hint">${esc(s.adminEmail)}</div>` : ''}</div><div class="row"><button onclick="reviewSchool('${esc(s.id)}','active')">✓ ${L('Approve and open', 'وافقي وافتحي الحساب', 'Valider')}</button><button class="secondary" onclick="reviewSchool('${esc(s.id)}','declined')">${L('Decline', 'رفض', 'Refuser')}</button></div></div></div>`).join('') || `<p class="hint">${L('No schools are waiting. New schools appear here as soon as they register.', 'لا توجد مدارس بانتظار الموافقة. تظهر المدارس الجديدة هنا فور تسجيلها.', 'Aucune école en attente.')}</p>`}</div>`
     + `<div class="panel scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('Country', 'الدولة', 'Pays')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${t('schoolCode')}</th><th>${t('created')}</th><th>${L('Status · public list', 'الحالة · القائمة العامة', 'Statut · liste publique')}</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}${ownerUsage && ownerUsage[s.id] ? `<div class="hint">${L('Today', 'اليوم', 'Aujourd’hui')}: ~${ownerUsage[s.id].toLocaleString()} ${L('reads', 'قراءة', 'lectures')}</div>` : ''}</td><td>${s.country ? esc(countryName(s.country)) : '—'}</td><td>${esc(s.city || '—')}</td><td><b class="code">${esc(s.code)}</b></td><td>${esc(date(s.createdAt))}</td>
-      <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : allDirectory[s.id] ? `<button class="tablebtn" onclick="toggleAccredit('${esc(s.id)}')">✓ ${L('Accredited', 'معتمدة', 'Accréditée')}</button>` : `<button class="tablebtn secondary" onclick="toggleAccredit('${esc(s.id)}')">${L('Accredit', 'اعتماد', 'Accréditer')}</button>`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
-      <p class="hint">${L('Accredited schools appear in the country list when people sign up. Schools without a country cannot be listed until their admin sets it in School settings.', 'تظهر المدارس المعتمدة في قائمة الدولة عند التسجيل. يجب أن تحدد إدارة المدرسة الدولة في الإعدادات أولاً.', 'Les écoles accréditées apparaissent dans la liste par pays. Le pays doit être renseigné.')}</p></div>`;
+      <td>${s.status === 'pending' ? '⏳ ' + L('Waiting', 'بانتظار الموافقة', 'En attente') : s.status === 'declined' ? `<button class="tablebtn secondary" onclick="reviewSchool('${esc(s.id)}','active')">${L('Declined · open it', 'مرفوضة · افتحيها', 'Refusée · ouvrir')}</button>` : `<button class="tablebtn ${allDirectory[s.id] ? '' : 'secondary'}" onclick="toggleListed('${esc(s.id)}')">${allDirectory[s.id] ? '✓ ' + L('In the sign-up search', 'في بحث التسجيل', 'Dans la recherche') : L('Hidden · show it', 'مخفية · أظهريها', 'Masquée · afficher')}</button> ${allDirectory[s.id] ? `<button class="tablebtn ${allDirectory[s.id].accredited ? '' : 'secondary'}" onclick="toggleAccredit('${esc(s.id)}')">${allDirectory[s.id].accredited ? '✓ ' + L('Accredited', 'معتمدة', 'Accréditée') : L('Accredit', 'اعتماد', 'Accréditer')}</button>` : ''}`}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">—</td></tr>`}</tbody></table>
+      <p class="hint">${L('Every open school can be found by name when people sign up, unless you or its admin hide it. A school with no country shows up when its name is searched from any country. “Accredited” adds the Roots-accredited label.', 'كل مدرسة مفتوحة يمكن إيجادها بالاسم عند التسجيل، إلا إذا أخفيتِها أنتِ أو إدارتها. المدرسة بلا دولة تظهر عند البحث باسمها من أي دولة. «اعتماد» يضيف شارة معتمدة من Roots.', 'Chaque école ouverte est trouvable par son nom à l’inscription, sauf si elle est masquée. « Accréditer » ajoute le label Roots.')}</p></div>`;
 }
 function reviewSchool(id, status) {
   const s = allSchools.find(x => x.id === id); if (!s) return;
-  const go = () => guard(() => F.updateDoc(F.doc(fb.fs, 'schools', id), { status, reviewedAt: F.serverTimestamp() }));
+  const go = () => guard(async () => {
+    await F.updateDoc(F.doc(fb.fs, 'schools', id), { status, reviewedAt: F.serverTimestamp() });
+    // An open school can be found by name when people sign up (unless it chose to stay hidden); a declined one cannot.
+    if (status === 'active' && s.listed !== false) await F.setDoc(F.doc(fb.fs, 'directory', id), dirEntry(s, allDirectory[id] && allDirectory[id].accredited));
+    if (status !== 'active' && allDirectory[id]) await F.deleteDoc(F.doc(fb.fs, 'directory', id));
+  });
   if (status === 'active') return ask(L(`Open ${s.name}'s account? Its admin can then add teachers and students, and people can join with its code.`, `فتح حساب ${s.name}؟ ستتمكن إدارتها من إضافة المعلمين والطلاب، ويمكن الانضمام بكودها.`, `Ouvrir le compte de ${s.name} ?`), go);
   ask(L(`Decline ${s.name}? Its admin will see that the account was not opened. You can open it later from this page.`, `رفض ${s.name}؟ سترى إدارتها أن الحساب لم يُفتح، ويمكنك فتحه لاحقاً من هذه الصفحة.`, `Refuser ${s.name} ?`), go);
 }
-function toggleAccredit(id) {
+// What the public sign-up search shows about a school: no people, no contact details.
+function dirEntry(s, accredited) {
+  return { schoolId: s.id, kind: s.kind === 'university' ? 'university' : 'school', name: String(s.name || '').slice(0, 120), alt: String(s.alt || '').slice(0, 120), country: s.country || '', city: s.city || '', grades: s.grades || DEFAULT_GRADES, classes: s.classes || DEFAULT_CLASSES, accredited: !!accredited, listedAt: F.serverTimestamp() };
+}
+// Every open school is findable when people sign up. Runs once a session in the owner's browser and lists any open school
+// that is missing (schools opened before listing was automatic), except schools that chose to stay hidden.
+function autoList() {
+  if (autoListed || !isOwner || !allSchools.length) return;
+  autoListed = true;
+  allSchools.filter(s => (s.status || 'active') === 'active' && s.listed !== false && !allDirectory[s.id])
+    .forEach(s => F.setDoc(F.doc(fb.fs, 'directory', s.id), dirEntry(s, false)).catch(e => console.warn('list school', s.id, e)));
+}
+function toggleListed(id) {
   const s = allSchools.find(x => x.id === id); if (!s) return;
-  if (allDirectory[id]) return ask(L(`Remove Roots accreditation from ${s.name}? It will disappear from the public school list (members keep their accounts).`, `إلغاء اعتماد ${s.name}؟ ستختفي من القائمة العامة (يحتفظ الأعضاء بحساباتهم).`, `Retirer l'accréditation de ${s.name} ?`), () => guard(() => F.deleteDoc(F.doc(fb.fs, 'directory', id))));
-  if (!s.country) return notify(L('This school has no country yet. Ask its admin to set it in School settings.', 'لم تحدد هذه المدرسة دولتها بعد.', "Cette école n'a pas encore de pays."));
-  ask(L(`Accredit ${s.name} (${countryName(s.country)})? It will be listed publicly for people joining from that country.`, `اعتماد ${s.name} (${countryName(s.country)})؟ ستظهر في القائمة العامة لهذه الدولة.`, `Accréditer ${s.name} ?`),
-    () => guard(() => F.setDoc(F.doc(fb.fs, 'directory', id), { schoolId: id, kind: s.kind === 'university' ? 'university' : 'school', name: s.name, country: s.country, city: s.city || '', grades: s.grades || DEFAULT_GRADES, classes: s.classes || DEFAULT_CLASSES, accredited: true, accreditedAt: F.serverTimestamp() })));
+  if (allDirectory[id]) return ask(L(`Hide ${s.name} from the sign-up search? People can still join with its code or link.`, `إخفاء ${s.name} من بحث التسجيل؟ يمكن الانضمام بكودها أو رابطها.`, `Masquer ${s.name} de la recherche ? On peut toujours rejoindre avec le code.`),
+    () => guard(async () => { await F.updateDoc(F.doc(fb.fs, 'schools', id), { listed: false }); await F.deleteDoc(F.doc(fb.fs, 'directory', id)); }));
+  guard(async () => { await F.updateDoc(F.doc(fb.fs, 'schools', id), { listed: true }); await F.setDoc(F.doc(fb.fs, 'directory', id), dirEntry(s, false)); });
+}
+function toggleAccredit(id) {
+  const s = allSchools.find(x => x.id === id), d = allDirectory[id]; if (!s) return;
+  if (d && d.accredited) return ask(L(`Remove Roots accreditation from ${s.name}? It stays in the sign-up search.`, `إلغاء اعتماد ${s.name}؟ تبقى في بحث التسجيل.`, `Retirer l'accréditation de ${s.name} ?`), () => guard(() => F.updateDoc(F.doc(fb.fs, 'directory', id), { accredited: false })));
+  ask(L(`Accredit ${s.name}? It shows “Roots-accredited” in the sign-up search.`, `اعتماد ${s.name}؟ ستظهر «معتمدة من Roots» في بحث التسجيل.`, `Accréditer ${s.name} ?`),
+    () => guard(() => d ? F.updateDoc(F.doc(fb.fs, 'directory', id), { accredited: true, accreditedAt: F.serverTimestamp() }) : F.setDoc(F.doc(fb.fs, 'directory', id), { ...dirEntry(s, true), accreditedAt: F.serverTimestamp() })));
+}
+function doneRequest(id) { guard(() => F.deleteDoc(F.doc(fb.fs, 'schoolRequests', id))); }
+function requestsPanel() {
+  const date = v => v && v.toDate ? v.toDate().toISOString().slice(0, 10) : '';
+  const rows = allRequests.slice().sort((a, b) => String(SS.tokens(a.school).join('')).localeCompare(String(SS.tokens(b.school).join(''))) || ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
+  const same = {}; rows.forEach(r => { const k = SS.tokens(r.school).join(''); same[k] = (same[k] || 0) + 1; });
+  return `<div class="panel ${rows.length ? 'waitpanel' : ''}"><h2>👪 ${L('Schools people asked for', 'مدارس طلبها المستخدمون', 'Écoles demandées')} · ${rows.length}</h2>
+    <p class="hint">${L('These people made an account but their school isn’t on Pathways yet. When the school registers and you open it, they find it in the search and the school approves them. Tap Done once you’ve followed up.', 'أنشأ هؤلاء حساباً لكن مدرستهم ليست على Pathways بعد. عندما تسجّل المدرسة وتفتحينها، يجدونها في البحث وتوافق المدرسة عليهم. اضغطي «تم» بعد المتابعة.', 'Ces personnes ont un compte mais leur école n’est pas sur Pathways. Quand l’école est ouverte, elles la trouvent et l’école les approuve.')}</p>
+    ${rows.length ? `<div class="scroll"><table><thead><tr><th>${t('schoolName')}</th><th>${L('City', 'المدينة', 'Ville')}</th><th>${L('Asked by', 'الطلب من', 'Demandé par')}</th><th>${t('created')}</th><th></th></tr></thead><tbody>${rows.map(r => { const n = same[SS.tokens(r.school).join('')]; return `<tr><td><b>${esc(r.school)}</b>${n > 1 ? ` <span class="stag">${n} ${L('people', 'أشخاص', 'personnes')}</span>` : ''}</td><td>${esc([r.city, r.country ? countryName(r.country) : ''].filter(Boolean).join(' · ') || '—')}</td><td>${esc(r.person || '')} · ${esc(roleLabel(r.role))}<div class="hint">${esc(r.email || '')}</div></td><td>${esc(date(r.createdAt))}</td><td><button class="tablebtn secondary" onclick="doneRequest('${esc(r.id)}')">${L('Done', 'تم', 'Fait')}</button></td></tr>`; }).join('')}</tbody></table></div>` : ''}</div><div style="height:15px"></div>`;
 }
 
 /* ---------- reports ---------- */
@@ -4757,7 +4887,7 @@ Object.assign(window, { setRoomFilter, toggleArrange, cycleDoor, nudgeRoom, kind
   saveMeeting, deleteMeeting, setApproved, editMember, saveMember, exportIssues, exportAll, saveName, accountReset, setTheme, saveSchool, saveGrading, weightSum, copyText,
   doSignIn, doSignUp, doReset, setUseUsername, changePass, resendVerify, checkVerified, doSignOut, completeProfile, findSchool, setKind, clearSchool, render,
   markDirty: () => { checkDirty = true; },
-  setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, registerFromJoin, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
+  setSignupRole, setInst, applyStarter, setCodeBox, setJoinCountry, pickDir, setRegCountry, schoolSearchInput, pickExternal, citySearchInput, pickCity, askFromJoin, joinListed, pickCode, setAskWho, shareReq, cancelReq, toggleListed, doneRequest, toggleAccredit, reviewSchool, editCourse, saveCourse, openCourseView, setCourseTab, showLesson, editLesson, saveLesson, deleteLesson, showAssign, editAssign, saveAssign, deleteAssign,
   submitWork, markOne, exToggle, excuseOne, markAllQuiz, openWork, qbAdd, qbOpt, useIdea, pickIdea, presentLesson, downloadLessonPptx, showWholeYear, critTick, rubricScore, openReport, setGbView, approveAllWaiting, importRoster, saveRoster, openFile, downloadIcs, newMessage, sendMessage, openChatWith, val, classLink, useE2Import, dropE2Import, setGb, exportGradebook, setAtt, saveAttendance, editNews, saveNews, deleteNews, linkChild, setAuthMode: m => { authMode = m; flash = ''; render(); }
 });
 

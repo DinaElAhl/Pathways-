@@ -127,13 +127,37 @@ service cloud.firestore {
 
     // ---------- public directory of Roots-accredited schools ----------
     // Anyone (even before signing up) can list accredited schools by country to join one.
+    // Every open school is listed (the owner's approval adds it); the school's admin may hide it again or list it.
+    function validDir(d) {
+      return str(d.name, 120) && d.name.size() > 0 && str(d.get('alt', ''), 120) && str(d.get('city', ''), 80)
+        && d.get('country', '') is string && d.get('country', '').size() <= 2 && d.get('kind', 'school') in ['school','university']
+        && validLists(d);
+    }
     match /directory/{schoolId} {
       allow read: if true;
-      allow create: if rootsOwner();
-      allow delete: if rootsOwner() || closing(schoolId);
+      allow create: if rootsOwner()
+        || (isAdmin(schoolId) && openSchool(schoolId) && request.resource.data.schoolId == schoolId
+            && request.resource.data.accredited == false
+            && request.resource.data.keys().hasOnly(['schoolId','kind','name','alt','country','city','grades','classes','accredited','listedAt'])
+            && validDir(request.resource.data));
+      allow delete: if rootsOwner() || isAdmin(schoolId);
       allow update: if rootsOwner()
-        || (isAdmin(schoolId) && changed().hasOnly(['name','grades','classes','city','kind'])
-            && str(request.resource.data.name, 120) && validLists(request.resource.data));
+        || (isAdmin(schoolId) && changed().hasOnly(['name','alt','grades','classes','country','city','kind'])
+            && validDir(request.resource.data));
+    }
+
+    // ---------- "my school isn't on Pathways yet" ----------
+    // Someone with an account but no school says which school they want; only they and the Pathways owner see it.
+    match /schoolRequests/{uid} {
+      allow get: if rootsOwner() || (signedIn() && request.auth.uid == uid);
+      allow list: if rootsOwner();
+      allow create, update: if signedIn() && request.auth.uid == uid && !hasProfile()
+        && request.resource.data.keys().hasOnly(['school','city','country','role','person','email','createdAt'])
+        && str(request.resource.data.school, 120) && request.resource.data.school.size() > 0
+        && str(request.resource.data.city, 80) && request.resource.data.country is string && request.resource.data.country.size() <= 2
+        && request.resource.data.role in ['parent','student','teacher'] && str(request.resource.data.person, 100)
+        && request.resource.data.email == request.auth.token.get('email', '') && request.resource.data.createdAt == request.time;
+      allow delete: if rootsOwner() || (signedIn() && request.auth.uid == uid);
     }
 
     // ---------- schools ----------
@@ -155,13 +179,15 @@ service cloud.firestore {
         && validLists(request.resource.data);
       // Only the Roots LMS owner opens (or declines) a new school's account.
       allow update: if (rootsOwner() && changed().hasOnly(['status','reviewedAt']) && request.resource.data.status in ['active','declined','pending'])
+        || (rootsOwner() && changed().hasOnly(['listed']) && request.resource.data.listed is bool)
         || isAdmin(schoolId) && changed().hasOnly(['grading']) && validGrading(request.resource.data.grading)
         || isAdmin(schoolId) && changed().hasOnly(['hours']) && validHoursCfg(request.resource.data.hours)
         || isAdmin(schoolId) && changed().hasOnly(['calendar']) && validCalendar(request.resource.data.calendar)
         || isAdmin(schoolId) && changed().hasOnly(['closing','closingAt']) && request.resource.data.closing is bool
         || isAdmin(schoolId)
-        && changed().hasOnly(['name','grades','classes','country','city','kind'])
+        && changed().hasOnly(['name','grades','classes','country','city','kind','alt','listed'])
         && request.resource.data.get('kind', 'school') in ['school','university']
+        && str(request.resource.data.get('alt', ''), 120) && request.resource.data.get('listed', true) is bool
         && str(request.resource.data.name, 120) && request.resource.data.name.size() > 0
         && request.resource.data.get('country', '') is string && request.resource.data.get('country', '').size() <= 2
         && str(request.resource.data.get('city', ''), 80)
