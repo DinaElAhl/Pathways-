@@ -3598,12 +3598,12 @@ async function rollPeriod(base, p) {
   const pd = ps.data();
   return { ...p, total: all.data().count, present: pres.data().count, pn: pd.n, pavg: pd.n ? pd.avg : null };
 }
-function rollPeriodsFor() { return PT.periods(school && school.calendar, today()); }
+function rollPeriodsFor() { return PT.periods(school && school.calendar, localToday()); }
 async function loadRoll(key, base, wide) {
   const c = rollCache[key]; if ((c && Date.now() - c.at < ROLL_TTL) || rollBusy[key]) return;
   rollBusy[key] = true;
   try {
-    const P = rollPeriodsFor(), weeks = wide ? PT.lastWeeks(today(), 6) : [];
+    const P = rollPeriodsFor(), weeks = wide ? PT.lastWeeks(localToday(), 6) : [];
     const want = wide ? [...weeks, ...P.quarters.filter(q => q.started), P.mid, P.final] : [P.week];
     const got = await Promise.all(want.map(p => rollPeriod(base, p)));
     const byKey = k => got.find(g => g.key === k);
@@ -3673,7 +3673,7 @@ function showRoll() { rollShow = true; render(); }
 
 /* ---------- the school's quarters (School settings) ---------- */
 function calendarPanel() {
-  const own = PT.cleanCalendar(school && school.calendar), q = (own || PT.defaultCalendar(today())).q;
+  const own = PT.cleanCalendar(school && school.calendar), q = (own || PT.defaultCalendar(localToday())).q;
   return `<div class="panel"><h2>🗓 ${L('School year: quarters', 'العام الدراسي: الأرباع', 'Année scolaire : trimestres')}</h2>
   <p class="hint">${L('Attendance and participation add up by week, by quarter, at mid-term (quarters 1 and 2) and at the end of the year (all four). Set your own dates; until then Pathways uses September to June.', 'يُجمع الحضور والمشاركة أسبوعياً وفي كل ربع وفي منتصف العام (الربعان ١ و٢) وفي نهاية العام (الأرباع الأربعة). ضعي مواعيد مدرستك، وحتى ذلك يستخدم Pathways الفترة من سبتمبر إلى يونيو.', 'La présence et la participation s’additionnent par semaine, trimestre, mi-parcours (T1 et T2) et fin d’année. Fixez vos dates ; sinon septembre à juin.')}</p>
   ${q.map((x, i) => `<div class="formgrid">${formInput(qName(i + 1) + ' · ' + L('from', 'من', 'du'), 'calF' + i, x.from, 'date')}${formInput(L('to', 'إلى', 'au'), 'calT' + i, x.to, 'date')}</div>`).join('')}
@@ -3686,11 +3686,11 @@ async function saveCalendar() {
 }
 // Report cards: quick buttons for each quarter, mid-term and final.
 function rcPeriodChips() {
-  const full = PT.cleanCalendar(school && school.calendar) || PT.defaultCalendar(today());
+  const full = PT.cleanCalendar(school && school.calendar) || PT.defaultCalendar(localToday());
   const items = [...full.q.map((x, i) => [qName(i + 1), x.from, x.to]), [L('Mid-term', 'منتصف العام', 'Mi-parcours'), full.q[0].from, full.q[1].to], [L('Final', 'نهاية العام', 'Final'), full.q[0].from, full.q[3].to]];
-  return `<div class="chips" style="margin:0 0 10px">${items.map(([n, f, to]) => `<button type="button" class="chip${rcFrom === f && rcTo === (to > today() ? today() : to) ? ' on' : ''}" onclick="rcPick('${esc(n)}','${f}','${to}')">${esc(n)}</button>`).join('')}</div>`;
+  return `<div class="chips" style="margin:0 0 10px">${items.map(([n, f, to]) => `<button type="button" class="chip${rcFrom === f && rcTo === (to > localToday() ? localToday() : to) ? ' on' : ''}" onclick="rcPick('${esc(n)}','${f}','${to}')">${esc(n)}</button>`).join('')}</div>`;
 }
-function rcPick(n, f, to) { rcTerm = n; rcFrom = f; rcTo = to > today() ? today() : to; rcData = null; render(); loadReportCards(); }
+function rcPick(n, f, to) { rcTerm = n; rcFrom = f; rcTo = to > localToday() ? localToday() : to; rcData = null; render(); loadReportCards(); }
 
 /* Reminders while the app is open (closed-app push needs the paid plan's server). */
 let remindTimer = null; const reminded = new Set();
