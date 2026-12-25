@@ -38,7 +38,9 @@ async function client(u, idx) {
   L(query(scol('messages'), where('from', '==', u.uid), orderBy('createdAt', 'desc'), limit(40)));
   const users_ = collection(db, 'users');
   if (role === 'admin' || role === 'teacher') {
-    L(query(scol('timetable'), limit(300)));
+    const HL = role === 'admin' && process.env.HEAD === '1';
+    if (HL) { L(query(scol('timetable'), where('days', 'array-contains', new Date().getDay()))); L(query(scol('timetable'), where('date', '==', day(0)))); }
+    else L(query(scol('timetable'), limit(300)));
     const cs = await (L(scol('courses')), pending[pending.length - 1]);
     if (role === 'teacher') {
       const own = cs.docs.filter(d => d.data().teacherId === u.uid); const ids = own.map(d => d.id).sort();
@@ -48,8 +50,10 @@ async function client(u, idx) {
         L(query(scol('assignments'), where('courseId', 'in', ch), ...win()));
         L(query(scol('submissions'), where('courseId', 'in', ch), where('status', '==', 'submitted'))); }
     } else {
-      L(query(scol('assignments'), ...win())); L(scol('invites'));
-      L(query(users_, inSchool));
+      L(query(scol('assignments'), ...(HL ? [where('dueKey', '>=', day(0))] : win()))); L(scol('invites'));
+      L(query(users_, inSchool, ...(HL ? [where('approved', '==', false)] : [])));
+      if (HL) { const st = [inSchool, where('role', '==', 'student'), where('approved', '==', true)];
+        try { await Promise.all([getCountFromServer(query(users_, ...st)), getCountFromServer(query(users_, ...st, where('seen', '<', day(-14))))]); reads += 2; } catch (e) { err(stats.errors, e); } }
       L(query(scol('issues'), where('visibility', '==', 'schoolOnly'))); L(query(scol('issues'), where('visibility', '==', 'classSummary')));
       L(scol('meetings')); L(scol('checks'));
       try { const wk = day(-7); const q = [where('status', '==', 'submitted')];
