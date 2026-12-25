@@ -479,8 +479,8 @@ function askScreen(withAccount, acct) {
     <h3>${nm ? L(`“${esc(nm)}” isn’t on Pathways yet`, `«${esc(nm)}» ليست على Pathways بعد`, `« ${esc(nm)} » n’est pas encore sur Pathways`) : L('Your school isn’t on Pathways yet', 'مدرستك ليست على Pathways بعد', 'Votre école n’est pas encore sur Pathways')}</h3>
     <p>${L('What do you do at this school?', 'ما دورك في هذه المدرسة؟', 'Quel est votre rôle dans cette école ?')}</p>
     <div class="askwho" style="display:grid;gap:10px;margin-bottom:14px">
-      <button type="button" class="secondary" style="width:100%;text-align:start" onclick="setKind('new')">🏫 <b>${L('I run this school', 'أنا من إدارة المدرسة', 'Je dirige cette école')}</b><br><span class="hint">${L('Head, owner or school office: register the school. The Pathways team approves it, then you add teachers and families.', 'المديرة أو المالكة أو مكتب المدرسة: سجّلي المدرسة. يوافق فريق Pathways عليها، ثم تضيفين المعلمين والأهل.', 'Direction ou secrétariat : inscrivez l’école. L’équipe Pathways la valide, puis vous ajoutez enseignants et familles.')}</span></button>
-      <button type="button" class="${askWho === 'member' ? '' : 'secondary'}" style="width:100%;text-align:start" onclick="setAskWho('member')">👪 <b>${L('I’m a parent, student or teacher', 'أنا ولية أمر أو طالبة أو معلمة', 'Je suis parent, élève ou enseignant')}</b><br><span class="hint">${L('Make your account now and tell us your school. You join it as soon as it’s on Pathways.', 'أنشئي حسابك الآن وأخبرينا باسم مدرستك. تنضمين إليها فور وصولها إلى Pathways.', 'Créez votre compte maintenant et indiquez votre école. Vous la rejoignez dès qu’elle est sur Pathways.')}</span></button>
+      <button type="button" class="secondary" style="width:100%;text-align:start" onclick="setKind('new')">🏫 <b>${L('I run this school', 'أنا من إدارة المدرسة', 'Je dirige cette école')}</b><br><span class="hint" style="color:inherit;opacity:.92">${L('Head, owner or school office: register the school. The Pathways team approves it, then you add teachers and families.', 'المديرة أو المالكة أو مكتب المدرسة: سجّلي المدرسة. يوافق فريق Pathways عليها، ثم تضيفين المعلمين والأهل.', 'Direction ou secrétariat : inscrivez l’école. L’équipe Pathways la valide, puis vous ajoutez enseignants et familles.')}</span></button>
+      <button type="button" class="${askWho === 'member' ? '' : 'secondary'}" style="width:100%;text-align:start" onclick="setAskWho('member')">👪 <b>${L('I’m a parent, student or teacher', 'أنا ولية أمر أو طالبة أو معلمة', 'Je suis parent, élève ou enseignant')}</b><br><span class="hint" style="color:inherit;opacity:.92">${L('Make your account now and tell us your school. You join it as soon as it’s on Pathways.', 'أنشئي حسابك الآن وأخبرينا باسم مدرستك. تنضمين إليها فور وصولها إلى Pathways.', 'Créez votre compte maintenant et indiquez votre école. Vous la rejoignez dès qu’elle est sur Pathways.')}</span></button>
     </div>`;
   if (askWho !== 'member') return head;
   return head + `<div class="field"><label for="aReqSchool">${L('Your school’s name', 'اسم مدرستك', 'Nom de votre école')}</label><input id="aReqSchool" maxlength="120" value="${esc(nm)}"></div>`
@@ -595,8 +595,8 @@ function renderSchoolResults(q, ext) {
   const joining = signupKind === 'join';
   const city = val('aCity') || preCity;
   const pool = (dirSchools || []).filter(s => ql || s.country === joinCountry);
-  const mine = ql ? SS.findSchools(ql, pool, city) : pool.slice(0, 20);
   const code = codeHit && codeHit.q === ql.toUpperCase() ? codeHit : null;
+  const mine = (ql ? SS.findSchools(ql, pool, city) : pool.slice(0, 20)).filter(s => !code || s.id !== code.schoolId);
   const onPathways = s => s.accredited ? L('Roots-accredited', 'معتمدة من Roots', 'Accréditée Roots') : L('On Pathways', 'على Pathways', 'Sur Pathways');
   const listed = new Set(pool.map(s => SS.tokens(s.name).join('')));
   const others = ext.filter(x => !listed.has(SS.tokens(x.n).join('')));
@@ -1885,7 +1885,7 @@ function accreditBadge() {
     ? `<div class="schoolfound">✓ ${uniMode() ? L('Students and lecturers can find your university by name when they sign up.', 'يمكن للطلاب والمحاضرين إيجاد جامعتك بالاسم عند التسجيل.', 'On trouve votre université par son nom à l’inscription.') : L('Parents, students and teachers can find your school by name when they sign up.', 'يمكن للأهل والطلاب والمعلمين إيجاد مدرستك بالاسم عند التسجيل.', 'Parents, élèves et enseignants trouvent votre école par son nom à l’inscription.')}${mySchoolDir.accredited ? ' ' + L('Roots-accredited.', 'معتمدة من Roots.', 'Accréditée Roots.') : ''}</div>`
     : !open ? `<p class="hint">${L('Your school shows in the sign-up search once the Pathways team opens it.', 'تظهر مدرستك في بحث التسجيل بعد أن يفتحها فريق Pathways.', 'Votre école apparaîtra dans la recherche après son ouverture.')}</p>`
     : `<p class="hint">${L('Hidden from the sign-up search. People join with your code or link.', 'مخفية من بحث التسجيل. ينضم الأعضاء بالكود أو الرابط.', 'Masquée de la recherche. On rejoint avec le code ou le lien.')}</p>`;
-  return state + `<label class="row" style="gap:8px;margin:4px 0 12px"><input type="checkbox" id="ssListed" ${on ? 'checked' : ''} ${open ? '' : 'disabled'}> ${L('Show us in the sign-up search', 'أظهري مدرستنا في بحث التسجيل', 'Afficher l’école dans la recherche')}</label>`;
+  return state + `<label style="display:flex;align-items:center;gap:10px;margin:4px 0 14px;font-weight:600"><input type="checkbox" id="ssListed" style="width:22px;height:22px;flex:none;margin:0" ${on ? 'checked' : ''} ${open ? '' : 'disabled'}> ${L('Show us in the sign-up search', 'أظهري مدرستنا في بحث التسجيل', 'Afficher l’école dans la recherche')}</label>`;
 }
 async function saveSchool() {
   const name = val('ssName').trim().slice(0, 120);
