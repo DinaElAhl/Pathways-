@@ -97,6 +97,18 @@ export function sampleData(now, TS) {
   sc('issues', 'i2', { title: 'Water fountain broken on floor 2', description: 'Children have no water near their class.', category: categoryFirst(), priority: 'High', grade: 'Grade 5', class: 'A', status: 'verified', visibility: 'schoolOnly', owner: 'Facilities', due: day(3), schoolResponse: 'A plumber is coming this week.', created: day(-6), createdBy: 'demo-parent2', createdAt: at(-6) });
   sc('meetings', 'mt1', { title: 'Class parents’ meeting', date: day(6), grade: 'Grade 5', class: 'A', agenda: 'Homework plan\nTrip\nQur’an competition', minutes: '', actions: '', createdBy: 'demo-head' });
   sc('consents', 'demo-yusuf', { studentId: 'demo-yusuf', studentName: 'Yusuf Adel', by: 'demo-parent', byName: 'Adel Mahmoud', method: 'app', version: '2026-12', at: at(-30) });
+  // school building: rooms with who's in right now
+  const room = (id, d) => sc('rooms', id, { audience: 'all', status: 'open', link: '', shelf: '', courseId: '', courseTitle: '', knock: true, colorSet: true, updatedAt: at(-1), ...d });
+  room('r-head', { name: 'Ms. Huda · Head’s office', kind: 'office', ownerId: 'demo-head', ownerName: 'Ms. Huda Kamal', color: '#e06470', order: 0 });
+  room('r-ahmed', { name: 'Mr. Ahmed · Office', kind: 'office', ownerId: 'demo-teacher', ownerName: 'Mr. Ahmed Saleh', color: '#f08a3c', status: 'busy', order: 1 });
+  room('r-5a', { name: 'Grade 5 · A classroom', kind: 'classroom', ownerId: 'demo-teacher', ownerName: 'Mr. Ahmed Saleh', color: '#3d8bd9', knock: false, order: 2, shelf: 'Sun and moon letters game | https://wordwall.net/\nWord cards | https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit' });
+  room('r-lib', { name: 'Library', kind: 'library', ownerId: 'demo-teacher2', ownerName: 'Ms. Sarah Ali', color: '#8b6cd8', knock: false, order: 3, shelf: 'Reading log | https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit\nStory of the week | https://www.storyweaver.org.in/\nScience facts | https://www.khanacademy.org/science' });
+  room('r-study', { name: 'Quiet study hall', kind: 'study', audience: 'students', ownerId: 'demo-teacher2', ownerName: 'Ms. Sarah Ali', color: '#2f8f5b', knock: false, order: 4 });
+  room('r-staff', { name: 'Staff room', kind: 'staff', audience: 'staff', ownerId: 'demo-head', ownerName: 'Ms. Huda Kamal', color: '#f5c518', knock: false, order: 5 });
+  room('r-help', { name: 'Help desk', kind: 'help', ownerId: 'demo-head', ownerName: 'Ms. Huda Kamal', color: '#22a39a', knock: false, status: 'away', order: 6 });
+  const here = (u, n, r, role) => sc('presence', u, { room: r, name: n, role, at: new TS(now - 2 * 6e4) });
+  here('demo-mona', 'Mona Ali', 'r-lib', 'student'); here('demo-omar', 'Omar Hassan', 'r-lib', 'student'); here('demo-laila', 'Laila Samir', 'r-lib', 'student');
+  here('demo-karim', 'Karim Tarek', 'r-study', 'student'); here('demo-teacher2', 'Ms. Sarah Ali', 'r-staff', 'teacher'); here('demo-salma', 'Salma Fathy', 'r-5a', 'student');
   return o;
 }
 function categoryFirst() { return 'Academics'; }

@@ -351,6 +351,85 @@ a,button,select,input[type=checkbox],input[type=radio]{min-height:24px}
 @media (max-width:700px){.demobar{flex-wrap:nowrap;gap:6px;padding:6px 8px;font-size:13px}.demobar .demolong,.demobar .demoroles,.demobar .demolabel,.demobar .demot1{display:none}.demobar .demot2{display:inline}.demobar .demotext{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.demobar .demopick{display:block;flex:1 1 auto}.demobar select{width:100%;min-height:34px;padding:4px 6px;font-size:14px}.demobar .demoacts{flex:none}.demobar .demoacts button{min-width:36px;padding:6px 8px}}
 @media print{.demobar{display:none}}
 .pseg button,.pseg button:hover{background:#fff!important;color:#22423a!important;border:0!important;border-inline-end:1px solid #dfe7e6!important;border-radius:0!important;box-shadow:none!important;padding:8px 12px!important;font-size:13px!important;margin:0!important}.pseg button:last-child{border-inline-end:0!important}.pseg button.on,.pseg button.on:hover{background:var(--rgreen,#2f8f5b)!important;color:#fff!important}.pseg{border:1.5px solid #b9cbc6!important;border-radius:12px!important;overflow:hidden;display:inline-flex}
+/* School building v2: playful, colourful rooms (Fredoka + Inter, watermelon, Roots green, lemon) */
+.sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.building{border-radius:26px;background:linear-gradient(180deg,#e9f6ff 0,#f3faf4 120px,#fffdf5 100%);border:3px solid #e4dccb;overflow:hidden;box-shadow:0 10px 30px #2f5a3714}
+.roof{position:relative;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:22px 20px 18px;background:repeating-linear-gradient(135deg,#e06470 0 18px,#e8727e 18px 36px);color:#fff}
+.roof::after{content:'';position:absolute;inset-inline:0;bottom:-10px;height:10px;background:radial-gradient(circle at 10px -2px,#e06470 10px,transparent 11px) 0 0/20px 10px repeat-x}
+.roof .sign{font-family:'Fredoka','Inter',sans-serif;font-weight:700;font-size:20px;background:#fff;color:#7a2430;border-radius:14px;padding:6px 14px;box-shadow:0 4px 0 #b84a56}
+.roofstats{display:flex;gap:8px;flex-wrap:wrap}.roofstats span{background:#ffffff26;border:2px solid #ffffff70;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px}
+.lobby{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:22px 18px 4px;padding:12px 16px;border-radius:18px;background:#fffbd9;border:3px dashed #f5c518}
+.lobbytxt{display:flex;flex-direction:column}.lobbytxt b{font-family:'Fredoka','Inter',sans-serif;font-size:17px;color:var(--rnavy)}
+.metoken{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:999px;background:#fff;border:3px solid var(--rgreen);box-shadow:0 5px 0 #1f6b42;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-weight:800;color:var(--rnavy);animation:metoken 2.4s ease-in-out infinite}
+.metoken:focus-visible{outline:4px solid #1f6f45;outline-offset:3px}
+.metoken .avatar{width:42px;height:42px;font-size:15px}
+@keyframes metoken{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.roomfilters{display:flex;gap:8px;overflow-x:auto;padding:14px 18px 2px;scrollbar-width:thin}
+.roomfilters button.chip{white-space:nowrap;flex-shrink:0}
+.roomfilters button.chip.on{background:var(--rgreen)!important;color:#fff!important;border-color:var(--rgreen)!important}
+.roomfilters .cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:999px;background:#fff;color:#1f6b42;font-size:12px;margin-inline-start:4px}
+.building .floor{border:0;border-radius:0;background:radial-gradient(circle,#e8e0cf 1.5px,transparent 2px) 0 0/22px 22px;padding:20px 18px 24px}
+.room{border-width:3px;border-radius:22px;padding:0 0 14px;gap:10px;overflow:visible;transition:transform .18s ease,box-shadow .18s ease;box-shadow:0 7px 0 color-mix(in srgb,var(--rc) 45%,#fff)}
+.room::before{display:none}
+.room>*:not(.roomdoor){margin-inline:14px}
+.room:hover{transform:translateY(-3px);box-shadow:0 10px 0 color-mix(in srgb,var(--rc) 45%,#fff)}
+.roomdoor{display:flex;align-items:center;gap:10px;padding:14px;border-radius:19px 19px 0 0;background:linear-gradient(135deg,color-mix(in srgb,var(--rc) 26%,#fff),color-mix(in srgb,var(--rc) 10%,#fff));border-bottom:3px dashed color-mix(in srgb,var(--rc) 45%,#fff)}
+.roomname{flex:1;min-width:0}.roomname b{font-size:18px;color:var(--rnavy);display:block;line-height:1.2}
+.room .roomicon{font-size:28px;width:52px;height:52px;border-radius:16px;background:var(--rc);box-shadow:0 4px 0 color-mix(in srgb,var(--rc) 60%,#000);transition:transform .2s}
+.room:hover .roomicon{animation:wiggle .5s ease}
+@keyframes wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+.doorsign{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:800;border-radius:999px;padding:5px 11px;white-space:nowrap;border:2px solid transparent}
+.doorsign.open{background:#e3f5ec;color:#1f6b42;border-color:#b9e3cc}.doorsign.busy{background:#fff1ec;color:#a23b2a;border-color:#f3c3b8}.doorsign.away{background:#eef1f5;color:#4d5a6b;border-color:#d5dbe3}
+button.btnx:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem){background:var(--bx-bg,#fff)!important;color:var(--bx-fg,var(--rnavy))!important;border:2px solid var(--bx-bd,var(--rline))!important;box-shadow:var(--bx-sh,none)!important;min-height:36px}
+button.btnx:not(.secondary):not(.warn):not(.tablebtn):not(.chip):not(.idea):not(.sitem):hover{background:var(--bx-bg,#fff)!important;border-color:var(--bx-bd,var(--rline))!important;filter:brightness(.97)}
+button.btnx.doorsign{padding:5px 11px;font-size:13px!important;border-radius:999px!important;cursor:pointer}
+button.btnx.doorsign.open{--bx-bg:#e3f5ec;--bx-fg:#1f6b42;--bx-bd:#9fd8b8}button.btnx.doorsign.busy{--bx-bg:#fff1ec;--bx-fg:#a23b2a;--bx-bd:#f0b3a5}button.btnx.doorsign.away{--bx-bg:#eef1f5;--bx-fg:#4d5a6b;--bx-bd:#c9d1dc}
+button.btnx.doorsign::after{content:'⟳';font-size:12px;opacity:.7;margin-inline-start:2px}
+.room.st-away{filter:saturate(.55)}.room.st-away .roomdoor{background:repeating-linear-gradient(135deg,#f1f3f6 0 10px,#e9ecf1 10px 20px)}
+.room.here{outline:5px solid #f5c518;outline-offset:4px}
+.herepin{align-self:flex-start;background:#f5c518;color:#3a2f00;font-weight:800;font-size:13px;border-radius:999px;padding:4px 12px;margin-top:-4px;animation:bounce 1.2s ease-in-out infinite}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+button.btnx.shelfbtn{display:flex;align-items:center;gap:10px;text-align:start;border-radius:14px!important;min-height:48px;padding:8px 12px;--bx-bd:color-mix(in srgb,var(--rc) 55%,#fff);border-style:dashed!important;font-size:15px!important}
+.books{display:inline-flex;align-items:flex-end;gap:2px;height:26px;padding:0 3px 2px;border-bottom:3px solid #a07a4a}
+.books i{display:block;width:7px;height:var(--h);background:var(--b);border-radius:2px 2px 0 0;box-shadow:inset -2px 0 0 #0002}
+.dropfiles{display:none;border:3px dashed var(--rc);border-radius:14px;padding:10px;text-align:center;font-weight:700;color:var(--rnavy)!important;background:color-mix(in srgb,var(--rc) 10%,#fff)}
+.room.dnd-files .dropfiles{display:block}.room.dnd-files{transform:scale(1.02)}
+.room .people{min-height:44px}
+.room .avatar{width:40px;height:40px;margin-inline-end:-10px;border:3px solid #fff}.room .people .avatar~.hint{margin-inline-start:16px}
+.avatar.more{background:#fff;color:var(--rnavy);border:3px dashed var(--rline)}
+.avatar.pop-in{animation:popin .35s ease both}
+@keyframes popin{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+.roomacts{margin-top:auto}
+.arrangebar{display:flex;align-items:center;gap:8px;background:#fffbd9;border-radius:12px;padding:6px 8px}
+.arrangenote{margin:18px 18px 0}
+.buildingempty .bigicon{font-size:56px;margin-bottom:8px}
+/* Drag and drop (works with a finger, a mouse or the keyboard; every drag also has a button) */
+.draghandle{display:inline-grid;place-items:center;min-width:40px;min-height:40px;border-radius:12px;background:#fff;border:2px solid var(--rline);font-size:20px;color:var(--rnavy);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.draghandle:focus-visible,.staffchip:focus-visible{outline:3px solid #1f6f45;outline-offset:2px}
+[data-drag],[data-sort]:not([data-drag-off]){-webkit-touch-callout:none}
+body.dnd-on,body.dnd-on *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.dnd-ghost{position:fixed!important;top:0;left:0;z-index:2000;pointer-events:none;opacity:.95;box-shadow:0 18px 40px #1b2e2040!important;margin:0!important;animation:none!important;transition:none!important}
+.dnd-src{opacity:.35;transform:scale(.97)}
+.dnd-can{outline:3px dashed color-mix(in srgb,var(--rc,var(--rgreen)) 70%,#fff);outline-offset:3px}
+.dnd-over{outline:4px solid #f5c518!important;outline-offset:4px;transform:scale(1.03);background-color:#fffbd9}
+.room.dnd-over{background:#fffbe6}
+.dnd-before{box-shadow:inset 0 5px 0 #f5c518!important}.dnd-after{box-shadow:inset 0 -5px 0 #f5c518!important}
+.floor .dnd-before{box-shadow:-6px 0 0 #f5c518!important}.floor .dnd-after{box-shadow:6px 0 0 #f5c518!important}
+[dir=rtl] .floor .dnd-before{box-shadow:6px 0 0 #f5c518!important}[dir=rtl] .floor .dnd-after{box-shadow:-6px 0 0 #f5c518!important}
+.dnd-pop{animation:dndpop .6s ease}
+@keyframes dndpop{0%{transform:scale(1)}30%{transform:scale(1.06)}60%{transform:scale(.98)}100%{transform:scale(1)}}
+.dropstrip{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:10px 0;border-radius:16px;background:#f4fbf6;border:2px dashed #b9e3cc}
+.dropstrip.sticky{box-shadow:0 6px 16px #2f5a3712}
+.classdrop{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;border:2px solid #3d8bd9;color:#1d4f80;font-weight:700;font-size:14px}
+.staffchip{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:999px;background:#fff;border:2px solid var(--rline);font-weight:700;color:var(--rnavy);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.staffchip .avatar{width:32px;height:32px;font-size:12px;border-width:2px}
+.item[data-drop].dnd-can{outline-color:#8b6cd8}
+label.person[data-drag]{touch-action:pan-y}
+.person .draghandle{margin-inline-start:auto}
+.workrow.arr{cursor:default;background:#fffdf3}
+html.themed .lobby{background:var(--rmint);border-color:var(--rline)}
+@media (max-width:700px){.roof .sign{font-size:17px}.building .floor{padding:16px 12px 20px;grid-template-columns:1fr}.lobby{margin:16px 12px 0}.roomfilters{padding:12px 12px 2px}.arrangenote{margin:14px 12px 0}}
+@media (prefers-reduced-motion:reduce){.metoken,.herepin,.avatar.pop-in{animation:none!important}.room:hover{transform:none}}
 </style><script>try{var t=localStorage.getItem("roots-theme");if(/^(ocean|sunset|lavender|calm|contrast)$/.test(t)){document.documentElement.dataset.theme=t;document.documentElement.classList.add("themed")}}catch(e){}</script></head><body><div id="root"></div><div id="cvModal" onclick="if(event.target===this)closeModal()"></div>
 <script src="config.js"></script><script type="module" src="app.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./service-worker.js").catch(()=>{});}</script></body></html>
