@@ -403,10 +403,43 @@ function render() {
   const gradeSel = drawSelect('gradeSelect', ['All', ...GR()], grade, v => v === 'All' ? t('all') : v, `aria-label="${t('grade')}" onchange="setGrade(this.value)" ${locked ? 'disabled' : ''}`);
   const classSel = drawSelect('classSelect', ['All', ...CL()], cls, v => v === 'All' ? t('allClasses') : v, `aria-label="${t('class')}" onchange="setClass(this.value)" ${locked ? 'disabled' : ''}`);
   const views = { hours: hoursPage, classes: classesPage, calendar: calendarPage, inbox: inboxPage, courses: coursesPage, course: coursePage, gradebook: gradebookPage, attendance: attendancePage, news: newsPage, progress: progressPage, children: childrenPage, report: reportPage, timetable: timetablePage, recordings: recordingsPage, offices: officesPage, reportcards: reportCardsPage, home: homePage, dashboard, checklist, concerns, meetings, representatives, members, reports, schoolSettings, account, schools: schoolsPage, help: helpPage };
+  const keptScroll = saveSideScroll(root);
   root.innerHTML = `${demoBar()}<a class="skiplink" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">${L('Skip to main content', 'انتقلي إلى المحتوى الرئيسي', 'Aller au contenu principal')}</a><header>${brandHtml()}<div class="headercontrols">${gradeSel}${classSel}<button class="secondary" onclick="cycleLang()">${nextLang}</button><span class="userchip">${esc(me.name || authUser.email)} · ${esc(roleLabel(me.role))}</span></div></header>
   <div class="shell"><aside><div class="small">${esc(school ? school.name : '')}</div><nav>${pagesFor().map(p => `<button class="${p === page || (p === 'courses' && page === 'course') ? 'active' : ''}" onclick="go('${p}')">${ICONS[p]} &nbsp; ${navLabel(p)}</button>`).join('')}</nav></aside>
   <div><main id="app" tabindex="-1">${isOwner && page !== 'schools' && allRequests.length ? `<div class="knockbar"><b>👪 ${allRequests.length} ${L('person(s) asked for a school that isn’t on Pathways yet', 'طلب لمدرسة ليست على Pathways بعد', 'demande(s) d’école pas encore sur Pathways')}</b><button onclick="go('schools')">${L('See', 'اعرضي', 'Voir')}</button></div>` : ''}${isOwner && page !== 'schools' && allSchools.some(x => x.status === 'pending') ? `<div class="knockbar"><b>⏳ ${allSchools.filter(x => x.status === 'pending').length} ${L('new school(s) waiting for your approval', 'مدرسة جديدة بانتظار موافقتك', 'école(s) en attente')}</b><button onclick="go('schools')">${L('Review', 'راجعي', 'Voir')}</button></div>` : ''}${knockBar()}${usageBanner()}${loadError ? `<div class="notice">${t('loadErr')}</div>` : ''}${views[page]()}</main><footer>Pathways LMS · ${esc(school ? school.name : '')} · <a href="privacy.html">${L('Privacy', 'الخصوصية', 'Confidentialité')}</a></footer></div></div>
   <div id="cvUpdates" class="updates" onclick="refreshNow()">${t('updates')}</div>`;
+  restoreSideScroll(root, keptScroll);
+}
+
+/* ---------- keep sideways scroll bars where people left them ----------
+   Every redraw rebuilds the page, which put the top menu (a sideways bar on phones) and other
+   sideways strips back at their start. Remember how far each was scrolled, put it back, and make
+   sure the menu shows the page that is open. Works the same in English and Arabic (right to left). */
+const SIDE_SCROLLERS = '.roomfilters, .pweeks, .scroll';
+let sideScrollPage = null;
+function saveSideScroll(root) {
+  const nav = root.querySelector('aside nav');
+  const kept = { dir: document.documentElement.dir, page: sideScrollPage, nav: nav ? nav.scrollLeft : null, list: [] };
+  root.querySelectorAll(SIDE_SCROLLERS).forEach(el => kept.list.push(el.scrollLeft));
+  return kept;
+}
+function restoreSideScroll(root, kept) {
+  const samePage = kept.page === page, sameDir = kept.dir === document.documentElement.dir;
+  sideScrollPage = page;
+  const nav = root.querySelector('aside nav');
+  if (nav) {
+    if (sameDir && kept.nav) nav.scrollLeft = kept.nav;
+    const on = nav.querySelector('button.active');
+    if (on && nav.scrollWidth > nav.clientWidth + 1) {
+      const n = nav.getBoundingClientRect(), b = on.getBoundingClientRect(), pad = 12;
+      if (b.left < n.left + pad) nav.scrollLeft += b.left - n.left - pad;
+      else if (b.right > n.right - pad) nav.scrollLeft += b.right - n.right + pad;
+    }
+  }
+  if (samePage && sameDir) {
+    const els = root.querySelectorAll(SIDE_SCROLLERS);
+    if (els.length === kept.list.length) els.forEach((el, i) => { if (kept.list[i]) el.scrollLeft = kept.list[i]; });
+  }
 }
 
 /* ---------- auth screens ---------- */
